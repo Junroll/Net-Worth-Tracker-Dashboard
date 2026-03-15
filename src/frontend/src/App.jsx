@@ -1,9 +1,8 @@
-import { BentoGrid, BentoGridItem } from "./components/ui/bento-grid";
+import MagicBento from "./components/ui/MagicBento";
 import { PieChart as PieIcon, LineChart, TrendingUp, PiggyBank, Briefcase } from "lucide-react";
 import { useMarketData } from "./lib/api";
 import { WealthDistributionChart } from "./components/WealthDistributionChart";
 import { InvestmentGraph } from "./components/InvestmentGraph";
-import './App.css';
 
 function App() {
   const { data, distribution, loading } = useMarketData();
@@ -69,18 +68,20 @@ function App() {
           </p>
         </div>
       </div>
-      <BentoGrid className="max-w-7xl mx-auto">
-        {items.map((item, i) => (
-          <BentoGridItem
-            key={i}
-            title={item.title}
-            description={item.description}
-            header={item.header}
-            icon={item.icon}
-            className={item.className}
-          />
-        ))}
-      </BentoGrid>
+      <MagicBento
+        items={items}
+        textAutoHide={true}
+        enableStars={true}
+        enableSpotlight={true}
+        enableBorderGlow={true}
+        enableTilt={false}
+        enableMagnetism={false}
+        clickEffect={true}
+        spotlightRadius={400}
+        particleCount={12}
+        glowColor="132, 0, 255"
+        disableAnimations={false}
+      />
     </div>
   );
 }
