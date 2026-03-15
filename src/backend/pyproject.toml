@@ -1,0 +1,35 @@
+[project]
+name = "net-worth-tracker-backend"
+version = "0.1.0"
+description = "FastAPI backend for Net Worth Tracking"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.110.0",
+    "uvicorn>=0.29.0",
+    "sqlalchemy>=2.0.29",
+    "finnhub-python>=2.4.19",
+    "yfinance>=0.2.37",
+    "pydantic-settings>=2.2.1",
+]
+
+[tool.uv]
+dev-dependencies = [
+    "pytest>=8.1.1",
+    "ruff>=0.3.5",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = []
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+addopts = "-ra -q"
+testpaths = [
+    "tests",
+]

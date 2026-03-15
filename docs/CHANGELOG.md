@@ -4,19 +4,48 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Versioning Scheme
+
+This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) (`MAJOR.MINOR.PATCH`):
+- **MAJOR (Primary):** Breaking architectural changes, massive core overhauls, or official stable release milestones (e.g., shifting from Alpha `0.x.x` to Production `1.0.0`).
+- **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
+- **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
+
+*(Note: During the `0.x.x` rapid deployment phase, MINOR increments represent significant development milestones, while PATCH increments represent iterative daily changes).*
+
 ## [Unreleased]
 
+*(No unreleased changes currently pending)*
+
+## [0.3.0] - 2024-03-14
 ### Added
-- Created a top-level `src/` directory to cleanly separate application source code from root configuration.
+- Dockerized the application with isolated `node:20-alpine` and `python:3.13-slim` containers.
+- Created a root `docker-compose.yml` for unified hot-reloading local development.
+- Added a VS Code Devcontainer configuration (`.devcontainer/devcontainer.json`) for seamless unified development.
+- Initialized backend dependency management with `uv` (`pyproject.toml`, `uv.lock`).
+
+### Changed
+- Configured backend formatting and linting to utilize `ruff` and `pytest`.
+
+## [0.2.0] - 2024-03-14
+### Added
 - Integrated `gsap` library into the frontend for advanced timeline and transform animations.
 - Implemented `MagicBento.jsx` component to replace static Bento Grid layouts with a highly interactive, animated dashboard. 
 
 ### Changed
-- Relocated `/frontend` and `/backend` directories into the root `/src` directory.
 - Refactored `App.jsx` to mount `<MagicBento />` instead of `<BentoGrid />`, mapping existing chart/graph components natively into the new animated wrapper.
+
+### Removed
+- Removed JSDoc inline comments from `App.jsx` and `MagicBento.jsx` per updated workflow constraints separating user and developer documentation.
+
+## [0.1.0] - 2024-03-14
+### Added
+- Created a top-level `src/` directory to cleanly separate application source code from root configuration.
+
+### Changed
+- Relocated `/frontend` and `/backend` directories into the root `/src` directory.
 - Fixed Python virtual environment absolute paths broken by the directory relocation.
 
 ### Removed
 - Extraneous Node/Vite boilerplates (`bento-grid.jsx`, `App.css`, redundant SVG logos).
 - Deleted redundant root-level `node_modules` and `.npm-cache` from the frontend to resolve Vite loader EPERM crashes.
-- Removed JSDoc inline comments from `App.jsx` and `MagicBento.jsx` per updated workflow constraints separating user and developer documentation.

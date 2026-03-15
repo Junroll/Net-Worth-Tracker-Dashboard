@@ -4,26 +4,23 @@ A comprehensive net worth tracking dashboard with interactive elements, real-tim
 
 ## Getting Started
 
-To run the application locally, you'll need to start both the backend server and the frontend client.
+The most robust way to run the application locally is via Docker, ensuring you have the exact same environment as production.
 
-### 1. Start the Backend
+### Using Docker Compose
 
-The backend is built with FastAPI and runs on port 8000:
+To spin up both the FastAPI backend and React frontend simultaneously with hot-reloading:
 ```bash
-cd src/backend
-source venv/bin/activate
-uvicorn app.main:app --reload --port 8000
+docker compose up
 ```
 
-### 2. Start the Frontend
+The application will be available at `http://localhost:5173` and the backend at `http://localhost:8000`.
 
-The frontend is a React application built with Vite:
-```bash
-cd src/frontend
-npm run dev
-```
+### Using VS Code Devcontainers
 
-The application will be available at `http://localhost:5173`.
+For an integrated development environment:
+1. Open the repository in VS Code.
+2. When prompted, click **Reopen in Container** (requires the Dev Containers extension).
+3. The container will build automatically, pre-install all Python/Node extensions, and run `npm install` and `uv sync` seamlessly.
 
 ## Documentation
 
