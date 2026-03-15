@@ -17,7 +17,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 *(No unreleased changes currently pending)*
 
-## [0.3.0] - 2024-03-14
+## [0.3.0] - 2026-03-15
 ### Added
 - Dockerized the application with isolated `node:20-alpine` and `python:3.13-slim` containers.
 - Created a root `docker-compose.yml` for unified hot-reloading local development.
@@ -27,7 +27,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Changed
 - Configured backend formatting and linting to utilize `ruff` and `pytest`.
 
-## [0.2.0] - 2024-03-14
+## [0.2.0] - 2026-03-15
 ### Added
 - Integrated `gsap` library into the frontend for advanced timeline and transform animations.
 - Implemented `MagicBento.jsx` component to replace static Bento Grid layouts with a highly interactive, animated dashboard. 
@@ -38,7 +38,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Removed
 - Removed JSDoc inline comments from `App.jsx` and `MagicBento.jsx` per updated workflow constraints separating user and developer documentation.
 
-## [0.1.0] - 2024-03-14
+## [0.1.0] - 2026-03-14
 ### Added
 - Created a top-level `src/` directory to cleanly separate application source code from root configuration.
 
