@@ -10,9 +10,9 @@ function App() {
   const formatCurrency = (value) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value || 0);
 
-  // Group assets manually for the cards (a bit hacky but works for the prototype)
-  const cashAssets = data.assets.filter(a => a.type === 'CASH').reduce((acc, curr) => acc + curr.total_value, 0);
-  const realEstateAssets = data.assets.filter(a => a.type === 'REAL_ESTATE').reduce((acc, curr) => acc + curr.total_value, 0);
+  // Group assets manually for the cards matching new LedgerItemType categories
+  const cashAssets = data.items.filter(a => a.category === 'CASH_SAVINGS' || a.category === 'CASH_CHECKING').reduce((acc, curr) => acc + curr.current_value, 0);
+  const realEstateAssets = data.items.filter(a => a.category === 'REAL_ESTATE').reduce((acc, curr) => acc + curr.current_value, 0);
 
   const items = [
     {

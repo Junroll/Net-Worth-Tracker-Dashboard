@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 from .database import engine, Base, SessionLocal
 from .models.user import User
-from .models.asset import Asset, AssetType
+from .models.ledger import LedgerItem, LedgerItemType
 
 Base.metadata.create_all(bind=engine)
 
@@ -16,22 +16,50 @@ def seed_db():
         db.commit()
         db.refresh(dummy_user)
 
-    # 2. Add some assets
+    # 2. Add some assets using the new Ledger system
     assets = [
-        Asset(name="Emergency Fund", type=AssetType.CASH, holdings=1.0, price_per_unit=25000.0, user_id=dummy_user.id),
-        Asset(name="Apple Stock", ticker="AAPL", type=AssetType.STOCK, holdings=50.0, price_per_unit=175.0, user_id=dummy_user.id),
-        Asset(name="Primary Residence", type=AssetType.REAL_ESTATE, holdings=1.0, price_per_unit=450000.0, user_id=dummy_user.id),
-        Asset(name="Vanguard S&P 500", ticker="VOO", type=AssetType.STOCK, holdings=120.0, price_per_unit=400.0, user_id=dummy_user.id),
+        LedgerItem(
+            name="Emergency Fund", 
+            category=LedgerItemType.CASH_SAVINGS, 
+            value=25000.0, 
+            is_liability=0, 
+            user_id=dummy_user.id,
+            attributes={"type": "CASH_SAVINGS", "institution": "Bank", "apy": 0.045}
+        ),
+        LedgerItem(
+            name="Apple Stock", 
+            category=LedgerItemType.INVESTMENT, 
+            value=50.0 * 175.0, # holdings * price_per_unit
+            is_liability=0, 
+            user_id=dummy_user.id,
+            attributes={"type": "INVESTMENT", "ticker": "AAPL", "holdings": 50.0}
+        ),
+        LedgerItem(
+            name="Primary Residence", 
+            category=LedgerItemType.REAL_ESTATE, 
+            value=450000.0, 
+            is_liability=0, 
+            user_id=dummy_user.id,
+            attributes={"type": "REAL_ESTATE", "address": "123 Main St"}
+        ),
+        LedgerItem(
+            name="Vanguard S&P 500", 
+            category=LedgerItemType.INVESTMENT, 
+            value=120.0 * 400.0,
+            is_liability=0, 
+            user_id=dummy_user.id,
+            attributes={"type": "INVESTMENT", "ticker": "VOO", "holdings": 120.0}
+        ),
     ]
 
     for asset in assets:
-        existing = db.query(Asset).filter(Asset.name == asset.name).first()
+        existing = db.query(LedgerItem).filter(LedgerItem.name == asset.name).first()
         if not existing:
             db.add(asset)
             
     db.commit()
     db.close()
-    print("Database seeded successfully with dummy assets.")
+    print("Database seeded successfully with dummy ledger items.")
 
 if __name__ == "__main__":
     seed_db()

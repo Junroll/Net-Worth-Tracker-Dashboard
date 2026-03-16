@@ -1,0 +1,22 @@
+docs/PROJECTPLANS.md
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environments
+.env
+.venv
+env/
+venv/
+venv2/
+ENV/
+
+# Project caches and databases
+networth.db
+test.db
+.cache/

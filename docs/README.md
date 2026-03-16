@@ -13,6 +13,8 @@ To spin up both the FastAPI backend and React frontend simultaneously with hot-r
 docker compose up
 ```
 
+> **Note:** The backend automatically drops dummy financial values into the SQLite database upon container startup so you can immediately begin interacting with the dashboard and API without manually instantiating accounts.
+
 The application will be available at `http://localhost:5173` and the backend at `http://localhost:8000`.
 
 ### Using VS Code Devcontainers

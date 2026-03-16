@@ -6,7 +6,7 @@ const api = axios.create({
 });
 
 export const useMarketData = () => {
-    const [data, setData] = useState({ total_net_worth: 0, assets: [] });
+    const [data, setData] = useState({ total_net_worth: 0, items: [] });
     const [distribution, setDistribution] = useState([]);
     const [loading, setLoading] = useState(true);
 

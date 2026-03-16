@@ -17,6 +17,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 *(No unreleased changes currently pending)*
 
+## [0.4.0] - 2026-03-16
+### Added
+- Implemented `LedgerItem` backend architecture to track detailed assets and liabilities utilizing a polymorphic JSON attributes schema.
+- Added `/api/ledger/llm-context` endpoint to export verbose financial state for future local LLM integration.
+- Configured FastAPI `lifespan` hook to auto-seed dummy data on container startup.
+
+### Changed
+- Consolidated all `Asset` schemas, models, and routes into the unified `LedgerItem` subsystem.
+- Refactored frontend state bindings (`useMarketData`, `App.jsx`) to map the new polymorphic `LedgerItemType` enumerators natively.
+
+### Removed
+- Deleted deprecated `/api/assets` endpoints, schemas, and legacy data structures.
+- Purged all `.pytest_cache` and `__pycache__` artifacts utilizing a strict root `.gitignore`.
+
 ## [0.3.0] - 2026-03-15
 ### Added
 - Dockerized the application with isolated `node:20-alpine` and `python:3.13-slim` containers.

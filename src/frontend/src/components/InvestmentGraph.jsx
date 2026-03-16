@@ -12,7 +12,7 @@ export const InvestmentGraph = ({ data }) => {
         { name: 'Jun', value: data.total_net_worth },
     ];
 
-    if (!data || data.assets.length === 0) {
+    if (!data || !data.items || data.items.length === 0) {
         return (
             <div className="flex items-center justify-center w-full h-full text-slate-400">
                 No active investments found

@@ -4,7 +4,7 @@ import os
 import finnhub
 from dotenv import load_dotenv
 from ..database import get_db
-from ..models.asset import Asset, AssetType
+from ..models.ledger import LedgerItem, LedgerItemType
 
 load_dotenv()
 
@@ -18,59 +18,68 @@ CURRENT_USER_ID = 1
 @router.get("/portfolio-value")
 def get_portfolio_value(db: Session = Depends(get_db)):
     """
-    Calculates total net worth by fetching live stock prices for STOCK 
-    and adding them to static Asset values like CASH or REAL_ESTATE.
+    Calculates total net worth by fetching live stock prices for INVESTMENT 
+    and adding them to static LedgerItem values.
     """
-    assets = db.query(Asset).filter(Asset.user_id == CURRENT_USER_ID).all()
+    items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
     
     total_value = 0.0
-    asset_breakdown = []
+    item_breakdown = []
 
-    for asset in assets:
-        current_price = asset.price_per_unit
+    for item in items:
+        current_value = item.value
         
         # If it's a stock and we have Finnhub configured
-        if asset.type == AssetType.STOCK and asset.ticker and finnhub_client:
+        if item.category == LedgerItemType.INVESTMENT and item.attributes and item.attributes.get("ticker") and finnhub_client:
+            ticker = item.attributes.get("ticker")
             try:
-                quote = finnhub_client.quote(asset.ticker)
+                quote = finnhub_client.quote(ticker)
                 # 'c' is current price in Finnhub response
                 if quote and 'c' in quote and quote['c'] > 0:
-                     current_price = quote['c']
+                    current_price = quote['c']
+                    holdings = item.attributes.get("holdings", 1.0)
+                    current_value = current_price * holdings
+                    
+                    # Store updated value in DB cache silently
+                    item.value = current_value
+                    db.commit()
             except Exception as e:
-                print(f"Error fetching {asset.ticker}: {e}")
-                # Fallback to last known price
+                print(f"Error fetching {ticker}: {e}")
+                # Fallback to last known value natively stored
         
-        asset_value = current_price * asset.holdings
-        total_value += asset_value
+        if item.is_liability:
+            total_value -= current_value
+        else:
+            total_value += current_value
         
-        asset_breakdown.append({
-            "id": asset.id,
-            "name": asset.name,
-            "ticker": asset.ticker,
-            "type": asset.type,
-            "holdings": asset.holdings,
-            "current_price": current_price,
-            "total_value": asset_value
+        item_breakdown.append({
+            "id": item.id,
+            "name": item.name,
+            "category": item.category.value,
+            "is_liability": bool(item.is_liability),
+            "current_value": current_value
         })
 
     return {
         "total_net_worth": total_value,
-        "assets": asset_breakdown
+        "items": item_breakdown
     }
 
 @router.get("/distribution")
 def get_wealth_distribution(db: Session = Depends(get_db)):
     """
-    Groups portfolio value by AssetType for the Pie Chart.
+    Groups portfolio value by LedgerItemType grouping for the Pie Chart.
     """
     portfolio = get_portfolio_value(db)
     
     distribution = {}
-    for asset in portfolio["assets"]:
-        a_type = asset["type"].value
-        if a_type not in distribution:
-            distribution[a_type] = 0.0
-        distribution[a_type] += asset["total_value"]
+    for item in portfolio["items"]:
+        # Only chart physical assets, not liabilities
+        if not item["is_liability"]:
+            a_type = item["category"]
+            if a_type not in distribution:
+                distribution[a_type] = 0.0
+            distribution[a_type] += item["current_value"]
         
-    # Format for Recharts/PieChart: [{"name": "STOCK", "value": 15000}, ...]
+    # Format for Recharts/PieChart: [{"name": "CASH_SAVINGS", "value": 15000}, ...]
     return [{"name": k, "value": v} for k, v in distribution.items()]
