@@ -22,14 +22,30 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Implemented `LedgerItem` backend architecture to track detailed assets and liabilities utilizing a polymorphic JSON attributes schema.
 - Added `/api/ledger/llm-context` endpoint to export verbose financial state for future local LLM integration.
 - Configured FastAPI `lifespan` hook to auto-seed dummy data on container startup.
+- Implemented `AddItemModal` — a multi-step modal driven by a `Stepper` component for guided Asset and Liability entry, including base type selection, category selection, and dynamic detail forms.
+- Added `ValidatedInput` and `ValidatedSelect` components providing inline error display and numeric-only input enforcement.
+- Added `HeroNetWorth` component rendering the total net worth figure at the top-center of the dashboard with a `ShinyText` animated glimmer effect.
+- Added `PillNav` navigation bar at the top of the dashboard utilizing GSAP animations, including placeholder routes for Ledger, Analytics, Goals, and Settings.
+- Added `ShinyText` component for configurable animated shine effects.
+- Added `docs/TESTING.md` establishing persistent AI-context test coverage documentation.
+- Added a `tests/frontend/` directory structured to mirror `src/` with initial unit and integration test stubs for `AddItemModal`, `Stepper`, and the `api.js` hook.
+- Added `.DS_Store` to `.gitignore` to prevent macOS metadata tracking.
 
 ### Changed
 - Consolidated all `Asset` schemas, models, and routes into the unified `LedgerItem` subsystem.
 - Refactored frontend state bindings (`useMarketData`, `App.jsx`) to map the new polymorphic `LedgerItemType` enumerators natively.
+- Refactored `useMarketData` hook to expose a `refresh()` function, enabling post-submission dashboard updates without a full page reload.
+- Updated `App.jsx` to consume `refresh()` via the `AddItemModal` `onSuccess` callback.
+- Relocated the "Add Item" action to the dashboard header area.
+- Repositioned dropdown arrow in `ValidatedSelect` to render within the select bubble.
 
 ### Removed
 - Deleted deprecated `/api/assets` endpoints, schemas, and legacy data structures.
 - Purged all `.pytest_cache` and `__pycache__` artifacts utilizing a strict root `.gitignore`.
+- Deleted orphaned `src/frontend/src/lib/utils.js` (`cn()` Tailwind helper — never imported).
+- Deleted stale `src/backend/test.db` SQLite artifact.
+- Deleted redundant root-level `package.json` and `package-lock.json`.
+- Deleted `src/frontend/README.md`, superseded by `docs/README.md`.
 
 ## [0.3.0] - 2026-03-15
 ### Added

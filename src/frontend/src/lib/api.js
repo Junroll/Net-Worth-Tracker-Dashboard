@@ -5,29 +5,35 @@ const api = axios.create({
     baseURL: 'http://localhost:8000/api',
 });
 
+export const addLedgerItem = async (payload) => {
+    const res = await api.post('/ledger/', payload);
+    return res.data;
+};
+
 export const useMarketData = () => {
     const [data, setData] = useState({ total_net_worth: 0, items: [] });
     const [distribution, setDistribution] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        const fetchData = async () => {
-            try {
-                const [portfolioRes, distRes] = await Promise.all([
-                    api.get('/market/portfolio-value'),
-                    api.get('/market/distribution')
-                ]);
-                setData(portfolioRes.data);
-                setDistribution(distRes.data);
-            } catch (error) {
-                console.error("Error fetching market data:", error);
-            } finally {
-                setLoading(false);
-            }
-        };
+    const fetchData = async () => {
+        setLoading(true);
+        try {
+            const [portfolioRes, distRes] = await Promise.all([
+                api.get('/market/portfolio-value'),
+                api.get('/market/distribution')
+            ]);
+            setData(portfolioRes.data);
+            setDistribution(distRes.data);
+        } catch (error) {
+            console.error("Error fetching market data:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
 
+    useEffect(() => {
         fetchData();
     }, []);
 
-    return { data, distribution, loading };
+    return { data, distribution, loading, refresh: fetchData };
 };

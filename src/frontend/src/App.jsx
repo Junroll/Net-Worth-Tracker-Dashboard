@@ -1,11 +1,16 @@
 import MagicBento from "./components/ui/MagicBento";
-import { PieChart as PieIcon, LineChart, TrendingUp, PiggyBank, Briefcase } from "lucide-react";
+import { PieChart as PieIcon, LineChart, TrendingUp, PiggyBank, Briefcase, Plus } from "lucide-react";
 import { useMarketData } from "./lib/api";
 import { WealthDistributionChart } from "./components/WealthDistributionChart";
 import { InvestmentGraph } from "./components/InvestmentGraph";
+import PillNav from "./components/ui/PillNav";
+import { HeroNetWorth } from "./components/ui/HeroNetWorth";
+import { AddItemModal } from "./components/ui/AddItemModal";
+import { useState } from "react";
 
 function App() {
-  const { data, distribution, loading } = useMarketData();
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const { data, distribution, loading, refresh } = useMarketData();
 
   const formatCurrency = (value) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value || 0);
@@ -52,35 +57,71 @@ function App() {
     },
   ];
 
+  const navItems = [
+    { label: 'Dashboard', href: '/' },
+    { label: 'Ledger', href: '/ledger' },
+    { label: 'Analytics', href: '/analytics' },
+    { label: 'Goals', href: '/goals' },
+    { label: 'Settings', href: '/settings' }
+  ];
+
   return (
-    <div className="min-h-screen bg-[var(--color-primary)] text-white p-4 md:p-8">
-      <div className="max-w-7xl mx-auto mb-10 flex flex-col md:flex-row justify-between items-start md:items-end gap-4">
+    <div className="min-h-screen bg-[var(--color-primary)] text-white p-4 md:p-8 relative overflow-x-hidden">
+      <div className="flex justify-center mb-2 z-[50] relative">
+        <PillNav 
+          items={navItems}
+          activeHref="/"
+          baseColor="#060010"
+          pillColor="#1e1b4b"
+          hoveredPillTextColor="#a78bfa"
+          pillTextColor="#e2e8f0"
+        />
+      </div>
+
+      <HeroNetWorth amount={data.total_net_worth} loading={loading} />
+
+      <div className="max-w-7xl mx-auto mb-10 flex flex-col md:flex-row justify-between items-start md:items-end gap-4 relative z-10">
         <div>
           <h1 className="text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-400 mb-2">
             Net Worth Tracker
           </h1>
           <p className="text-slate-400">Your financial universe at a glance.</p>
         </div>
-        <div className="bg-secondary/50 p-4 rounded-2xl border border-white/5 backdrop-blur">
-          <p className="text-sm text-slate-400 mb-1">Total Net Worth</p>
-          <p className="text-3xl font-bold text-emerald-400">
-            {loading ? "Calculating..." : formatCurrency(data.total_net_worth)}
-          </p>
-        </div>
+        <button 
+          className="bg-indigo-600/80 hover:bg-indigo-500 text-white p-3 md:p-4 rounded-2xl border border-indigo-400/30 backdrop-blur-md shadow-lg shadow-indigo-500/20 transition-all flex items-center justify-center gap-3 group cursor-pointer"
+          onClick={() => setIsModalOpen(true)}
+        >
+          <div className="bg-indigo-400/30 p-2 rounded-full group-hover:bg-indigo-400/50 transition-colors">
+            <Plus className="h-5 w-5 md:h-6 md:w-6 text-indigo-100" />
+          </div>
+          <div className="text-left pr-2">
+            <p className="text-[10px] md:text-xs text-indigo-200 uppercase tracking-widest font-semibold mb-0.5">New Entry</p>
+            <p className="text-base md:text-xl font-bold text-white leading-none">Add Item</p>
+          </div>
+        </button>
       </div>
-      <MagicBento
-        items={items}
-        textAutoHide={true}
-        enableStars={true}
-        enableSpotlight={true}
-        enableBorderGlow={true}
-        enableTilt={false}
-        enableMagnetism={false}
-        clickEffect={true}
-        spotlightRadius={400}
-        particleCount={12}
-        glowColor="132, 0, 255"
-        disableAnimations={false}
+      
+      <div className="relative z-10">
+        <MagicBento
+          items={items}
+          textAutoHide={true}
+          enableStars={true}
+          enableSpotlight={true}
+          enableBorderGlow={true}
+          enableTilt={false}
+          enableMagnetism={false}
+          clickEffect={true}
+          spotlightRadius={400}
+          particleCount={12}
+          glowColor="132, 0, 255"
+          disableAnimations={false}
+        />
+      </div>
+
+      <AddItemModal 
+        isOpen={isModalOpen} 
+        onClose={() => setIsModalOpen(false)} 
+        onSuccess={() => refresh()} 
       />
     </div>
   );

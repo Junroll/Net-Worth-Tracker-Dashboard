@@ -15,8 +15,12 @@ env/
 venv/
 venv2/
 ENV/
+node_modules/
 
 # Project caches and databases
 networth.db
 test.db
 .cache/
+
+# macOS
+.DS_Store
