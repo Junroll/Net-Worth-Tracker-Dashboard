@@ -5,6 +5,7 @@ from typing import List, Any, Dict
 from app.database import get_db
 from app.models.ledger import LedgerItem
 from app.schemas.ledger import LedgerItemCreate, LedgerItemResponse
+from app.seed import seed_db
 
 router = APIRouter()
 
@@ -83,3 +84,13 @@ def get_ledger_context_for_llm(db: Session = Depends(get_db)):
     context["financial_summary"]["net_worth"] = context["financial_summary"]["total_assets"] - context["financial_summary"]["total_liabilities"]
 
     return context
+
+@router.post("/reset", status_code=status.HTTP_200_OK)
+def reset_ledger_to_seed(db: Session = Depends(get_db)):
+    """
+    Clears all ledger items for the current user and regenerates the initial seed data.
+    """
+    db.query(LedgerItem).filter(LedgerItem.user_id == TEMP_USER_ID).delete()
+    db.commit()
+    seed_db()
+    return {"message": "Ledger reset to seed state successfully."}

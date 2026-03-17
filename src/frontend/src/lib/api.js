@@ -10,6 +10,11 @@ export const addLedgerItem = async (payload) => {
     return res.data;
 };
 
+export const resetLedger = async () => {
+    const res = await api.post('/ledger/reset');
+    return res.data;
+};
+
 export const useMarketData = () => {
     const [data, setData] = useState({ total_net_worth: 0, items: [] });
     const [distribution, setDistribution] = useState([]);

@@ -68,7 +68,7 @@ function App() {
   return (
     <div className="min-h-screen bg-[var(--color-primary)] text-white p-4 md:p-8 relative overflow-x-hidden">
       <div className="flex justify-center mb-2 z-[50] relative">
-        <PillNav 
+        <PillNav
           items={navItems}
           activeHref="/"
           baseColor="#060010"
@@ -87,7 +87,7 @@ function App() {
           </h1>
           <p className="text-slate-400">Your financial universe at a glance.</p>
         </div>
-        <button 
+        <button
           className="bg-indigo-600/80 hover:bg-indigo-500 text-white p-3 md:p-4 rounded-2xl border border-indigo-400/30 backdrop-blur-md shadow-lg shadow-indigo-500/20 transition-all flex items-center justify-center gap-3 group cursor-pointer"
           onClick={() => setIsModalOpen(true)}
         >
@@ -100,7 +100,7 @@ function App() {
           </div>
         </button>
       </div>
-      
+
       <div className="relative z-10">
         <MagicBento
           items={items}
@@ -118,10 +118,10 @@ function App() {
         />
       </div>
 
-      <AddItemModal 
-        isOpen={isModalOpen} 
-        onClose={() => setIsModalOpen(false)} 
-        onSuccess={() => refresh()} 
+      <AddItemModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        onSuccess={() => refresh()}
       />
     </div>
   );

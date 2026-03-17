@@ -17,6 +17,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 *(No unreleased changes currently pending)*
 
+## [0.4.1] - 2026-03-16
+### Added
+- Implemented `/api/ledger/reset` development endpoint to truncate current ledger entries and cleanly regenerate the initial database seed state for rapid testing.
+- Restored `src/frontend/src/lib/utils.js` containing the `cn` Tailwind helper utility to resolve `MagicBento` component Vite compilation crashes.
+
 ## [0.4.0] - 2026-03-16
 ### Added
 - Implemented `LedgerItem` backend architecture to track detailed assets and liabilities utilizing a polymorphic JSON attributes schema.
