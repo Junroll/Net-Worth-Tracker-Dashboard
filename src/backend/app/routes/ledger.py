@@ -4,7 +4,7 @@ from typing import List, Any, Dict
 
 from app.database import get_db
 from app.models.ledger import LedgerItem
-from app.schemas.ledger import LedgerItemCreate, LedgerItemResponse
+from app.schemas.ledger import LedgerItemCreate, LedgerItemResponse, LedgerItemUpdate
 from app.seed import seed_db
 
 router = APIRouter()
@@ -48,6 +48,46 @@ def get_ledger_items(skip: int = 0, limit: int = 100, db: Session = Depends(get_
     for item in items:
         item.is_liability = bool(item.is_liability)
     return items
+
+@router.put("/{item_id}", response_model=LedgerItemResponse)
+def update_ledger_item(item_id: int, item_update: LedgerItemUpdate, db: Session = Depends(get_db)):
+    """
+    Updates an existing ledger item entirely or partially.
+    """
+    db_item = db.query(LedgerItem).filter(LedgerItem.id == item_id, LedgerItem.user_id == TEMP_USER_ID).first()
+    
+    if not db_item:
+        raise HTTPException(status_code=404, detail="Ledger item not found")
+        
+    update_data = item_update.model_dump(exclude_unset=True)
+    
+    # If attributes are being updated, ensure category matches
+    if "attributes" in update_data and update_data["attributes"]:
+        db_item.category = update_data["attributes"]["type"]
+        
+    for key, value in update_data.items():
+        if key == "is_liability" and value is not None:
+            setattr(db_item, key, 1 if value else 0)
+        else:
+            setattr(db_item, key, value)
+            
+    db.commit()
+    db.refresh(db_item)
+    return db_item
+
+@router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_ledger_item(item_id: int, db: Session = Depends(get_db)):
+    """
+    Deletes a specific line item from the ledger.
+    """
+    db_item = db.query(LedgerItem).filter(LedgerItem.id == item_id, LedgerItem.user_id == TEMP_USER_ID).first()
+    
+    if not db_item:
+        raise HTTPException(status_code=404, detail="Ledger item not found")
+        
+    db.delete(db_item)
+    db.commit()
+    return None
 
 @router.get("/llm-context", response_model=Dict[str, Any])
 def get_ledger_context_for_llm(db: Session = Depends(get_db)):

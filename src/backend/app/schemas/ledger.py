@@ -53,6 +53,12 @@ class LedgerItemCreate(LedgerItemBase):
     is_liability: bool
     attributes: LedgerAttributesUnion = Field(discriminator='type')
 
+class LedgerItemUpdate(BaseModel):
+    name: str | None = None
+    value: float | None = Field(default=None, ge=0, description="Absolute value of the item. Always positive.")
+    is_liability: bool | None = None
+    attributes: LedgerAttributesUnion | None = Field(default=None, discriminator='type')
+
 class LedgerItemResponse(LedgerItemBase):
     id: int
     user_id: int

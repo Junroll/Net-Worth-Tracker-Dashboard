@@ -2,6 +2,11 @@
 
 A comprehensive net worth tracking dashboard with interactive elements, real-time data fetching, and a beautiful UI.
 
+## Core Features
+
+- **Interactive Dashboard**: A reactive "Magic Bento" grid visualizing absolute net worth, granular investment performance graphs, and asset allocation pie charts.
+- **Holdings Management**: A dedicated `/holdings` portal enabling end-users to precisely construct, update, and delete individual accounts and liability line items.
+
 ## Getting Started
 
 The most robust way to run the application locally is via Docker, ensuring you have the exact same environment as production.

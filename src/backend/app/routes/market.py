@@ -57,7 +57,9 @@ def get_portfolio_value(db: Session = Depends(get_db)):
             "name": item.name,
             "category": item.category.value,
             "is_liability": bool(item.is_liability),
-            "current_value": current_value
+            "current_value": current_value,
+            "attributes": item.attributes,
+            "created_at": item.created_at.isoformat() if item.created_at else None
         })
 
     return {

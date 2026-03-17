@@ -1,4 +1,6 @@
 from sqlalchemy.orm import Session
+from datetime import datetime, timedelta
+import pytz
 from .database import engine, Base, SessionLocal
 from .models.user import User
 from .models.ledger import LedgerItem, LedgerItemType
@@ -16,15 +18,18 @@ def seed_db():
         db.commit()
         db.refresh(dummy_user)
 
-    # 2. Add some assets using the new Ledger system
-    assets = [
+    now = datetime.now(pytz.utc)
+
+    # 2. Add some items using the new Ledger system with varied purchase dates
+    items = [
         LedgerItem(
             name="Emergency Fund", 
             category=LedgerItemType.CASH_SAVINGS, 
             value=25000.0, 
             is_liability=0, 
             user_id=dummy_user.id,
-            attributes={"type": "CASH_SAVINGS", "institution": "Bank", "apy": 0.045}
+            attributes={"type": "CASH_SAVINGS", "institution": "Bank", "apy": 0.045},
+            created_at=now - timedelta(days=365 * 6) # 6 years ago
         ),
         LedgerItem(
             name="Apple Stock", 
@@ -32,7 +37,8 @@ def seed_db():
             value=50.0 * 175.0, # holdings * price_per_unit
             is_liability=0, 
             user_id=dummy_user.id,
-            attributes={"type": "INVESTMENT", "ticker": "AAPL", "holdings": 50.0}
+            attributes={"type": "INVESTMENT", "ticker": "AAPL", "holdings": 50.0},
+            created_at=now - timedelta(days=365 * 3) # 3 years ago
         ),
         LedgerItem(
             name="Primary Residence", 
@@ -40,7 +46,17 @@ def seed_db():
             value=450000.0, 
             is_liability=0, 
             user_id=dummy_user.id,
-            attributes={"type": "REAL_ESTATE", "address": "123 Main St"}
+            attributes={"type": "REAL_ESTATE", "address": "123 Main St"},
+            created_at=now - timedelta(days=365 * 2) # 2 years ago
+        ),
+        LedgerItem(
+            name="Mortgage", 
+            category=LedgerItemType.MORTGAGE, 
+            value=350000.0, 
+            is_liability=1, 
+            user_id=dummy_user.id,
+            attributes={"type": "MORTGAGE", "interest_rate": 3.5, "original_loan_amount": 400000.0},
+            created_at=now - timedelta(days=365 * 2) # 2 years ago
         ),
         LedgerItem(
             name="Vanguard S&P 500", 
@@ -48,14 +64,24 @@ def seed_db():
             value=120.0 * 400.0,
             is_liability=0, 
             user_id=dummy_user.id,
-            attributes={"type": "INVESTMENT", "ticker": "VOO", "holdings": 120.0}
+            attributes={"type": "INVESTMENT", "ticker": "VOO", "holdings": 120.0},
+            created_at=now - timedelta(days=120) # 4 months ago
+        ),
+        LedgerItem(
+            name="Credit Card Debt", 
+            category=LedgerItemType.CREDIT_CARD, 
+            value=2500.0,
+            is_liability=1, 
+            user_id=dummy_user.id,
+            attributes={"type": "CREDIT_CARD", "interest_rate_apr": 19.9},
+            created_at=now - timedelta(days=14) # 2 weeks ago
         ),
     ]
 
-    for asset in assets:
-        existing = db.query(LedgerItem).filter(LedgerItem.name == asset.name).first()
+    for item in items:
+        existing = db.query(LedgerItem).filter(LedgerItem.name == item.name).first()
         if not existing:
-            db.add(asset)
+            db.add(item)
             
     db.commit()
     db.close()

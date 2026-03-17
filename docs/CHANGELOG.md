@@ -17,6 +17,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 *(No unreleased changes currently pending)*
 
+## [0.5.0] - 2026-03-17
+### Added
+- Added a dedicated "Holdings" routed page (`/holdings`) for listing and managing individual financial ledger items.
+- Implemented `PUT` and `DELETE` endpoints alongside schema validations for `/api/ledger/{item_id}` to support inline entry modifications.
+- Integrated `framer-motion` layout animations enabling seamless shared-ID transitions migrating between the Dashboard Pie Chart and Holdings page.
+- Updated backend `seed.py` to synthetically distribute historical `created_at` payload dates (spanning over 5 years) to test time-series visualizations.
+
+### Changed
+- Migrated monolithic frontend state architecture into a dedicated React Router DOM configuration splitting `Dashboard.jsx` and `Holdings.jsx` views.
+- Overhauled `InvestmentGraph` Cartesian logic to aggregate true point-in-time values evaluating balances bounded strictly prior to corresponding `created_at` item dates.
+- Filtered default `InvestmentGraph` widget on Dashboard to strictly isolate and plot `'INVESTMENT'` asset classes (ignoring disparate categories).
+
 ## [0.4.1] - 2026-03-16
 ### Added
 - Implemented `/api/ledger/reset` development endpoint to truncate current ledger entries and cleanly regenerate the initial database seed state for rapid testing.

@@ -4,7 +4,7 @@ import { X, WalletCards, TrendingDown, Loader2 } from 'lucide-react';
 import Stepper, { Step } from './Stepper';
 import { ValidatedInput } from './ValidatedInput';
 import { ValidatedSelect } from './ValidatedSelect';
-import { addLedgerItem } from '../../lib/api';
+import { addLedgerItem, updateLedgerItem } from '../../lib/api';
 
 // Schema definitions for mapping
 const CATEGORIES = {
@@ -22,7 +22,9 @@ const CATEGORIES = {
   ]
 };
 
-export function AddItemModal({ isOpen, onClose, onSuccess }) {
+export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null }) {
+  const isEditing = !!initialData;
+
   const [formData, setFormData] = useState({
     name: '',
     value: '',
@@ -48,7 +50,27 @@ export function AddItemModal({ isOpen, onClose, onSuccess }) {
 
   // Reset form when modal opens/closes
   useEffect(() => {
-    if (!isOpen) {
+    if (isOpen && initialData) {
+      setFormData({
+        name: initialData.name || '',
+        value: initialData.current_value || '',
+        baseType: initialData.is_liability ? 'liability' : 'asset',
+        category: initialData.category || '',
+        institution: initialData.attributes?.institution || '',
+        apy: initialData.attributes?.apy || '',
+        address: initialData.attributes?.address || '',
+        property_tax_annual: initialData.attributes?.property_tax_annual || '',
+        ticker: initialData.attributes?.ticker || '',
+        holdings: initialData.attributes?.holdings || '',
+        interest_rate: initialData.attributes?.interest_rate || '',
+        original_loan_amount: initialData.attributes?.original_loan_amount || '',
+        escrow_amount: initialData.attributes?.escrow_amount || '',
+        interest_rate_apr: initialData.attributes?.interest_rate_apr || '',
+        credit_limit: initialData.attributes?.credit_limit || ''
+      });
+      setErrors({});
+      setIsValidating(false);
+    } else if (!isOpen) {
       setFormData({
         name: '', value: '', baseType: '', category: '', institution: '', apy: '', address: '', property_tax_annual: '', ticker: '', holdings: '', interest_rate: '', original_loan_amount: '', escrow_amount: '', interest_rate_apr: '', credit_limit: ''
       });
@@ -139,12 +161,16 @@ export function AddItemModal({ isOpen, onClose, onSuccess }) {
         payload.attributes.metadata = {};
       }
 
-      await addLedgerItem(payload);
+      if (isEditing) {
+        await updateLedgerItem(initialData.id, payload);
+      } else {
+        await addLedgerItem(payload);
+      }
       onSuccess?.();
       onClose();
     } catch (err) {
       console.error(err);
-      setErrors({ api: err.response?.data?.detail?.[0]?.msg || err.response?.data?.detail || "Failed to add item." });
+      setErrors({ api: err.response?.data?.detail?.[0]?.msg || err.response?.data?.detail || `Failed to ${isEditing ? 'update' : 'add'} item.` });
       setIsValidating(true);
       setTimeout(() => setIsValidating(false), 500); 
     } finally {
@@ -211,8 +237,8 @@ export function AddItemModal({ isOpen, onClose, onSuccess }) {
               {/* Step 1: Base Type */}
               <Step>
                 <div className="py-6">
-                  <h2 className="text-2xl font-bold text-white mb-2">What are you adding?</h2>
-                  <p className="text-slate-400 mb-8">Select whether this item adds to or detracts from your net worth.</p>
+                  <h2 className="text-2xl font-bold text-white mb-2">{isEditing ? 'What are you updating?' : 'What are you adding?'}</h2>
+                  <p className="text-slate-400 mb-8">{isEditing ? 'Modify whether this item...' : 'Select whether this item adds to or detracts from your net worth.'}</p>
                   
                   <div className="grid grid-cols-2 gap-4">
                     <button
@@ -250,7 +276,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess }) {
               {/* Step 2: Category */}
               <Step>
                 <div className="py-6">
-                  <h2 className="text-2xl font-bold text-white mb-2">Select a Category</h2>
+                  <h2 className="text-2xl font-bold text-white mb-2">{isEditing ? 'Update Category' : 'Select a Category'}</h2>
                   <p className="text-slate-400 mb-8">This determines what specific details we need to collect.</p>
                   
                   <ValidatedSelect 
@@ -267,7 +293,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess }) {
               {/* Step 3: Details */}
               <Step>
                 <div className="py-6 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
-                  <h2 className="text-2xl font-bold text-white mb-6">Enter Details</h2>
+                  <h2 className="text-2xl font-bold text-white mb-6">{isEditing ? 'Update Details' : 'Enter Details'}</h2>
                   
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4">
                     <div className="col-span-1 md:col-span-2">

@@ -583,7 +583,7 @@ const MagicBento = ({
                             return (
                                 <ParticleCard
                                     key={index}
-                                    className={baseClassName}
+                                    className={cn(baseClassName, item.onClick && "cursor-pointer")}
                                     style={cardStyle}
                                     disableAnimations={shouldDisableAnimations}
                                     particleCount={particleCount}
@@ -592,7 +592,9 @@ const MagicBento = ({
                                     clickEffect={clickEffect}
                                     enableMagnetism={enableMagnetism}
                                 >
-                                    <RenderContent item={item} />
+                                    <div className="w-full h-full flex flex-col" onClick={item.onClick}>
+                                        <RenderContent item={item} />
+                                    </div>
                                 </ParticleCard>
                             );
                         }
@@ -600,7 +602,8 @@ const MagicBento = ({
                         return (
                             <div
                                 key={index}
-                                className={baseClassName}
+                                className={cn(baseClassName, item.onClick && "cursor-pointer")}
+                                onClick={item.onClick}
                                 style={cardStyle}
                                 ref={el => {
                                     if (!el) return;

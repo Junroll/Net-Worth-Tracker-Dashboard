@@ -10,6 +10,16 @@ export const addLedgerItem = async (payload) => {
     return res.data;
 };
 
+export const updateLedgerItem = async (id, payload) => {
+    const res = await api.put(`/ledger/${id}`, payload);
+    return res.data;
+};
+
+export const deleteLedgerItem = async (id) => {
+    const res = await api.delete(`/ledger/${id}`);
+    return res.data;
+};
+
 export const useMarketData = () => {
     const [data, setData] = useState({ total_net_worth: 0, items: [] });
     const [distribution, setDistribution] = useState([]);
