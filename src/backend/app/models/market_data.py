@@ -123,7 +123,7 @@ def run_heartbeat():
         return
         
     market_open = now.replace(hour=9, minute=30, second=0, microsecond=0)
-    market_close = now.replace(hour=16, minute=0, second=0, microsecond=0)
+    market_close = now.replace(hour=16, minute=4, second=0, microsecond=0)
     
     if not (market_open <= now <= market_close):
         return

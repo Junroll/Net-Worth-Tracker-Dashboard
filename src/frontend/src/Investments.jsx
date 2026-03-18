@@ -15,10 +15,11 @@ export default function Investments() {
     const [loading, setLoading] = useState(true);
     const [focusedTicker, setFocusedTicker] = useState(null);
     const [timeFrame, setTimeFrame] = useState('1M');
+    const [isDynamicSort, setIsDynamicSort] = useState(true);
 
     useEffect(() => {
         let cancelled = false;
-        
+
         const fetchData = async (showLoader = false) => {
             if (showLoader) setLoading(true);
             try {
@@ -43,7 +44,7 @@ export default function Investments() {
             const msUntilNext5Min = (5 * 60 * 1000) - (now.getTime() % (5 * 60 * 1000));
             // Add a 15-second buffer to ensure the backend has finished its fetch/save
             const delay = msUntilNext5Min + 15000;
-            
+
             pollTimeout = setTimeout(() => {
                 if (!cancelled) {
                     fetchData(false);
@@ -51,11 +52,11 @@ export default function Investments() {
                 }
             }, delay);
         };
-        
+
         scheduleNextFetch();
 
-        return () => { 
-            cancelled = true; 
+        return () => {
+            cancelled = true;
             clearTimeout(pollTimeout);
         };
     }, [timeFrame]);
@@ -134,13 +135,26 @@ export default function Investments() {
                                 Clear Focus
                             </button>
                         )}
+                        <label className="flex items-center cursor-pointer gap-2" title="Sort tooltip dynamically by price">
+                            <span className="text-xs text-slate-500 opacity-80 hover:opacity-100 transition-opacity hidden sm:block mt-0.5">Sort Tooltip Dynamically</span>
+                            <div className="relative flex items-center">
+                                <input
+                                    type="checkbox"
+                                    className="sr-only"
+                                    checked={isDynamicSort}
+                                    onChange={(e) => setIsDynamicSort(e.target.checked)}
+                                />
+                                <div className={`block w-8 h-4 rounded-full transition-colors ${isDynamicSort ? 'bg-indigo-500' : 'bg-slate-700'}`}></div>
+                                <div className={`absolute left-0.5 bg-white w-3 h-3 rounded-full transition-transform ${isDynamicSort ? 'translate-x-4' : ''}`}></div>
+                            </div>
+                        </label>
                         <TimeFrameSelector />
                     </div>
                 </div>
                 <div className="h-[350px]">
-                    <DetailedInvestmentGraph holdings={holdings} focusedTicker={focusedTicker} />
+                    <DetailedInvestmentGraph holdings={holdings} focusedTicker={focusedTicker} isDynamicSort={isDynamicSort} />
                 </div>
-                
+
                 <div className="flex justify-between items-center mt-3 px-2 text-xs text-slate-500">
                     <div className="flex items-center gap-1.5 opacity-80 hover:opacity-100 transition-opacity">
                         <span className="relative flex h-2 w-2">
@@ -151,7 +165,7 @@ export default function Investments() {
                     </div>
                     {summary.last_updated && (
                         <div className="opacity-80 hover:opacity-100 transition-opacity">
-                            Last Updated: {new Date(summary.last_updated).toLocaleString()}
+                            Last Updated: {new Date(Math.ceil(new Date(summary.last_updated).getTime() / 300000) * 300000).toLocaleString()}
                         </div>
                     )}
                 </div>

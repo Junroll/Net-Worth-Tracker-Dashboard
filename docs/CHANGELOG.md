@@ -14,8 +14,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 *(Note: During the `0.x.x` rapid deployment phase, MINOR increments represent significant development milestones, while PATCH increments represent iterative daily changes).*
 
 ## [Unreleased]
+### Added
+- Added an adjustable "Dynamic Sort" toggle within the detailed investments UI, granting users the ability to sort timeline tooltips by real-time vertical values or stable final-price order.
 
-*(No unreleased changes currently pending)*
+### Fixed
+- Fixed an `APScheduler` race condition dropping the final 4:00 PM `run_heartbeat` fetch due to standard millisecond execution delays, by padding the upper-bound validation schedule.
 
 ## [0.7.0] - 2026-03-18
 ### Added

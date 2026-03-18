@@ -2,18 +2,25 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { useMemo } from 'react';
 import { generateTickerColor } from '../lib/utils';
 
-export const DetailedInvestmentGraph = ({ holdings = [], focusedTicker = null }) => {
+export const DetailedInvestmentGraph = ({ holdings = [], focusedTicker = null, isDynamicSort = true }) => {
     // Merge all tickers' histories into unified date-keyed data points
-    const { chartData, tickers } = useMemo(() => {
+    const { chartData, tickers, finalPrices } = useMemo(() => {
         const dateMap = {};
         const tickerList = [];
+        const finalPricesMap = {};
 
         holdings.forEach((holding, idx) => {
             tickerList.push({
                 ticker: holding.ticker,
                 color: generateTickerColor(idx),
             });
-            (holding.history || []).forEach(point => {
+            const history = holding.history || [];
+            if (history.length > 0) {
+                finalPricesMap[holding.ticker] = history[history.length - 1].close;
+            } else {
+                finalPricesMap[holding.ticker] = 0;
+            }
+            history.forEach(point => {
                 if (!dateMap[point.date]) {
                     dateMap[point.date] = { date: point.date };
                 }
@@ -22,7 +29,7 @@ export const DetailedInvestmentGraph = ({ holdings = [], focusedTicker = null })
         });
 
         const sorted = Object.values(dateMap).sort((a, b) => a.date.localeCompare(b.date));
-        return { chartData: sorted, tickers: tickerList };
+        return { chartData: sorted, tickers: tickerList, finalPrices: finalPricesMap };
     }, [holdings]);
 
     if (!chartData.length) {
@@ -71,6 +78,7 @@ export const DetailedInvestmentGraph = ({ holdings = [], focusedTicker = null })
                         width={55}
                     />
                     <Tooltip
+                        itemSorter={(item) => isDynamicSort ? -item.value : -(finalPrices?.[item.name] || 0)}
                         contentStyle={{
                             backgroundColor: '#1a1a24',
                             border: '1px solid rgba(255,255,255,0.1)',
