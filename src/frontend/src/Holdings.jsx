@@ -11,9 +11,9 @@ export default function Holdings() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedRow, setSelectedRow] = useState(null);
   const [timeFrame, setTimeFrame] = useState('1M');
-  
+
   const timeFrames = ['1W', '1M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
-  
+
   const selectedItemData = selectedRow ? data.items.find(i => i.id === selectedRow) : null;
 
   const formatCurrency = (value) =>
@@ -38,7 +38,7 @@ export default function Holdings() {
   const netWorth = totalAssets - totalLiabilities;
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -20 }}
@@ -68,7 +68,7 @@ export default function Holdings() {
             <WealthDistributionChart data={distribution} showLabels={true} />
           </div>
         </motion.div>
-        
+
         <div className="bg-[#060010] border border-[#392e4e] p-4 rounded-2xl md:col-span-2 flex flex-col">
           <div className="flex justify-between items-center mb-4 pl-2 pr-2">
             <h2 className="text-lg font-semibold">History</h2>
@@ -94,14 +94,14 @@ export default function Holdings() {
       <div className="flex justify-end items-start gap-4 mt-8">
         <div className="flex flex-col items-center gap-2">
           <div className="flex gap-4">
-            <button 
+            <button
               onClick={handleDelete}
               disabled={!selectedRow}
               className={`p-3 rounded-xl border transition-all flex items-center gap-2 h-[50px] ${selectedRow ? 'bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 border-rose-500/30' : 'bg-slate-800/50 text-slate-500 border-slate-700/50 cursor-not-allowed'}`}
             >
               <Trash2 className="h-5 w-5" /> Delete Selected
             </button>
-            <button 
+            <button
               onClick={() => setIsModalOpen(true)}
               disabled={!selectedRow}
               className={`p-3 rounded-xl border transition-all flex items-center gap-2 h-[50px] ${selectedRow ? 'bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border-amber-500/30' : 'bg-slate-800/50 text-slate-500 border-slate-700/50 cursor-not-allowed'}`}
@@ -132,14 +132,14 @@ export default function Holdings() {
               <th className="p-4 font-semibold text-slate-300">Name</th>
               <th className="p-4 font-semibold text-slate-300">Category</th>
               <th className="p-4 font-semibold text-slate-300">Type</th>
-              <th className="p-4 font-semibold text-slate-300">Value (£)</th>
+              <th className="p-4 font-semibold text-slate-300">Value ($)</th>
               <th className="p-4 font-semibold text-slate-300">Date Added</th>
             </tr>
           </thead>
           <tbody>
             {data.items.map((item) => (
-              <tr 
-                key={item.id} 
+              <tr
+                key={item.id}
                 onClick={() => setSelectedRow(item.id === selectedRow ? null : item.id)}
                 className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${selectedRow === item.id ? 'bg-indigo-500/20' : 'hover:bg-white/5'}`}
               >

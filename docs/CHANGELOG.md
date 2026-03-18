@@ -17,6 +17,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 *(No unreleased changes currently pending)*
 
+## [0.6.0] - 2026-03-18
+### Added
+- Added a detailed `/holdings/investments` view with comprehensive multi-line performance charts and an expandable holdings table displaying cost/market value dynamically.
+- Added dynamic HSL color generator (`utils.js`) for infinitely scalable ticker tracking without color collisions.
+- Added a unified interactive time period selector (1D, 1W, 1M, 6M, YTD, 1Y, 5Y, MAX) filtering the detailed investment graphs dynamically via backend query parameters.
+- Implemented grouped sub-pills navigation logic within `PillNav` utilizing GSAP, allowing "Holdings" and "Investments" menus to reside seamlessly beneath a single outer pill container.
+
+### Changed
+- Refactored `PillNav` active state to ingest custom background (`activePillBgColor`) and text (`activePillTextColor`) props, replacing the legacy subtle dot visual indicator with highly visible active pill styling.
+- Extracted `PillNav` loop mappings to fully support deeply nested grouped pill architectures across both desktop and mobile dropdown views.
+- Updated FastAPI backend `market.py` endpoints to query dynamically from `LedgerItem` JSON attributes payloads rather than extracting from hardcoded constant arrays.
+- Extended the geometric brownian motion price history generation in `market.py` from 90 to 730 days to natively support 1Y and YTD chart scopes.
+
+### Fixed
+- Resolved `framer-motion` invalid HTML wrapper anomalies triggering hydration warnings within nested `<AnimatePresence>` `<tr>` structures in `InvestmentsTable.jsx`.
+
 ## [0.5.0] - 2026-03-17
 ### Added
 - Added a dedicated "Holdings" routed page (`/holdings`) for listing and managing individual financial ledger items.

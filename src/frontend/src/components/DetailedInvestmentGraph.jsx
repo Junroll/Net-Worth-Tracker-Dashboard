@@ -1,0 +1,101 @@
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
+import { useMemo } from 'react';
+import { generateTickerColor } from '../lib/utils';
+
+export const DetailedInvestmentGraph = ({ holdings = [], focusedTicker = null }) => {
+    // Merge all tickers' histories into unified date-keyed data points
+    const { chartData, tickers } = useMemo(() => {
+        const dateMap = {};
+        const tickerList = [];
+
+        holdings.forEach((holding, idx) => {
+            tickerList.push({
+                ticker: holding.ticker,
+                color: generateTickerColor(idx),
+            });
+            (holding.history || []).forEach(point => {
+                if (!dateMap[point.date]) {
+                    dateMap[point.date] = { date: point.date };
+                }
+                dateMap[point.date][holding.ticker] = point.close;
+            });
+        });
+
+        const sorted = Object.values(dateMap).sort((a, b) => a.date.localeCompare(b.date));
+        return { chartData: sorted, tickers: tickerList };
+    }, [holdings]);
+
+    if (!chartData.length) {
+        return (
+            <div className="flex items-center justify-center w-full h-full text-slate-400">
+                No history data available
+            </div>
+        );
+    }
+
+    const formatDate = (dateStr) => {
+        const d = new Date(dateStr);
+        return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    };
+
+    return (
+        <div className="w-full h-full min-h-[18rem]">
+            <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chartData} margin={{ top: 20, right: 30, left: 10, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                    <XAxis
+                        dataKey="date"
+                        stroke="#64748b"
+                        fontSize={11}
+                        tickLine={false}
+                        axisLine={false}
+                        tickFormatter={formatDate}
+                        interval="preserveStartEnd"
+                        minTickGap={40}
+                    />
+                    <YAxis
+                        stroke="#64748b"
+                        fontSize={11}
+                        tickLine={false}
+                        axisLine={false}
+                        tickFormatter={(v) => `$${v.toFixed(0)}`}
+                        width={55}
+                    />
+                    <Tooltip
+                        contentStyle={{
+                            backgroundColor: '#1a1a24',
+                            border: '1px solid rgba(255,255,255,0.1)',
+                            borderRadius: '8px',
+                            fontSize: '12px',
+                        }}
+                        labelStyle={{ color: '#94a3b8' }}
+                        labelFormatter={formatDate}
+                        formatter={(value, name) => [
+                            new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value),
+                            name,
+                        ]}
+                    />
+                    <Legend
+                        wrapperStyle={{ fontSize: '12px', color: '#94a3b8', paddingTop: '8px' }}
+                    />
+                    {tickers.map(({ ticker, color }) => {
+                        const isFocused = !focusedTicker || focusedTicker === ticker;
+                        return (
+                            <Line
+                                key={ticker}
+                                type="monotone"
+                                dataKey={ticker}
+                                stroke={color}
+                                strokeWidth={focusedTicker === ticker ? 3 : 2}
+                                dot={false}
+                                activeDot={isFocused ? { r: 5, fill: color, stroke: '#1a1a24', strokeWidth: 2 } : false}
+                                opacity={isFocused ? 1 : 0.15}
+                                style={{ transition: 'opacity 0.3s ease, stroke-width 0.3s ease' }}
+                            />
+                        );
+                    })}
+                </LineChart>
+            </ResponsiveContainer>
+        </div>
+    );
+};

@@ -13,6 +13,8 @@ const PillNav = ({
   pillColor = '#060010',
   hoveredPillTextColor = '#060010',
   pillTextColor,
+  activePillBgColor = '#6366f1',
+  activePillTextColor = '#ffffff',
   onMobileMenuClick,
   initialLoadAnimation = true
 }) => {
@@ -84,7 +86,7 @@ const PillNav = ({
     window.addEventListener('resize', onResize);
 
     if (document.fonts?.ready) {
-      document.fonts.ready.then(layout).catch(() => {});
+      document.fonts.ready.then(layout).catch(() => { });
     }
 
     const menu = mobileMenuRef.current;
@@ -222,7 +224,9 @@ const PillNav = ({
     ['--nav-h']: '42px',
     ['--logo']: '36px',
     ['--pill-pad-x']: '18px',
-    ['--pill-gap']: '3px'
+    ['--pill-gap']: '3px',
+    ['--active-bg']: activePillBgColor,
+    ['--active-text']: activePillTextColor
   };
 
   return (
@@ -284,90 +288,190 @@ const PillNav = ({
             className="list-none flex items-stretch m-0 p-[3px] h-full"
             style={{ gap: 'var(--pill-gap)' }}
           >
-            {items.map((item, i) => {
-              const isActive = activeHref === item.href;
+            {(() => {
+              let flatIndex = 0;
+              return items.map((item, itemIdx) => {
+                if (item.grouped) {
+                  const groupItems = item.grouped;
+                  const rendered = groupItems.map((sub, subIdx) => {
+                    const i = flatIndex++;
+                    const isActive = activeHref === sub.href;
 
-              const pillStyle = {
-                background: 'var(--pill-bg, #fff)',
-                color: 'var(--pill-text, var(--base, #000))',
-                paddingLeft: 'var(--pill-pad-x)',
-                paddingRight: 'var(--pill-pad-x)'
-              };
+                    const subPillStyle = {
+                      background: isActive ? 'var(--active-bg)' : 'transparent',
+                      color: isActive ? 'var(--active-text)' : 'var(--pill-text, var(--base, #000))',
+                      paddingLeft: 'var(--pill-pad-x)',
+                      paddingRight: 'var(--pill-pad-x)'
+                    };
 
-              const PillContent = (
-                <>
-                  <span
-                    className="hover-circle absolute left-1/2 bottom-0 rounded-full z-[1] block pointer-events-none"
-                    style={{
-                      background: 'var(--base, #000)',
-                      willChange: 'transform'
-                    }}
-                    aria-hidden="true"
-                    ref={el => {
-                      circleRefs.current[i] = el;
-                    }}
-                  />
-                  <span className="label-stack relative inline-block leading-[1] z-[2]">
+                    const SubPillContent = (
+                      <>
+                        <span
+                          className="hover-circle absolute left-1/2 bottom-0 rounded-full z-[1] block pointer-events-none"
+                          style={{
+                            background: 'var(--base, #000)',
+                            willChange: 'transform'
+                          }}
+                          aria-hidden="true"
+                          ref={el => {
+                            circleRefs.current[i] = el;
+                          }}
+                        />
+                        <span className="label-stack relative inline-block leading-[1] z-[2]">
+                          <span
+                            className="pill-label relative z-[2] inline-block leading-[1]"
+                            style={{ willChange: 'transform' }}
+                          >
+                            {sub.label}
+                          </span>
+                          <span
+                            className="pill-label-hover absolute left-0 top-0 z-[3] inline-block"
+                            style={{
+                              color: 'var(--hover-text, #fff)',
+                              willChange: 'transform, opacity'
+                            }}
+                            aria-hidden="true"
+                          >
+                            {sub.label}
+                          </span>
+                        </span>
+                      </>
+                    );
+
+                    const basePillClasses =
+                      'relative overflow-hidden inline-flex items-center justify-center h-full no-underline rounded-full box-border font-semibold text-[16px] leading-[0] uppercase tracking-[0.2px] whitespace-nowrap cursor-pointer px-0';
+
+                    return (
+                      <li key={sub.href} role="none" className="flex h-full">
+                        {isRouterLink(sub.href) ? (
+                          <Link
+                            role="menuitem"
+                            to={sub.href}
+                            className={basePillClasses}
+                            style={subPillStyle}
+                            aria-label={sub.ariaLabel || sub.label}
+                            onMouseEnter={() => handleEnter(i)}
+                            onMouseLeave={() => handleLeave(i)}
+                          >
+                            {SubPillContent}
+                          </Link>
+                        ) : (
+                          <a
+                            role="menuitem"
+                            href={sub.href}
+                            className={basePillClasses}
+                            style={subPillStyle}
+                            aria-label={sub.ariaLabel || sub.label}
+                            onMouseEnter={() => handleEnter(i)}
+                            onMouseLeave={() => handleLeave(i)}
+                          >
+                            {SubPillContent}
+                          </a>
+                        )}
+                      </li>
+                    );
+                  });
+
+                  return (
+                    <li key={`group-${itemIdx}`} role="none" className="flex h-full">
+                      <div
+                        className="flex items-stretch rounded-full h-full"
+                        style={{
+                          background: 'var(--pill-bg, #fff)',
+                          gap: '1px'
+                        }}
+                      >
+                        <ul
+                          role="group"
+                          className="list-none flex items-stretch m-0 p-0 h-full"
+                          style={{ gap: '1px' }}
+                        >
+                          {rendered}
+                        </ul>
+                      </div>
+                    </li>
+                  );
+                }
+
+                // Regular (non-grouped) item
+                const i = flatIndex++;
+                const isActive = activeHref === item.href;
+
+                const pillStyle = {
+                  background: isActive ? 'var(--active-bg)' : 'var(--pill-bg, #fff)',
+                  color: isActive ? 'var(--active-text)' : 'var(--pill-text, var(--base, #000))',
+                  paddingLeft: 'var(--pill-pad-x)',
+                  paddingRight: 'var(--pill-pad-x)'
+                };
+
+                const PillContent = (
+                  <>
                     <span
-                      className="pill-label relative z-[2] inline-block leading-[1]"
-                      style={{ willChange: 'transform' }}
-                    >
-                      {item.label}
-                    </span>
-                    <span
-                      className="pill-label-hover absolute left-0 top-0 z-[3] inline-block"
+                      className="hover-circle absolute left-1/2 bottom-0 rounded-full z-[1] block pointer-events-none"
                       style={{
-                        color: 'var(--hover-text, #fff)',
-                        willChange: 'transform, opacity'
+                        background: 'var(--base, #000)',
+                        willChange: 'transform'
                       }}
                       aria-hidden="true"
-                    >
-                      {item.label}
-                    </span>
-                  </span>
-                  {isActive && (
-                    <span
-                      className="absolute left-1/2 -bottom-[6px] -translate-x-1/2 w-3 h-3 rounded-full z-[4]"
-                      style={{ background: 'var(--base, #000)' }}
-                      aria-hidden="true"
+                      ref={el => {
+                        circleRefs.current[i] = el;
+                      }}
                     />
-                  )}
-                </>
-              );
+                    <span className="label-stack relative inline-block leading-[1] z-[2]">
+                      <span
+                        className="pill-label relative z-[2] inline-block leading-[1]"
+                        style={{ willChange: 'transform' }}
+                      >
+                        {item.label}
+                      </span>
+                      <span
+                        className="pill-label-hover absolute left-0 top-0 z-[3] inline-block"
+                        style={{
+                          color: 'var(--hover-text, #fff)',
+                          willChange: 'transform, opacity'
+                        }}
+                        aria-hidden="true"
+                      >
+                        {item.label}
+                      </span>
+                    </span>
+                  </>
+                );
 
-              const basePillClasses =
-                'relative overflow-hidden inline-flex items-center justify-center h-full no-underline rounded-full box-border font-semibold text-[16px] leading-[0] uppercase tracking-[0.2px] whitespace-nowrap cursor-pointer px-0';
+                const basePillClasses =
+                  'relative overflow-hidden inline-flex items-center justify-center h-full no-underline rounded-full box-border font-semibold text-[16px] leading-[0] uppercase tracking-[0.2px] whitespace-nowrap cursor-pointer px-0';
 
-              return (
-                <li key={item.href} role="none" className="flex h-full">
-                  {isRouterLink(item.href) ? (
-                    <Link
-                      role="menuitem"
-                      to={item.href}
-                      className={basePillClasses}
-                      style={pillStyle}
-                      aria-label={item.ariaLabel || item.label}
-                      onMouseEnter={() => handleEnter(i)}
-                      onMouseLeave={() => handleLeave(i)}
-                    >
-                      {PillContent}
-                    </Link>
-                  ) : (
-                    <a
-                      role="menuitem"
-                      href={item.href}
-                      className={basePillClasses}
-                      style={pillStyle}
-                      aria-label={item.ariaLabel || item.label}
-                      onMouseEnter={() => handleEnter(i)}
-                      onMouseLeave={() => handleLeave(i)}
-                    >
-                      {PillContent}
-                    </a>
-                  )}
-                </li>
-              );
-            })}
+                return (
+                  <li key={item.href} role="none" className="flex h-full">
+                    {isRouterLink(item.href) ? (
+                      <Link
+                        role="menuitem"
+                        to={item.href}
+                        className={basePillClasses}
+                        style={pillStyle}
+                        aria-label={item.ariaLabel || item.label}
+                        onMouseEnter={() => handleEnter(i)}
+                        onMouseLeave={() => handleLeave(i)}
+                      >
+                        {PillContent}
+                      </Link>
+                    ) : (
+                      <a
+                        role="menuitem"
+                        href={item.href}
+                        className={basePillClasses}
+                        style={pillStyle}
+                        aria-label={item.ariaLabel || item.label}
+                        onMouseEnter={() => handleEnter(i)}
+                        onMouseLeave={() => handleLeave(i)}
+                      >
+                        {PillContent}
+                      </a>
+                    )}
+                  </li>
+                );
+              });
+            })()}
           </ul>
         </div>
 
@@ -403,50 +507,54 @@ const PillNav = ({
         }}
       >
         <ul className="list-none m-0 p-[3px] flex flex-col gap-[3px]">
-          {items.map(item => {
-            const defaultStyle = {
-              background: 'var(--pill-bg, #fff)',
-              color: 'var(--pill-text, #fff)'
-            };
-            const hoverIn = e => {
-              e.currentTarget.style.background = 'var(--base)';
-              e.currentTarget.style.color = 'var(--hover-text, #fff)';
-            };
-            const hoverOut = e => {
-              e.currentTarget.style.background = 'var(--pill-bg, #fff)';
-              e.currentTarget.style.color = 'var(--pill-text, #fff)';
-            };
+          {items.flatMap(item => {
+            const flatItems = item.grouped ? item.grouped : [item];
+            return flatItems.map(flatItem => {
+              const isActive = activeHref === flatItem.href;
+              const defaultStyle = {
+                background: isActive ? 'var(--active-bg)' : 'var(--pill-bg, #fff)',
+                color: isActive ? 'var(--active-text)' : 'var(--pill-text, #fff)'
+              };
+              const hoverIn = e => {
+                e.currentTarget.style.background = 'var(--base)';
+                e.currentTarget.style.color = 'var(--hover-text, #fff)';
+              };
+              const hoverOut = e => {
+                e.currentTarget.style.background = isActive ? 'var(--active-bg)' : 'var(--pill-bg, #fff)';
+                e.currentTarget.style.color = isActive ? 'var(--active-text)' : 'var(--pill-text, #fff)';
+              };
 
-            const linkClasses =
-              'block py-3 px-4 text-[16px] font-medium rounded-[50px] transition-all duration-200 ease-[cubic-bezier(0.25,0.1,0.25,1)]';
+              const linkClasses =
+                'block py-3 px-4 text-[16px] font-medium rounded-[50px] transition-all duration-200 ease-[cubic-bezier(0.25,0.1,0.25,1)]';
 
-            return (
-              <li key={item.href}>
-                {isRouterLink(item.href) ? (
-                  <Link
-                    to={item.href}
-                    className={linkClasses}
-                    style={defaultStyle}
-                    onMouseEnter={hoverIn}
-                    onMouseLeave={hoverOut}
-                    onClick={() => setIsMobileMenuOpen(false)}
-                  >
-                    {item.label}
-                  </Link>
-                ) : (
-                  <a
-                    href={item.href}
-                    className={linkClasses}
-                    style={defaultStyle}
-                    onMouseEnter={hoverIn}
-                    onMouseLeave={hoverOut}
-                    onClick={() => setIsMobileMenuOpen(false)}
-                  >
-                    {item.label}
-                  </a>
-                )}
-              </li>
-            );
+              return (
+                <li key={flatItem.href}>
+                  {isRouterLink(flatItem.href) ? (
+                    <Link
+                      to={flatItem.href}
+                      className={linkClasses}
+                      style={defaultStyle}
+                      onMouseEnter={hoverIn}
+                      onMouseLeave={hoverOut}
+                      onClick={() => setIsMobileMenuOpen(false)}
+                    >
+                      {flatItem.label}
+                    </Link>
+                  ) : (
+                    <a
+                      href={flatItem.href}
+                      className={linkClasses}
+                      style={defaultStyle}
+                      onMouseEnter={hoverIn}
+                      onMouseLeave={hoverOut}
+                      onClick={() => setIsMobileMenuOpen(false)}
+                    >
+                      {flatItem.label}
+                    </a>
+                  )}
+                </li>
+              );
+            });
           })}
         </ul>
       </div>

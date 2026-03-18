@@ -37,7 +37,7 @@ def seed_db():
             value=50.0 * 175.0, # holdings * price_per_unit
             is_liability=0, 
             user_id=dummy_user.id,
-            attributes={"type": "INVESTMENT", "ticker": "AAPL", "holdings": 50.0},
+            attributes={"type": "INVESTMENT", "ticker": "AAPL", "holdings": 50.0, "purchase_price": 175.0},
             created_at=now - timedelta(days=365 * 3) # 3 years ago
         ),
         LedgerItem(
@@ -64,8 +64,71 @@ def seed_db():
             value=120.0 * 400.0,
             is_liability=0, 
             user_id=dummy_user.id,
-            attributes={"type": "INVESTMENT", "ticker": "VOO", "holdings": 120.0},
+            attributes={"type": "INVESTMENT", "ticker": "VOO", "holdings": 120.0, "purchase_price": 400.0},
             created_at=now - timedelta(days=120) # 4 months ago
+        ),
+        LedgerItem(
+            name="Tesla Inc.",
+            category=LedgerItemType.INVESTMENT,
+            value=30.0 * 220.0,
+            is_liability=0,
+            user_id=dummy_user.id,
+            attributes={"type": "INVESTMENT", "ticker": "TSLA", "holdings": 30.0, "purchase_price": 220.0},
+            created_at=now - timedelta(days=365)
+        ),
+        LedgerItem(
+            name="Microsoft Corp.",
+            category=LedgerItemType.INVESTMENT,
+            value=25.0 * 310.0,
+            is_liability=0,
+            user_id=dummy_user.id,
+            attributes={"type": "INVESTMENT", "ticker": "MSFT", "holdings": 25.0, "purchase_price": 310.0},
+            created_at=now - timedelta(days=540)
+        ),
+        LedgerItem(
+            name="Amazon.com Inc.",
+            category=LedgerItemType.INVESTMENT,
+            value=15.0 * 140.0,
+            is_liability=0,
+            user_id=dummy_user.id,
+            attributes={"type": "INVESTMENT", "ticker": "AMZN", "holdings": 15.0, "purchase_price": 140.0},
+            created_at=now - timedelta(days=200)
+        ),
+        LedgerItem(
+            name="NVIDIA Corp.",
+            category=LedgerItemType.INVESTMENT,
+            value=40.0 * 450.0,
+            is_liability=0,
+            user_id=dummy_user.id,
+            attributes={"type": "INVESTMENT", "ticker": "NVDA", "holdings": 40.0, "purchase_price": 450.0},
+            created_at=now - timedelta(days=300)
+        ),
+        LedgerItem(
+            name="Alphabet Inc.",
+            category=LedgerItemType.INVESTMENT,
+            value=20.0 * 135.0,
+            is_liability=0,
+            user_id=dummy_user.id,
+            attributes={"type": "INVESTMENT", "ticker": "GOOGL", "holdings": 20.0, "purchase_price": 135.0},
+            created_at=now - timedelta(days=450)
+        ),
+        LedgerItem(
+            name="Meta Platforms Inc.",
+            category=LedgerItemType.INVESTMENT,
+            value=18.0 * 320.0,
+            is_liability=0,
+            user_id=dummy_user.id,
+            attributes={"type": "INVESTMENT", "ticker": "META", "holdings": 18.0, "purchase_price": 320.0},
+            created_at=now - timedelta(days=180)
+        ),
+        LedgerItem(
+            name="JPMorgan Chase & Co.",
+            category=LedgerItemType.INVESTMENT,
+            value=35.0 * 175.0,
+            is_liability=0,
+            user_id=dummy_user.id,
+            attributes={"type": "INVESTMENT", "ticker": "JPM", "holdings": 35.0, "purchase_price": 175.0},
+            created_at=now - timedelta(days=600)
         ),
         LedgerItem(
             name="Credit Card Debt", 

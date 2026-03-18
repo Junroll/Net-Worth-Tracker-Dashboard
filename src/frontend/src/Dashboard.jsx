@@ -50,7 +50,7 @@ function Dashboard() {
             ))}
           </div>
           <div className="w-full h-full pb-6 cursor-default" onClick={(e) => e.stopPropagation()}>
-            <InvestmentGraph data={data} timeFrame={timeFrame} showLiabilities={false} onlyInvestments={true} />
+            <InvestmentGraph data={data} timeFrame={timeFrame} showLiabilities={false} onlyInvestments={true} clickable={true} />
           </div>
         </div>
       ),
