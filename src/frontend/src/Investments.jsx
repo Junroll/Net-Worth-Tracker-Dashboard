@@ -18,19 +18,46 @@ export default function Investments() {
 
     useEffect(() => {
         let cancelled = false;
-        const fetchData = async () => {
-            setLoading(true);
+        
+        const fetchData = async (showLoader = false) => {
+            if (showLoader) setLoading(true);
             try {
                 const result = await getInvestmentsHistory(timeFrame);
-                if (!cancelled) setData(result);
+                if (!cancelled) {
+                    setData(result);
+                }
             } catch (err) {
                 console.error('Failed to fetch investments history:', err);
             } finally {
                 if (!cancelled) setLoading(false);
             }
         };
-        fetchData();
-        return () => { cancelled = true; };
+
+        // Initial load with spinner
+        fetchData(true);
+
+        // Sync frontend polling with backend's absolute 5-minute APScheduler clock boundaries
+        let pollTimeout;
+        const scheduleNextFetch = () => {
+            const now = new Date();
+            const msUntilNext5Min = (5 * 60 * 1000) - (now.getTime() % (5 * 60 * 1000));
+            // Add a 15-second buffer to ensure the backend has finished its fetch/save
+            const delay = msUntilNext5Min + 15000;
+            
+            pollTimeout = setTimeout(() => {
+                if (!cancelled) {
+                    fetchData(false);
+                    scheduleNextFetch();
+                }
+            }, delay);
+        };
+        
+        scheduleNextFetch();
+
+        return () => { 
+            cancelled = true; 
+            clearTimeout(pollTimeout);
+        };
     }, [timeFrame]);
 
     if (loading && !data) {
@@ -95,7 +122,7 @@ export default function Investments() {
             </div>
 
             {/* Multi-line chart */}
-            <div className="bg-[#060010] border border-[#392e4e] p-4 rounded-2xl">
+            <div className="bg-[#060010] border border-[#392e4e] p-4 rounded-2xl relative">
                 <div className="flex justify-between items-center mb-2 px-2">
                     <h2 className="text-lg font-semibold">Portfolio Performance</h2>
                     <div className="flex items-center gap-3">
@@ -112,6 +139,21 @@ export default function Investments() {
                 </div>
                 <div className="h-[350px]">
                     <DetailedInvestmentGraph holdings={holdings} focusedTicker={focusedTicker} />
+                </div>
+                
+                <div className="flex justify-between items-center mt-3 px-2 text-xs text-slate-500">
+                    <div className="flex items-center gap-1.5 opacity-80 hover:opacity-100 transition-opacity">
+                        <span className="relative flex h-2 w-2">
+                            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
+                            <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
+                        </span>
+                        Data refreshes every 5 minutes
+                    </div>
+                    {summary.last_updated && (
+                        <div className="opacity-80 hover:opacity-100 transition-opacity">
+                            Last Updated: {new Date(summary.last_updated).toLocaleString()}
+                        </div>
+                    )}
                 </div>
             </div>
 

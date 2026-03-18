@@ -11,6 +11,7 @@ dependencies = [
     "finnhub-python>=2.4.19",
     "yfinance>=0.2.37",
     "pydantic-settings>=2.2.1",
+    "apscheduler>=3.11.2",
 ]
 
 [dependency-groups]

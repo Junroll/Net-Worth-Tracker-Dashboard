@@ -1,13 +1,14 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 import os
-import random
-import math
 from datetime import datetime, timedelta
+import pytz
 import finnhub
 from dotenv import load_dotenv
 from ..database import get_db
 from ..models.ledger import LedgerItem, LedgerItemType
+from ..models.equity import EquityHistory
 
 load_dotenv()
 
@@ -86,67 +87,71 @@ def get_wealth_distribution(db: Session = Depends(get_db)):
                 distribution[a_type] = 0.0
             distribution[a_type] += item["current_value"]
         
-    # Format for Recharts/PieChart: [{"name": "CASH_SAVINGS", "value": 15000}, ...]
     return [{"name": k, "value": v} for k, v in distribution.items()]
 
 
-def _generate_price_history(seed: int, base_price: float, days: int = 730):
-    """Generate reproducible daily price history using geometric brownian motion."""
-    rng = random.Random(seed)
-    prices = []
-    price = base_price * rng.uniform(0.7, 0.95)  # start below current price
-    today = datetime.now().date()
-    start_date = today - timedelta(days=days)
-
-    for d in range(days):
-        date = start_date + timedelta(days=d)
-        # Skip weekends
-        if date.weekday() >= 5:
-            continue
-        drift = 0.0003
-        volatility = 0.02
-        shock = rng.gauss(0, 1)
-        price = price * math.exp(drift + volatility * shock)
-        prices.append({
-            "date": date.isoformat(),
-            "close": round(price, 2),
-            "open": round(price * rng.uniform(0.995, 1.005), 2),
-            "high": round(price * rng.uniform(1.0, 1.02), 2),
-            "low": round(price * rng.uniform(0.98, 1.0), 2),
-            "volume": rng.randint(5_000_000, 80_000_000),
-        })
-    return prices
-
-
-PERIOD_DAYS = {
+TIMEFRAME_DAYS = {
     "1D": 1,
     "1W": 7,
     "1M": 30,
-    "6M": 182,
-    "YTD": None,  # calculated dynamically
+    "YTD": None,
     "1Y": 365,
     "5Y": 1825,
     "MAX": 99999,
 }
 
+def get_downsampled_history(db: Session, ticker: str, timeframe: str) -> list:
+    """Fetch and downsample historical data for a ticker."""
+    eastern = pytz.timezone('US/Eastern')
+    now = datetime.now(eastern)
+    
+    default_start = datetime(2000, 1, 1, tzinfo=eastern)
+    end_date = datetime.now(eastern)
+    
+    if timeframe == "MAX" or timeframe not in TIMEFRAME_DAYS:
+        start_date = default_start
+    elif timeframe == "YTD":
+        start_date = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+    else:
+        start_date = now - timedelta(days=TIMEFRAME_DAYS[timeframe])
+        
+    records = db.query(EquityHistory).filter(
+        EquityHistory.ticker == ticker,
+        EquityHistory.date >= start_date.astimezone(pytz.utc)
+    ).order_by(EquityHistory.date.asc()).all()
+    
+    if not records:
+        return []
 
-def _filter_history(history: list, period: str) -> list:
-    """Filter full history to the requested time window."""
-    if period == "MAX" or period not in PERIOD_DAYS:
-        return history
-    if period == "YTD":
-        year_start = datetime.now().date().replace(month=1, day=1).isoformat()
-        return [p for p in history if p["date"] >= year_start]
-    days = PERIOD_DAYS[period]
-    cutoff = (datetime.now().date() - timedelta(days=days)).isoformat()
-    return [p for p in history if p["date"] >= cutoff]
+    downsampled = {}
+    
+    for r in records:
+        dt = r.date.astimezone(eastern) if r.date.tzinfo else pytz.utc.localize(r.date).astimezone(eastern)
+        
+        if timeframe == "1D":
+             key = dt.strftime('%Y-%m-%d %H:%M')
+        elif timeframe == "1W":
+             key = dt.strftime('%Y-%m-%d %H:00')
+        elif timeframe in ["1M", "YTD", "1Y"]:
+             key = dt.strftime('%Y-%m-%d')
+        elif timeframe == "5Y":
+             key = dt.strftime('%Y-%W')
+        else: # MAX
+             key = dt.strftime('%Y-%m')
+             
+        downsampled[key] = {
+             "date": dt.isoformat(),
+             "close": round(r.close_price, 2)
+        }
+        
+    sorted_keys = sorted(downsampled.keys())
+    return [downsampled[k] for k in sorted_keys]
 
 
 @router.get("/investments/history")
-def get_investments_history(period: str = "1M", db: Session = Depends(get_db)):
+def get_investments_history(timeframe: str = Query("1M"), db: Session = Depends(get_db)):
     """
-    Returns portfolio holdings from DB with mock historical price data.
-    Response mirrors typical finance API shape for easy swap-in.
+    Returns portfolio holdings from DB with real historical price data.
     """
     items = db.query(LedgerItem).filter(
         LedgerItem.user_id == CURRENT_USER_ID,
@@ -164,12 +169,9 @@ def get_investments_history(period: str = "1M", db: Session = Depends(get_db)):
         purchase_price = attrs.get("purchase_price", item.value / max(quantity, 1))
         date_purchased = item.created_at.date().isoformat() if item.created_at else None
 
-        # Generate full 2-year history, then filter by period
-        seed = hash(ticker) & 0xFFFFFF
-        full_history = _generate_price_history(seed, purchase_price)
-        history = _filter_history(full_history, period)
+        history = get_downsampled_history(db, ticker, timeframe)
 
-        current_price = full_history[-1]["close"] if full_history else purchase_price
+        current_price = history[-1]["close"] if history else purchase_price
         pnl = round((current_price - purchase_price) * quantity, 2)
         pnl_pct = round(((current_price - purchase_price) / purchase_price) * 100, 2) if purchase_price else 0
 
@@ -185,6 +187,9 @@ def get_investments_history(period: str = "1M", db: Session = Depends(get_db)):
             "history": history,
         })
 
+    last_updated_record = db.query(func.max(EquityHistory.date)).scalar()
+    last_updated = last_updated_record.isoformat() + "Z" if last_updated_record else None
+
     total_value = sum(h["current_price"] * h["quantity"] for h in holdings)
     total_pnl = sum(h["pnl"] for h in holdings)
 
@@ -194,5 +199,6 @@ def get_investments_history(period: str = "1M", db: Session = Depends(get_db)):
             "total_value": round(total_value, 2),
             "total_pnl": round(total_pnl, 2),
             "total_holdings": len(holdings),
+            "last_updated": last_updated
         },
     }

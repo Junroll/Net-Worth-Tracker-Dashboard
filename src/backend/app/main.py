@@ -4,8 +4,12 @@ from .database import engine, Base
 from .routes import market, ledger
 from .models.user import User
 from .models.ledger import LedgerItem
+from .models.equity import EquityHistory
 from .seed import seed_db
 from contextlib import asynccontextmanager
+from apscheduler.schedulers.background import BackgroundScheduler
+from .models.market_data import run_startup_gap_fill, run_heartbeat
+import threading
 
 # Initialize DB Tables
 Base.metadata.create_all(bind=engine)
@@ -14,7 +18,18 @@ Base.metadata.create_all(bind=engine)
 async def lifespan(app: FastAPI):
     # Auto-seed dummy data into database on application startup
     seed_db()
+    
+    # Run gap fill in background thread so it doesn't block startup
+    threading.Thread(target=run_startup_gap_fill, daemon=True).start()
+    
+    # Start scheduler
+    scheduler = BackgroundScheduler()
+    scheduler.add_job(run_heartbeat, 'cron', minute='*/5')
+    scheduler.start()
+    
     yield
+    
+    scheduler.shutdown()
 
 app = FastAPI(title="Net Worth Tracker API", lifespan=lifespan)
 

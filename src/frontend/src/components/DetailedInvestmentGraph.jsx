@@ -33,8 +33,16 @@ export const DetailedInvestmentGraph = ({ holdings = [], focusedTicker = null })
         );
     }
 
+    const timeSpanHours = chartData.length > 1
+        ? (new Date(chartData[chartData.length - 1].date) - new Date(chartData[0].date)) / (1000 * 60 * 60)
+        : 0;
+    const isIntraday = timeSpanHours <= 48; // Less than 2 days
+
     const formatDate = (dateStr) => {
         const d = new Date(dateStr);
+        if (isIntraday) {
+            return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+        }
         return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     };
 
@@ -59,6 +67,7 @@ export const DetailedInvestmentGraph = ({ holdings = [], focusedTicker = null })
                         tickLine={false}
                         axisLine={false}
                         tickFormatter={(v) => `$${v.toFixed(0)}`}
+                        domain={['dataMin', 'dataMax']}
                         width={55}
                     />
                     <Tooltip

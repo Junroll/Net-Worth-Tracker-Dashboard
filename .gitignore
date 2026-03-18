@@ -1,5 +1,6 @@
 docs/PROJECTPLANS.md
 docs/feature-dev.md
+/.devdbrc
 
 # Python
 __pycache__/
@@ -24,4 +25,4 @@ test.db
 .cache/
 
 # macOS
-.DS_Store
+.DS_Storesrc/backend/networth.db

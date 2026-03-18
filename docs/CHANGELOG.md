@@ -17,6 +17,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 *(No unreleased changes currently pending)*
 
+## [0.7.0] - 2026-03-18
+### Added
+- Integrated `yfinance` into the backend to fetch historical and intraday market prices natively.
+- Implemented `APScheduler` background service to fetch live market prices silently every 5 minutes (`cron` minute='*/5').
+- Created `EquityHistory` SQLite SQLAlchemy table to persistently cache the fetched market data, protecting against API rate limits.
+- Established a Startup Gap-Fill component tied to FastAPI's lifespan manager to automatically backtrack missing historical records up to the year 2000.
+- Added dynamic Y-axis domains `['dataMin', 'dataMax']` to both overarching and stock-specific Recharts instances to significantly improve visibility of daily fluctuations.
+- Implemented an exact wall-clock synchronization polling mechanism in `Investments.jsx` to fetch new data strictly 15 seconds after the backend's 5-minute cron job finishes.
+
+### Changed
+- Modified X-axis tick formatters on investment graphs to switch to time-based values (`HH:MM AM/PM`) for timeframes under 48 hours.
+
 ## [0.6.1] - 2026-03-18
 ### Added
 - Implemented inline Type (Asset/Liability) and Category filtering dropdowns on the `/holdings` page, allowing dynamic sorting of ledger line items.

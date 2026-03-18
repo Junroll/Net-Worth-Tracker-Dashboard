@@ -10,7 +10,18 @@ const formatCurrency = (v) =>
 const StockPerformanceGraph = ({ history, color }) => {
     if (!history?.length) return null;
 
-    const formatDate = (d) => new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const timeSpanHours = history.length > 1 
+        ? (new Date(history[history.length - 1].date) - new Date(history[0].date)) / (1000 * 60 * 60)
+        : 0;
+    const isIntraday = timeSpanHours <= 48;
+
+    const formatDate = (d) => {
+        const date = new Date(d);
+        if (isIntraday) {
+            return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+        }
+        return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    };
 
     return (
         <div className="w-full h-[180px]">
@@ -33,6 +44,8 @@ const StockPerformanceGraph = ({ history, color }) => {
                         tickLine={false}
                         axisLine={false}
                         tickFormatter={(v) => `$${v.toFixed(0)}`}
+                        domain={['dataMin', 'dataMax']}
+                        padding={{ top: 10, bottom: 10 }}
                         width={50}
                     />
                     <Tooltip
