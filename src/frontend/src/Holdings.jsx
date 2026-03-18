@@ -3,7 +3,7 @@ import { WealthDistributionChart } from "./components/WealthDistributionChart";
 import { InvestmentGraph } from "./components/InvestmentGraph";
 import { motion } from "framer-motion";
 import { useState } from "react";
-import { Plus, Edit2, Trash2 } from "lucide-react";
+import { Plus, Edit2, Trash2, ChevronDown } from "lucide-react";
 import { AddItemModal } from "./components/ui/AddItemModal";
 
 export default function Holdings() {
@@ -11,8 +11,24 @@ export default function Holdings() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedRow, setSelectedRow] = useState(null);
   const [timeFrame, setTimeFrame] = useState('1M');
+  const [filterType, setFilterType] = useState('All');
+  const [filterCategory, setFilterCategory] = useState('All');
 
   const timeFrames = ['1W', '1M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
+
+  const allCategories = Array.from(new Set(data.items.map(item => item.category).filter(Boolean)));
+  
+  const filteredItems = data.items.filter(item => {
+    const matchType = filterType === 'All' 
+       ? true 
+       : filterType === 'Asset' 
+           ? !item.is_liability 
+           : item.is_liability;
+    const matchCategory = filterCategory === 'All' 
+       ? true 
+       : item.category === filterCategory;
+    return matchType && matchCategory;
+  });
 
   const selectedItemData = selectedRow ? data.items.find(i => i.id === selectedRow) : null;
 
@@ -90,38 +106,71 @@ export default function Holdings() {
         </div>
       </div>
 
-      {/* 3. Actions */}
-      <div className="flex justify-end items-start gap-4 mt-8">
-        <div className="flex flex-col items-center gap-2">
-          <div className="flex gap-4">
-            <button
-              onClick={handleDelete}
-              disabled={!selectedRow}
-              className={`p-3 rounded-xl border transition-all flex items-center gap-2 h-[50px] ${selectedRow ? 'bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 border-rose-500/30' : 'bg-slate-800/50 text-slate-500 border-slate-700/50 cursor-not-allowed'}`}
+      {/* 3. Actions & Filters */}
+      <div className="flex flex-col xl:flex-row justify-between items-start gap-4 mt-8">
+        {/* Filters */}
+        <div className="flex gap-4 w-full xl:w-auto">
+          <div className="relative flex-1 xl:flex-none">
+            <select
+              value={filterType}
+              onChange={(e) => { setFilterType(e.target.value); setSelectedRow(null); }}
+              className="w-full bg-[#060010] border border-[#392e4e] text-slate-300 p-3 pl-4 pr-10 rounded-xl focus:outline-none focus:border-indigo-500 transition-colors h-[50px] cursor-pointer appearance-none"
             >
-              <Trash2 className="h-5 w-5" /> Delete Selected
-            </button>
-            <button
-              onClick={() => setIsModalOpen(true)}
-              disabled={!selectedRow}
-              className={`p-3 rounded-xl border transition-all flex items-center gap-2 h-[50px] ${selectedRow ? 'bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border-amber-500/30' : 'bg-slate-800/50 text-slate-500 border-slate-700/50 cursor-not-allowed'}`}
-            >
-              <Edit2 className="h-5 w-5" /> Update Selected
-            </button>
+              <option value="All">All Types</option>
+              <option value="Asset">Asset</option>
+              <option value="Liability">Liability</option>
+            </select>
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 pointer-events-none" />
           </div>
-          {!selectedRow && (
-            <p className="text-xs text-slate-500 text-center mt-1">Select an entry to update or delete.</p>
-          )}
+
+          <div className="relative flex-1 xl:flex-none">
+            <select
+              value={filterCategory}
+              onChange={(e) => { setFilterCategory(e.target.value); setSelectedRow(null); }}
+              className="w-full bg-[#060010] border border-[#392e4e] text-slate-300 p-3 pl-4 pr-10 rounded-xl focus:outline-none focus:border-indigo-500 transition-colors h-[50px] cursor-pointer capitalize appearance-none"
+            >
+              <option value="All">All Categories</option>
+              {allCategories.map(cat => (
+                <option key={cat} value={cat}>{cat.replace(/_/g, ' ').toLowerCase()}</option>
+              ))}
+            </select>
+            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 pointer-events-none" />
+          </div>
         </div>
-        <button
-          className="bg-indigo-600/80 hover:bg-indigo-500 text-white p-3 rounded-xl border border-indigo-400/30 shadow-lg shadow-indigo-500/20 transition-all flex items-center gap-2 h-[50px]"
-          onClick={() => {
-            setSelectedRow(null); // Clear selection for new item
-            setIsModalOpen(true);
-          }}
-        >
-          <Plus className="h-5 w-5" /> Add Sub-Account Line Item
-        </button>
+
+        {/* Action Buttons */}
+        <div className="flex justify-end items-start gap-4 w-full xl:w-auto overflow-x-auto pb-2 xl:pb-0">
+          <div className="flex flex-col items-center gap-2 whitespace-nowrap">
+            <div className="flex gap-4">
+              <button
+                onClick={handleDelete}
+                disabled={!selectedRow}
+                className={`p-3 rounded-xl border transition-all flex items-center gap-2 h-[50px] ${selectedRow ? 'bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 border-rose-500/30' : 'bg-slate-800/50 text-slate-500 border-slate-700/50 cursor-not-allowed'}`}
+              >
+                <Trash2 className="h-5 w-5" /> Delete Selected
+              </button>
+              <button
+                onClick={() => setIsModalOpen(true)}
+                disabled={!selectedRow}
+                className={`p-3 rounded-xl border transition-all flex items-center gap-2 h-[50px] ${selectedRow ? 'bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border-amber-500/30' : 'bg-slate-800/50 text-slate-500 border-slate-700/50 cursor-not-allowed'}`}
+              >
+                <Edit2 className="h-5 w-5" /> Update Selected
+              </button>
+            </div>
+            {!selectedRow && (
+              <p className="text-xs text-slate-500 text-center mt-1 w-full">Select an entry to update or delete.</p>
+            )}
+          </div>
+          <button
+            className="bg-indigo-600/80 hover:bg-indigo-500 text-white p-3 rounded-xl border border-indigo-400/30 shadow-lg shadow-indigo-500/20 transition-all flex items-center gap-2 h-[50px] whitespace-nowrap"
+            onClick={() => {
+              setSelectedRow(null); // Clear selection for new item
+              setIsModalOpen(true);
+            }}
+          >
+            <Plus className="h-5 w-5" /> Add Sub-Account Line Item
+          </button>
+        </div>
       </div>
 
       {/* 4. Table */}
@@ -137,7 +186,7 @@ export default function Holdings() {
             </tr>
           </thead>
           <tbody>
-            {data.items.map((item) => (
+            {filteredItems.map((item) => (
               <tr
                 key={item.id}
                 onClick={() => setSelectedRow(item.id === selectedRow ? null : item.id)}
@@ -149,14 +198,16 @@ export default function Holdings() {
                     {item.is_liability ? 'Liability' : 'Asset'}
                   </span>
                 </td>
-                <td className="p-4 text-slate-400 capitalize">{item.category?.replace('_', ' ').toLowerCase() || 'N/A'}</td>
+                <td className="p-4 text-slate-400 capitalize">{item.category?.replace(/_/g, ' ').toLowerCase() || 'N/A'}</td>
                 <td className="p-4 font-mono">{formatCurrency(item.current_value)}</td>
                 <td className="p-4 text-slate-500">{item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A'}</td>
               </tr>
             ))}
-            {data.items.length === 0 && (
+            {filteredItems.length === 0 && (
               <tr>
-                <td colSpan="5" className="p-8 text-center text-slate-500">No items found. Add one to get started.</td>
+                <td colSpan="5" className="p-8 text-center text-slate-500">
+                  {data.items.length === 0 ? "No items found. Add one to get started." : "No items found matching the filters."}
+                </td>
               </tr>
             )}
           </tbody>

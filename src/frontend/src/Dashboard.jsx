@@ -49,13 +49,14 @@ function Dashboard() {
               </button>
             ))}
           </div>
-          <div className="w-full h-full pb-6 cursor-default" onClick={(e) => e.stopPropagation()}>
-            <InvestmentGraph data={data} timeFrame={timeFrame} showLiabilities={false} onlyInvestments={true} clickable={true} />
+          <div className="w-full h-full pb-6">
+            <InvestmentGraph data={data} timeFrame={timeFrame} showLiabilities={false} onlyInvestments={true} clickable={false} />
           </div>
         </div>
       ),
       icon: <LineChart className="h-4 w-4 text-emerald-400" />,
       className: "md:col-span-2",
+      onClick: () => navigate("/holdings/investments")
     },
     {
       title: "Net Worth Trend (Mock)",

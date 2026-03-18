@@ -17,6 +17,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 *(No unreleased changes currently pending)*
 
+## [0.6.1] - 2026-03-18
+### Added
+- Implemented inline Type (Asset/Liability) and Category filtering dropdowns on the `/holdings` page, allowing dynamic sorting of ledger line items.
+
+### Fixed
+- Fixed routing behavior on the Dashboard's "Investment Portfolio" tile, allowing seamless navigation to `/holdings/investments` by clicking the exterior tile container rather than just the inner graph.
+
 ## [0.6.0] - 2026-03-18
 ### Added
 - Added a detailed `/holdings/investments` view with comprehensive multi-line performance charts and an expandable holdings table displaying cost/market value dynamically.
