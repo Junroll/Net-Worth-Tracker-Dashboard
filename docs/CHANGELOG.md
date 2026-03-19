@@ -14,8 +14,39 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 *(Note: During the `0.x.x` rapid deployment phase, MINOR increments represent significant development milestones, while PATCH increments represent iterative daily changes).*
 
 ## [Unreleased]
-
 *(No unreleased changes currently pending)*
+
+## [0.8.2] - 2026-03-19
+### Added
+- Created a robust localized mathematical engine (`generateCombinedHistory`) inside `Holdings.jsx` to dynamically project true reverse-amortizing debt and flat static assets atop the live Equity market history timeline.
+- Added `1D` (1 Day) charting option to the main overarching historical timeframes navigational toggle.
+
+### Changed
+- Re-architected both overarching and Detailed Recharts graph X-Axes scaling from legacy Category string formats strictly over to Native Unix Time Scales, instantly resolving aggressive visual tick-label repeats caused by data crowding.
+- Contextualized the dynamic tooltip labels on the `EquityGraph` to shift from "Assets" to "Equities" conditionally based on mounting route context.
+
+### Fixed
+- Fixed visual state collision glitches during Dashboard timeframe toggling by explicitly destroying component load-states locally to force "Awaiting historical data" loading screens.
+
+## [0.8.1] - 2026-03-19
+### Added
+- Created a robust pure-CSS speech-bubble tooltip system within `ValidatedInput.jsx`, capable of dynamic `left` or `right` positional rendering to prevent modal overflow in multi-column grid layouts.
+- Added analytical tooltips to `monthly_payment` and `property_tax_annual` inputs to clarify their role in future forecasting features.
+- Integrated `framer-motion` layout animations into the `PillNav` component to seamlessly animate structural expansion and shrinkage when resolving deeply nested sub-nav route groups.
+- Applied dynamic `dataMin`/`dataMax` domains to unified `EquityGraph.jsx` to tightly fit line values to the vertical chart axis, making visual bounds significantly more precise.
+
+### Changed
+- Shifted all dashboard ledger endpoints (`get_ledger_items`, `get_portfolio_value`) to compute equity values directly against the local `EquityHistory` tracking table, dynamically pushing live `yfinance` prices to the UI natively.
+- Refactored `LedgerItem` schemas and `AddItemModal` to replace isolated `escrow_amount` and `credit_limit` payloads with a unified `monthly_payment` field structure for structured liabilities.
+- Restricted `<input type="date">` entries natively to 4-digit years to prevent invalid oversized database entries.
+
+### Removed
+- Fully deprecated and removed all `finnhub-python` dependencies, `.env` imports, and associated API fallback logic from the backend architecture (`market.py`, `pyproject.toml`).
+
+### Fixed
+- Fixed dark mode visual bugs in `ValidatedInput` by globally applying `[color-scheme:dark]` and conditional empty-state text slate coloring to ensure calendar picker icons remain visible.
+- Resolved microscopic vertical layout misalignments for absolutely positioned dollar-sign inline decorators within `AddItemModal.jsx`.
+- Clarified the "Data refreshes every 5 mins" UI badge on the detailed equities graph to explicitly denote it only applies `(during market hours)`.
 
 ## [0.8.0] - 2026-03-18
 ### Added

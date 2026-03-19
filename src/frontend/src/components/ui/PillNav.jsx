@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { gsap } from 'gsap';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 
 const PillNav = ({
   logo,
@@ -278,7 +278,9 @@ const PillNav = ({
           )
         )}
 
-        <div
+        <motion.div
+          layout
+          transition={{ type: "spring", stiffness: 350, damping: 30 }}
           ref={navItemsRef}
           className="relative items-center rounded-full hidden md:flex ml-2"
           style={{
@@ -286,11 +288,14 @@ const PillNav = ({
             background: 'var(--base, #000)'
           }}
         >
-          <ul
+          <motion.ul
+            layout
+            transition={{ type: "spring", stiffness: 350, damping: 30 }}
             role="menubar"
             className="list-none flex items-stretch m-0 p-[3px] h-full"
             style={{ gap: 'var(--pill-gap)' }}
           >
+            <AnimatePresence mode="popLayout">
             {(() => {
               let flatIndex = 0;
               return items.map((item, itemIdx) => {
@@ -385,7 +390,16 @@ const PillNav = ({
                   });
 
                   return (
-                    <li key={`group-${itemIdx}`} role="none" className="flex h-full">
+                    <motion.li 
+                      layout 
+                      initial={{ opacity: 0, scale: 0.8 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.8 }}
+                      transition={{ type: "spring", stiffness: 350, damping: 30 }}
+                      key={`group-${groupItems[0].href}`} 
+                      role="none" 
+                      className="flex h-full"
+                    >
                       <div
                         className="flex items-stretch rounded-full h-full"
                         style={{
@@ -401,7 +415,7 @@ const PillNav = ({
                           {rendered}
                         </ul>
                       </div>
-                    </li>
+                    </motion.li>
                   );
                 }
 
@@ -463,7 +477,16 @@ const PillNav = ({
                   'relative overflow-hidden inline-flex items-center justify-center h-full no-underline rounded-full box-border font-semibold text-[16px] leading-[0] uppercase tracking-[0.2px] whitespace-nowrap cursor-pointer px-0';
 
                 return (
-                  <li key={item.href} role="none" className="flex h-full">
+                  <motion.li 
+                    layout
+                    initial={{ opacity: 0, scale: 0.8 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.8 }}
+                    transition={{ type: "spring", stiffness: 350, damping: 30 }}
+                    key={item.href} 
+                    role="none" 
+                    className="flex h-full"
+                  >
                     {isRouterLink(item.href) ? (
                       <Link
                         role="menuitem"
@@ -489,12 +512,13 @@ const PillNav = ({
                         {PillContent}
                       </a>
                     )}
-                  </li>
+                  </motion.li>
                 );
               });
             })()}
-          </ul>
-        </div>
+            </AnimatePresence>
+          </motion.ul>
+        </motion.div>
 
         <button
           ref={hamburgerRef}

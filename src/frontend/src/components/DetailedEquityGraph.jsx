@@ -60,13 +60,14 @@ export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDyn
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
                     <XAxis
                         dataKey="date"
+                        type="number"
+                        domain={['dataMin', 'dataMax']}
                         stroke="#64748b"
                         fontSize={11}
                         tickLine={false}
                         axisLine={false}
                         tickFormatter={formatDate}
-                        interval="preserveStartEnd"
-                        minTickGap={40}
+                        minTickGap={50}
                     />
                     <YAxis
                         stroke="#64748b"

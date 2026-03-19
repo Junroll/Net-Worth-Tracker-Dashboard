@@ -161,7 +161,7 @@ export default function Equities() {
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
                             <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
                         </span>
-                        Data refreshes every 5 minutes
+                        Data refreshes every 5 mins (during market hours)
                     </div>
                     {summary.last_updated && (
                         <div className="opacity-80 hover:opacity-100 transition-opacity">

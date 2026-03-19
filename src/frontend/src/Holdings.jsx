@@ -1,8 +1,8 @@
-import { useMarketData, deleteLedgerItem } from "./lib/api";
+import { useMarketData, deleteLedgerItem, getTotalEquityHistory } from "./lib/api";
 import { WealthDistributionChart } from "./components/WealthDistributionChart";
 import { EquityGraph } from "./components/EquityGraph";
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Plus, Edit2, Trash2, ChevronDown } from "lucide-react";
 import { AddItemModal } from "./components/ui/AddItemModal";
 
@@ -11,22 +11,77 @@ export default function Holdings() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedRow, setSelectedRow] = useState(null);
   const [timeFrame, setTimeFrame] = useState('1M');
+  const [historyData, setHistoryData] = useState([]);
   const [filterType, setFilterType] = useState('All');
   const [filterCategory, setFilterCategory] = useState('All');
 
   const timeFrames = ['1W', '1M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
 
+  useEffect(() => {
+    let cancelled = false;
+    setHistoryData(null);
+    if (!data || !data.items) return;
+    
+    getTotalEquityHistory(timeFrame).then(res => {
+      if (!cancelled && res.history) {
+        const now = new Date();
+        const nonEquityAssets = data.items.filter(i => !i.is_liability && i.category !== 'EQUITY');
+        const liabilities = data.items.filter(i => i.is_liability);
+        
+        const combined = res.history.map(point => {
+            const pointDate = new Date(point.date);
+            
+            let totalStaticAssets = 0;
+            nonEquityAssets.forEach(item => {
+                const purchasedStr = item.attributes?.date_purchased || item.created_at || now.toISOString();
+                const dp = new Date(purchasedStr);
+                if (pointDate >= dp) {
+                    totalStaticAssets += item.current_value;
+                }
+            });
+            
+            let totalLiabilities = 0;
+            liabilities.forEach(item => {
+                const purchasedStr = item.attributes?.date_purchased || item.created_at || now.toISOString();
+                const dp = new Date(purchasedStr);
+                
+                if (pointDate >= dp) {
+                    let valAtPoint = item.current_value;
+                    const monthlyPayment = parseFloat(item.attributes?.monthly_payment) || 0;
+                    
+                    if (monthlyPayment > 0) {
+                        const msDiff = now.getTime() - pointDate.getTime();
+                        const monthsDiff = msDiff / (1000 * 60 * 60 * 24 * 30.44); 
+                        valAtPoint = item.current_value + (monthsDiff * monthlyPayment);
+                    }
+                    totalLiabilities += valAtPoint;
+                }
+            });
+            
+            return {
+                date: point.date,
+                assets: point.close + totalStaticAssets,
+                liabilities: totalLiabilities
+            };
+        });
+        
+        setHistoryData(combined);
+      }
+    }).catch(console.error);
+    return () => { cancelled = true; };
+  }, [timeFrame, data.items]);
+
   const allCategories = Array.from(new Set(data.items.map(item => item.category).filter(Boolean)));
-  
+
   const filteredItems = data.items.filter(item => {
-    const matchType = filterType === 'All' 
-       ? true 
-       : filterType === 'Asset' 
-           ? !item.is_liability 
-           : item.is_liability;
-    const matchCategory = filterCategory === 'All' 
-       ? true 
-       : item.category === filterCategory;
+    const matchType = filterType === 'All'
+      ? true
+      : filterType === 'Asset'
+        ? !item.is_liability
+        : item.is_liability;
+    const matchCategory = filterCategory === 'All'
+      ? true
+      : item.category === filterCategory;
     return matchType && matchCategory;
   });
 
@@ -101,7 +156,7 @@ export default function Holdings() {
             </div>
           </div>
           <div className="flex-1 min-h-0">
-            <EquityGraph data={data} timeFrame={timeFrame} showLiabilities={true} />
+            <EquityGraph historyData={historyData} data={data} timeFrame={timeFrame} showLiabilities={true} />
           </div>
         </div>
       </div>

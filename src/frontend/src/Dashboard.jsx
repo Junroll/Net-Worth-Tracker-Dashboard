@@ -1,18 +1,30 @@
 import MagicBento from "./components/ui/MagicBento";
 import { PieChart as PieIcon, LineChart, TrendingUp, PiggyBank, Briefcase } from "lucide-react";
-import { useMarketData } from "./lib/api";
+import { useMarketData, getTotalEquityHistory } from "./lib/api";
 import { WealthDistributionChart } from "./components/WealthDistributionChart";
 import { EquityGraph } from "./components/EquityGraph";
 import { HeroNetWorth } from "./components/ui/HeroNetWorth";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 function Dashboard() {
   const navigate = useNavigate();
   const { data, distribution, loading } = useMarketData();
   const [timeFrame, setTimeFrame] = useState('1M');
-  const timeFrames = ['1W', '1M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
+  const [historyData, setHistoryData] = useState([]);
+  const timeFrames = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
+
+  useEffect(() => {
+    let cancelled = false;
+    setHistoryData(null);
+    getTotalEquityHistory(timeFrame).then(res => {
+      if (!cancelled && res.history) {
+        setHistoryData(res.history);
+      }
+    }).catch(console.error);
+    return () => { cancelled = true; };
+  }, [timeFrame]);
 
   const formatCurrency = (value) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value || 0);
@@ -26,7 +38,7 @@ function Dashboard() {
       description: "A comprehensive breakdown of your assets.",
       header: (
         <motion.div layoutId="wealth-distribution" className="w-full h-full flex items-center justify-center">
-            <WealthDistributionChart data={distribution} />
+          <WealthDistributionChart data={distribution} />
         </motion.div>
       ),
       icon: <PieIcon className="h-4 w-4 text-indigo-400" />,
@@ -50,7 +62,7 @@ function Dashboard() {
             ))}
           </div>
           <div className="w-full h-full pb-6">
-            <EquityGraph data={data} timeFrame={timeFrame} showLiabilities={false} onlyEquities={true} clickable={false} />
+            <EquityGraph historyData={historyData} data={data} timeFrame={timeFrame} showLiabilities={false} onlyEquities={true} clickable={false} />
           </div>
         </div>
       ),

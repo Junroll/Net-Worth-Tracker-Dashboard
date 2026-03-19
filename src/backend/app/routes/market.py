@@ -1,21 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func
-import os
 from datetime import datetime, timedelta
 import pytz
-import finnhub
-from dotenv import load_dotenv
 from ..database import get_db
 from ..models.ledger import LedgerItem, LedgerItemType
 from ..models.equity import EquityHistory
 
-load_dotenv()
-
 router = APIRouter()
-
-FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY")
-finnhub_client = finnhub.Client(api_key=FINNHUB_API_KEY) if FINNHUB_API_KEY else None
 
 CURRENT_USER_ID = 1
 
@@ -33,23 +25,16 @@ def get_portfolio_value(db: Session = Depends(get_db)):
     for item in items:
         current_value = item.value
         
-        # If it's a stock and we have Finnhub configured
-        if item.category == LedgerItemType.EQUITY and item.attributes and item.attributes.get("ticker") and finnhub_client:
+        # If it's a stock, calculate current value
+        if item.category == LedgerItemType.EQUITY and item.attributes and item.attributes.get("ticker"):
             ticker = item.attributes.get("ticker")
-            try:
-                quote = finnhub_client.quote(ticker)
-                # 'c' is current price in Finnhub response
-                if quote and 'c' in quote and quote['c'] > 0:
-                    current_price = quote['c']
-                    holdings = item.attributes.get("holdings", 1.0)
-                    current_value = current_price * holdings
-                    
-                    # Store updated value in DB cache silently
-                    item.value = current_value
-                    db.commit()
-            except Exception as e:
-                print(f"Error fetching {ticker}: {e}")
-                # Fallback to last known value natively stored
+            
+            # Fetch from EquityHistory which is kept updated via yfinance heartbeat
+            latest_history = db.query(EquityHistory).filter(EquityHistory.ticker == ticker).order_by(EquityHistory.date.desc()).first()
+            if latest_history:
+                holdings = float(item.attributes.get("holdings", 1.0))
+                current_value = round(float(latest_history.close_price) * holdings, 2)
+
         
         if item.is_liability:
             total_value -= current_value
@@ -146,6 +131,57 @@ def get_downsampled_history(db: Session, ticker: str, timeframe: str) -> list:
         
     sorted_keys = sorted(downsampled.keys())
     return [downsampled[k] for k in sorted_keys]
+
+
+@router.get("/equities/total-history")
+def get_total_equity_history(timeframe: str = Query("1M"), db: Session = Depends(get_db)):
+    """
+    Computes a single aggregated historical timeline encompassing all User equities weighted by their active sizes.
+    """
+    items = db.query(LedgerItem).filter(
+        LedgerItem.user_id == CURRENT_USER_ID,
+        LedgerItem.category == LedgerItemType.EQUITY,
+    ).all()
+    
+    total_map = {}
+    
+    for item in items:
+        ticker = item.attributes.get("ticker")
+        if not ticker: continue
+        quantity = float(item.attributes.get("holdings", 1.0))
+        
+        # Safely parse the user's purchase date boundary
+        d_purchased_str = item.attributes.get("date_purchased")
+        try:
+            if not d_purchased_str: raise ValueError
+            if 'T' in d_purchased_str:
+                dp = datetime.fromisoformat(d_purchased_str.replace('Z', '+00:00'))
+            else:
+                dp = datetime.strptime(d_purchased_str, '%Y-%m-%d')
+        except:
+            dp = item.created_at if item.created_at else datetime.min
+            
+        if dp.tzinfo is None:
+            dp = pytz.utc.localize(dp)
+        
+        history = get_downsampled_history(db, ticker, timeframe)
+        for point in history:
+            date_str = point["date"]
+            
+            tick_dt = datetime.fromisoformat(date_str)
+            if tick_dt.tzinfo is None:
+                tick_dt = pytz.utc.localize(tick_dt)
+                
+            if date_str not in total_map:
+                total_map[date_str] = 0.0
+                
+            if tick_dt >= dp:
+                total_map[date_str] += point["close"] * quantity
+            
+    sorted_dates = sorted(total_map.keys())
+    result = [{"date": d, "close": round(total_map[d], 2)} for d in sorted_dates]
+    
+    return {"history": result}
 
 
 @router.get("/equities/history")

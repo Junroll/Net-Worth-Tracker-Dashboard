@@ -30,12 +30,12 @@ class MortgageAttributes(BaseModel):
     type: Literal[LedgerItemType.MORTGAGE] = LedgerItemType.MORTGAGE
     interest_rate: float
     original_loan_amount: float
-    escrow_amount: Optional[float] = None
+    monthly_payment: Optional[float] = None
 
 class CreditCardAttributes(BaseModel):
     type: Literal[LedgerItemType.CREDIT_CARD] = LedgerItemType.CREDIT_CARD
     interest_rate_apr: float
-    credit_limit: Optional[float] = None
+    monthly_payment: Optional[float] = None
 
 class CustomAttributes(BaseModel):
     type: Literal[LedgerItemType.CUSTOM_ASSET, LedgerItemType.CUSTOM_LIABILITY] = LedgerItemType.CUSTOM_ASSET
