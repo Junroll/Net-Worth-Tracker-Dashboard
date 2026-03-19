@@ -48,7 +48,7 @@ export const useMarketData = () => {
     return { data, distribution, loading, refresh: fetchData };
 };
 
-export const getInvestmentsHistory = async (timeframe = '1M') => {
-    const res = await api.get('/market/investments/history', { params: { timeframe } });
+export const getEquitiesHistory = async (timeframe = '1M') => {
+    const res = await api.get('/market/equities/history', { params: { timeframe } });
     return res.data;
 };

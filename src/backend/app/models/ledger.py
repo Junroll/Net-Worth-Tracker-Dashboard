@@ -9,7 +9,7 @@ class LedgerItemType(str, enum.Enum):
     CASH_SAVINGS = "CASH_SAVINGS"
     REAL_ESTATE = "REAL_ESTATE"
     VEHICLE = "VEHICLE"
-    INVESTMENT = "INVESTMENT"
+    EQUITY = "EQUITY"
     CUSTOM_ASSET = "CUSTOM_ASSET"
     
     # Liabilities

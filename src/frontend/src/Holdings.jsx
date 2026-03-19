@@ -1,6 +1,6 @@
 import { useMarketData, deleteLedgerItem } from "./lib/api";
 import { WealthDistributionChart } from "./components/WealthDistributionChart";
-import { InvestmentGraph } from "./components/InvestmentGraph";
+import { EquityGraph } from "./components/EquityGraph";
 import { motion } from "framer-motion";
 import { useState } from "react";
 import { Plus, Edit2, Trash2, ChevronDown } from "lucide-react";
@@ -101,7 +101,7 @@ export default function Holdings() {
             </div>
           </div>
           <div className="flex-1 min-h-0">
-            <InvestmentGraph data={data} timeFrame={timeFrame} showLiabilities={true} />
+            <EquityGraph data={data} timeFrame={timeFrame} showLiabilities={true} />
           </div>
         </div>
       </div>

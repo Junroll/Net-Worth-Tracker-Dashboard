@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any, Union, Literal
-from datetime import datetime
+from datetime import datetime, date
 from ..models.ledger import LedgerItemType
 
 # === Shared Base Attributes ===
@@ -19,10 +19,12 @@ class RealEstateAttributes(BaseModel):
     address: str
     property_tax_annual: Optional[float] = None
     
-class InvestmentAttributes(BaseModel):
-    type: Literal[LedgerItemType.INVESTMENT] = LedgerItemType.INVESTMENT
-    ticker: Optional[str] = None
-    holdings: Optional[float] = None
+class EquityAttributes(BaseModel):
+    type: Literal[LedgerItemType.EQUITY] = LedgerItemType.EQUITY
+    ticker: str
+    purchase_price: float
+    holdings: float
+    date_purchased: str
 
 class MortgageAttributes(BaseModel):
     type: Literal[LedgerItemType.MORTGAGE] = LedgerItemType.MORTGAGE
@@ -43,7 +45,7 @@ class CustomAttributes(BaseModel):
 LedgerAttributesUnion = Union[
     CashAttributes, 
     RealEstateAttributes,
-    InvestmentAttributes,
+    EquityAttributes,
     MortgageAttributes,
     CreditCardAttributes,
     CustomAttributes

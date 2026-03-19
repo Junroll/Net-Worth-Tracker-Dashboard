@@ -1,12 +1,12 @@
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useNavigate } from 'react-router-dom';
 
-export const InvestmentGraph = ({ data, timeFrame = '1M', showLiabilities = false, onlyInvestments = false, clickable = false }) => {
+export const EquityGraph = ({ data, timeFrame = '1M', showLiabilities = false, onlyEquities = false, clickable = false }) => {
     const navigate = useNavigate();
     
     // Filter data based on onlyInvestments flag
-    const filteredItems = onlyInvestments 
-        ? data?.items?.filter(i => i.category === 'INVESTMENT') || []
+    const filteredItems = onlyEquities 
+        ? data?.items?.filter(i => i.category === 'EQUITY') || []
         : data?.items || [];
 
     // Helper to get past date from timeframe
@@ -87,8 +87,8 @@ export const InvestmentGraph = ({ data, timeFrame = '1M', showLiabilities = fals
     return (
         <div
             className={`w-full h-full min-h-[12rem] pt-6 ${clickable ? 'cursor-pointer group' : ''}`}
-            onClick={clickable ? () => navigate('/holdings/investments') : undefined}
-            title={clickable ? 'View detailed investments' : undefined}
+            onClick={clickable ? () => navigate('/holdings/equities') : undefined}
+            title={clickable ? 'View detailed equities' : undefined}
         >
             <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={mockHistory} margin={{ top: 40, right: 20, left: 10, bottom: 5 }}>

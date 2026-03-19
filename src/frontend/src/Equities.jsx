@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { getInvestmentsHistory } from './lib/api';
-import { DetailedInvestmentGraph } from './components/DetailedInvestmentGraph';
-import { InvestmentsTable } from './components/InvestmentsTable';
+import { getEquitiesHistory } from './lib/api';
+import { DetailedEquityGraph } from './components/DetailedEquityGraph';
+import { EquitiesTable } from './components/EquitiesTable';
 import { TrendingUp, TrendingDown, BarChart3 } from 'lucide-react';
 
 const formatCurrency = (v) =>
@@ -10,7 +10,7 @@ const formatCurrency = (v) =>
 
 const TIME_FRAMES = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
 
-export default function Investments() {
+export default function Equities() {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [focusedTicker, setFocusedTicker] = useState(null);
@@ -23,12 +23,12 @@ export default function Investments() {
         const fetchData = async (showLoader = false) => {
             if (showLoader) setLoading(true);
             try {
-                const result = await getInvestmentsHistory(timeFrame);
+                const result = await getEquitiesHistory(timeFrame);
                 if (!cancelled) {
                     setData(result);
                 }
             } catch (err) {
-                console.error('Failed to fetch investments history:', err);
+                console.error('Failed to fetch equities history:', err);
             } finally {
                 if (!cancelled) setLoading(false);
             }
@@ -68,7 +68,7 @@ export default function Investments() {
                 animate={{ opacity: 1 }}
                 className="max-w-7xl mx-auto mt-24 flex items-center justify-center"
             >
-                <div className="text-slate-400 text-lg animate-pulse">Loading investments…</div>
+                <div className="text-slate-400 text-lg animate-pulse">Loading equities…</div>
             </motion.div>
         );
     }
@@ -152,7 +152,7 @@ export default function Investments() {
                     </div>
                 </div>
                 <div className="h-[350px]">
-                    <DetailedInvestmentGraph holdings={holdings} focusedTicker={focusedTicker} isDynamicSort={isDynamicSort} />
+                    <DetailedEquityGraph holdings={holdings} focusedTicker={focusedTicker} isDynamicSort={isDynamicSort} />
                 </div>
 
                 <div className="flex justify-between items-center mt-3 px-2 text-xs text-slate-500">
@@ -174,7 +174,7 @@ export default function Investments() {
             {/* Table */}
             <div>
                 <h2 className="text-lg font-semibold mb-4 px-1">Holdings</h2>
-                <InvestmentsTable
+                <EquitiesTable
                     holdings={holdings}
                     focusedTicker={focusedTicker}
                     onTickerFocus={setFocusedTicker}

@@ -34,7 +34,7 @@ def get_portfolio_value(db: Session = Depends(get_db)):
         current_value = item.value
         
         # If it's a stock and we have Finnhub configured
-        if item.category == LedgerItemType.INVESTMENT and item.attributes and item.attributes.get("ticker") and finnhub_client:
+        if item.category == LedgerItemType.EQUITY and item.attributes and item.attributes.get("ticker") and finnhub_client:
             ticker = item.attributes.get("ticker")
             try:
                 quote = finnhub_client.quote(ticker)
@@ -148,14 +148,14 @@ def get_downsampled_history(db: Session, ticker: str, timeframe: str) -> list:
     return [downsampled[k] for k in sorted_keys]
 
 
-@router.get("/investments/history")
+@router.get("/equities/history")
 def get_investments_history(timeframe: str = Query("1M"), db: Session = Depends(get_db)):
     """
     Returns portfolio holdings from DB with real historical price data.
     """
     items = db.query(LedgerItem).filter(
         LedgerItem.user_id == CURRENT_USER_ID,
-        LedgerItem.category == LedgerItemType.INVESTMENT,
+        LedgerItem.category == LedgerItemType.EQUITY,
     ).all()
 
     holdings = []
@@ -167,7 +167,7 @@ def get_investments_history(timeframe: str = Query("1M"), db: Session = Depends(
 
         quantity = attrs.get("holdings", 1.0)
         purchase_price = attrs.get("purchase_price", item.value / max(quantity, 1))
-        date_purchased = item.created_at.date().isoformat() if item.created_at else None
+        date_purchased = attrs.get("date_purchased") or (item.created_at.date().isoformat() if item.created_at else None)
 
         history = get_downsampled_history(db, ticker, timeframe)
 

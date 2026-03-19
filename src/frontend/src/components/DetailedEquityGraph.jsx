@@ -2,7 +2,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { useMemo } from 'react';
 import { generateTickerColor } from '../lib/utils';
 
-export const DetailedInvestmentGraph = ({ holdings = [], focusedTicker = null, isDynamicSort = true }) => {
+export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDynamicSort = true }) => {
     // Merge all tickers' histories into unified date-keyed data points
     const { chartData, tickers, finalPrices } = useMemo(() => {
         const dateMap = {};

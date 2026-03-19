@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { gsap } from 'gsap';
+import { motion } from 'framer-motion';
 
 const PillNav = ({
   logo,
@@ -20,6 +21,7 @@ const PillNav = ({
 }) => {
   const resolvedPillTextColor = pillTextColor ?? baseColor;
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const hasAnimatedRef = useRef(false);
   const circleRefs = useRef([]);
   const tlRefs = useRef([]);
   const activeTweenRefs = useRef([]);
@@ -94,7 +96,7 @@ const PillNav = ({
       gsap.set(menu, { visibility: 'hidden', opacity: 0, scaleY: 1, y: 0 });
     }
 
-    if (initialLoadAnimation) {
+    if (initialLoadAnimation && !hasAnimatedRef.current) {
       const logo = logoRef.current;
       const navItems = navItemsRef.current;
 
@@ -115,6 +117,7 @@ const PillNav = ({
           ease
         });
       }
+      hasAnimatedRef.current = true;
     }
 
     return () => window.removeEventListener('resize', onResize);
@@ -230,7 +233,7 @@ const PillNav = ({
   };
 
   return (
-    <div className="absolute top-[1em] z-[1000] w-full left-0 md:w-auto md:left-auto">
+    <div className="absolute top-[1em] z-[50] w-full left-0 md:w-auto md:left-auto">
       <nav
         className={`w-full md:w-max flex items-center justify-between md:justify-start box-border px-4 md:px-0 ${className}`}
         aria-label="Primary"
@@ -298,14 +301,23 @@ const PillNav = ({
                     const isActive = activeHref === sub.href;
 
                     const subPillStyle = {
-                      background: isActive ? 'var(--active-bg)' : 'transparent',
+                      background: 'transparent',
                       color: isActive ? 'var(--active-text)' : 'var(--pill-text, var(--base, #000))',
                       paddingLeft: 'var(--pill-pad-x)',
-                      paddingRight: 'var(--pill-pad-x)'
+                      paddingRight: 'var(--pill-pad-x)',
+                      position: 'relative'
                     };
 
                     const SubPillContent = (
                       <>
+                        {isActive && (
+                          <motion.div
+                            layoutId="activeNavPill"
+                            className="absolute inset-0 rounded-full z-0"
+                            style={{ background: 'var(--active-bg)' }}
+                            transition={{ type: "spring", stiffness: 350, damping: 30 }}
+                          />
+                        )}
                         <span
                           className="hover-circle absolute left-1/2 bottom-0 rounded-full z-[1] block pointer-events-none"
                           style={{
@@ -398,14 +410,23 @@ const PillNav = ({
                 const isActive = activeHref === item.href;
 
                 const pillStyle = {
-                  background: isActive ? 'var(--active-bg)' : 'var(--pill-bg, #fff)',
+                  background: 'var(--pill-bg, #fff)',
                   color: isActive ? 'var(--active-text)' : 'var(--pill-text, var(--base, #000))',
                   paddingLeft: 'var(--pill-pad-x)',
-                  paddingRight: 'var(--pill-pad-x)'
+                  paddingRight: 'var(--pill-pad-x)',
+                  position: 'relative'
                 };
 
                 const PillContent = (
                   <>
+                    {isActive && (
+                      <motion.div
+                        layoutId="activeNavPill"
+                        className="absolute inset-0 rounded-full z-0"
+                        style={{ background: 'var(--active-bg)' }}
+                        transition={{ type: "spring", stiffness: 350, damping: 30 }}
+                      />
+                    )}
                     <span
                       className="hover-circle absolute left-1/2 bottom-0 rounded-full z-[1] block pointer-events-none"
                       style={{

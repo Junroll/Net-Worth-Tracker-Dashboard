@@ -14,6 +14,23 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 *(Note: During the `0.x.x` rapid deployment phase, MINOR increments represent significant development milestones, while PATCH increments represent iterative daily changes).*
 
 ## [Unreleased]
+
+*(No unreleased changes currently pending)*
+
+## [0.8.0] - 2026-03-18
+### Added
+- Upgraded the `PillNav` top navigation bar with fluid `framer-motion` layout animations, creating a continuous sliding-highlight UX across grouped subpages.
+- Escaped local DOM constraint bounds by migrating `AddItemModal` architecture to a React `createPortal` at the document root, guaranteeing overlay supremacy against `<nav>` headers.
+- Implemented robust UI logic for the `AddItemModal` stepper to safely swap the "Current Value" metric with a "Purchase Price" input exclusively during Equity creation.
+
+### Changed
+- Refactored the generic "Investment Portfolio" subsystem strictly into the new "Equities" category across both frontend schemas and backend ORM.
+- Renamed all associated React routes and nested components from `/holdings/investments` to `/holdings/equities`.
+- Strictly enforced `purchase_price`, `ticker`, `holdings`, and `date_purchased` as required properties for all `LedgerItemType.EQUITY` entries within the Pydantic schemas.
+- Modified FastAPI `run_startup_gap_fill` and `run_heartbeat` background daemons to target `.EQUITY` variants, resolving startup crashes triggered by deprecated models.
+- Updated `seed.py` routines to mock granular portfolio configurations incorporating static backdated `date_purchased` entries securely.
+
+## [0.7.1] - 2026-03-18
 ### Added
 - Added an adjustable "Dynamic Sort" toggle within the detailed investments UI, granting users the ability to sort timeline tooltips by real-time vertical values or stable final-price order.
 

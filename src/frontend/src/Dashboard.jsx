@@ -2,7 +2,7 @@ import MagicBento from "./components/ui/MagicBento";
 import { PieChart as PieIcon, LineChart, TrendingUp, PiggyBank, Briefcase } from "lucide-react";
 import { useMarketData } from "./lib/api";
 import { WealthDistributionChart } from "./components/WealthDistributionChart";
-import { InvestmentGraph } from "./components/InvestmentGraph";
+import { EquityGraph } from "./components/EquityGraph";
 import { HeroNetWorth } from "./components/ui/HeroNetWorth";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -34,7 +34,7 @@ function Dashboard() {
       onClick: () => navigate("/holdings")
     },
     {
-      title: "Investment Portfolio",
+      title: "Equities",
       description: "Live tracking of your stock performance.",
       header: (
         <div className="w-full h-full flex flex-col pt-2 relative">
@@ -50,13 +50,13 @@ function Dashboard() {
             ))}
           </div>
           <div className="w-full h-full pb-6">
-            <InvestmentGraph data={data} timeFrame={timeFrame} showLiabilities={false} onlyInvestments={true} clickable={false} />
+            <EquityGraph data={data} timeFrame={timeFrame} showLiabilities={false} onlyEquities={true} clickable={false} />
           </div>
         </div>
       ),
       icon: <LineChart className="h-4 w-4 text-emerald-400" />,
       className: "md:col-span-2",
-      onClick: () => navigate("/holdings/investments")
+      onClick: () => navigate("/holdings/equities")
     },
     {
       title: "Net Worth Trend (Mock)",

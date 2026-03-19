@@ -2,23 +2,24 @@ import { Routes, Route, useLocation } from "react-router-dom";
 import PillNav from "./components/ui/PillNav";
 import Dashboard from "./Dashboard";
 import Holdings from "./Holdings";
-import Investments from "./Investments";
+import Equities from "./Equities";
 import { AnimatePresence } from "framer-motion";
 import { useMemo } from "react";
 
 function App() {
   const location = useLocation();
 
-  const navItems = useMemo(() => {
-    const isHoldingsSection = location.pathname.startsWith('/holdings');
+  const isHoldingsSection = location.pathname.startsWith('/holdings');
 
+  const navItems = useMemo(() => {
     if (isHoldingsSection) {
       return [
         { label: 'Dashboard', href: '/' },
         {
           grouped: [
             { label: 'Holdings', href: '/holdings' },
-            { label: 'Investments', href: '/holdings/investments' },
+            { label: 'Equities', href: '/holdings/equities' },
+            { label: 'Crypto', href: '/holdings/crypto' },
           ]
         },
         { label: 'Analytics', href: '/analytics' },
@@ -34,7 +35,7 @@ function App() {
       { label: 'Goals', href: '/goals' },
       { label: 'Settings', href: '/settings' }
     ];
-  }, [location.pathname]);
+  }, [isHoldingsSection]);
 
   return (
     <div className="min-h-screen bg-[var(--color-primary)] text-white p-4 md:p-8 relative overflow-x-hidden">
@@ -55,7 +56,8 @@ function App() {
         <Routes location={location} key={location.pathname}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/holdings" element={<Holdings />} />
-          <Route path="/holdings/investments" element={<Investments />} />
+          <Route path="/holdings/equities" element={<Equities />} />
+          <Route path="/holdings/crypto" element={<Crypto />} />
         </Routes>
       </AnimatePresence>
     </div>

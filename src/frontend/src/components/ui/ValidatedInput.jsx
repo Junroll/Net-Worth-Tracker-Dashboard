@@ -1,14 +1,14 @@
 import React from 'react';
 
-export function ValidatedInput({ 
-  label, 
-  value, 
-  onChange, 
-  error, 
-  type = 'text', 
-  placeholder, 
+export function ValidatedInput({
+  label,
+  value,
+  onChange,
+  error,
+  type = 'text',
+  placeholder,
   required,
-  ...props 
+  ...props
 }) {
   const handleChange = (e) => {
     let val = e.target.value;
@@ -36,11 +36,10 @@ export function ValidatedInput({
         value={value}
         onChange={handleChange}
         placeholder={placeholder}
-        className={`w-full bg-slate-900 border rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 transition-all shadow-inner ${
-          error 
-            ? 'border-red-500 focus:ring-red-500/30 bg-red-950/20' 
+        className={`w-full bg-slate-900 border rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 transition-all shadow-inner ${error
+            ? 'border-red-500 focus:ring-red-500/30 bg-red-950/20'
             : 'border-slate-700/50 focus:border-indigo-500 focus:ring-indigo-500/20'
-        }`}
+          }`}
         {...props}
       />
       {error && (

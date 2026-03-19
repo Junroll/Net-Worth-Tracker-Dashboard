@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, WalletCards, TrendingDown, Loader2 } from 'lucide-react';
 import Stepper, { Step } from './Stepper';
@@ -12,7 +13,7 @@ const CATEGORIES = {
     { value: 'CASH_CHECKING', label: 'Checking Account' },
     { value: 'CASH_SAVINGS', label: 'Savings Account' },
     { value: 'REAL_ESTATE', label: 'Real Estate' },
-    { value: 'INVESTMENT', label: 'Investment Portfolio' },
+    { value: 'EQUITY', label: 'Equities' },
     { value: 'CUSTOM_ASSET', label: 'Other Asset' }
   ],
   liability: [
@@ -29,7 +30,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
     name: '',
     value: '',
     baseType: '', // 'asset' or 'liability'
-    category: '', 
+    category: '',
     // Dynamic fields
     institution: '',
     apy: '',
@@ -37,6 +38,8 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
     property_tax_annual: '',
     ticker: '',
     holdings: '',
+    purchase_price: '',
+    date_purchased: '',
     interest_rate: '',
     original_loan_amount: '',
     escrow_amount: '',
@@ -47,6 +50,15 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
   const [errors, setErrors] = useState({});
   const [isValidating, setIsValidating] = useState(false); // Used to trigger CSS pulse
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (formData.category === 'EQUITY' && formData.purchase_price && formData.holdings) {
+      setFormData(prev => ({
+        ...prev,
+        value: (Number(prev.purchase_price) * Number(prev.holdings)).toFixed(2)
+      }));
+    }
+  }, [formData.purchase_price, formData.holdings, formData.category]);
 
   // Reset form when modal opens/closes
   useEffect(() => {
@@ -62,6 +74,8 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
         property_tax_annual: initialData.attributes?.property_tax_annual || '',
         ticker: initialData.attributes?.ticker || '',
         holdings: initialData.attributes?.holdings || '',
+        purchase_price: initialData.attributes?.purchase_price || '',
+        date_purchased: initialData.attributes?.date_purchased || '',
         interest_rate: initialData.attributes?.interest_rate || '',
         original_loan_amount: initialData.attributes?.original_loan_amount || '',
         escrow_amount: initialData.attributes?.escrow_amount || '',
@@ -72,7 +86,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
       setIsValidating(false);
     } else if (!isOpen) {
       setFormData({
-        name: '', value: '', baseType: '', category: '', institution: '', apy: '', address: '', property_tax_annual: '', ticker: '', holdings: '', interest_rate: '', original_loan_amount: '', escrow_amount: '', interest_rate_apr: '', credit_limit: ''
+        name: '', value: '', baseType: '', category: '', institution: '', apy: '', address: '', property_tax_annual: '', ticker: '', holdings: '', purchase_price: '', date_purchased: '', interest_rate: '', original_loan_amount: '', escrow_amount: '', interest_rate_apr: '', credit_limit: ''
       });
       setErrors({});
       setIsValidating(false);
@@ -88,11 +102,17 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
     } else if (step === 3) {
       if (!formData.name.trim()) newErrors.name = 'Name is required.';
       if (!formData.value || Number(formData.value) <= 0) newErrors.value = 'Valid amount is required.';
-      
+
       // Category specific
       switch (formData.category) {
         case 'REAL_ESTATE':
           if (!formData.address.trim()) newErrors.address = 'Address is required.';
+          break;
+        case 'EQUITY':
+          if (!formData.ticker) newErrors.ticker = 'Ticker is required.';
+          if (!formData.holdings) newErrors.holdings = 'Holdings is required.';
+          if (!formData.purchase_price) newErrors.purchase_price = 'Purchase price is required.';
+          if (!formData.date_purchased) newErrors.date_purchased = 'Purchase date is required.';
           break;
         case 'MORTGAGE':
           if (!formData.interest_rate) newErrors.interest_rate = 'Interest rate is required.';
@@ -103,9 +123,9 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
           break;
       }
     }
-    
+
     setErrors(newErrors);
-    
+
     // Trigger visual pulse if invalid
     if (Object.keys(newErrors).length > 0) {
       setIsValidating(true);
@@ -129,7 +149,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
 
   const handleComplete = async () => {
     if (!validateStep(3)) return;
-    
+
     setIsSubmitting(true);
     try {
       const payload = {
@@ -147,9 +167,11 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
       } else if (formData.category === 'REAL_ESTATE') {
         payload.attributes.address = formData.address;
         if (formData.property_tax_annual) payload.attributes.property_tax_annual = Number(formData.property_tax_annual);
-      } else if (formData.category === 'INVESTMENT') {
-        if (formData.ticker) payload.attributes.ticker = formData.ticker;
-        if (formData.holdings) payload.attributes.holdings = Number(formData.holdings);
+      } else if (formData.category === 'EQUITY') {
+        payload.attributes.ticker = formData.ticker;
+        payload.attributes.holdings = Number(formData.holdings);
+        payload.attributes.purchase_price = Number(formData.purchase_price);
+        payload.attributes.date_purchased = formData.date_purchased;
       } else if (formData.category === 'MORTGAGE') {
         payload.attributes.interest_rate = Number(formData.interest_rate);
         payload.attributes.original_loan_amount = Number(formData.original_loan_amount);
@@ -172,32 +194,31 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
       console.error(err);
       setErrors({ api: err.response?.data?.detail?.[0]?.msg || err.response?.data?.detail || `Failed to ${isEditing ? 'update' : 'add'} item.` });
       setIsValidating(true);
-      setTimeout(() => setIsValidating(false), 500); 
+      setTimeout(() => setIsValidating(false), 500);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  if (!isOpen) return null;
-
-  return (
+  return createPortal(
     <AnimatePresence>
-      <motion.div 
+      {isOpen && (
+      <motion.div
         className="fixed inset-0 z-[2000] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
       >
         <div className="absolute inset-0" onClick={onClose} />
-        
-        <motion.div 
+
+        <motion.div
           className="relative w-full max-w-2xl w-full"
           initial={{ scale: 0.95, y: 20 }}
           animate={{ scale: 1, y: 0 }}
           exit={{ scale: 0.95, y: 20 }}
         >
           {/* Close button */}
-          <button 
+          <button
             onClick={onClose}
             className="absolute top-4 right-4 z-[99] p-2 text-slate-400 hover:text-white hover:bg-slate-800/60 rounded-full transition-colors"
           >
@@ -217,37 +238,32 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
                 const isActive = step === currentStep;
                 const isComplete = step < currentStep;
                 return (
-                  <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium transition-colors ${
-                    isActive ? 'bg-indigo-500 text-white' : 
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium transition-colors ${isActive ? 'bg-indigo-500 text-white' :
                     isComplete ? 'bg-emerald-500 text-white' : 'bg-slate-800 text-slate-400'
-                  }`}>
+                    }`}>
                     {step}
                   </div>
                 );
               }}
-              // Override "Next" logic natively if ReactBits allows, else we handle it by hacking their UI or we can just validate on changes. 
-              // ReactBits standard stepper doesn't allow blocking natively easily via props, unless it uses `onClickStep` overrides.
-              // Wait, the ReactBits stepper internal "Next" button blindly increments. I will need to modify the Stepper component slightly to accept a `onValidateStep(currentStep)` prop.
-              >
-                {errors.api && (
-                  <div className="mx-8 mt-6 p-3 bg-red-500/10 border border-red-500/50 rounded-lg text-red-400 text-sm text-center">
-                    {errors.api}
-                  </div>
-                )}
+            >
+              {errors.api && (
+                <div className="mx-8 mt-6 p-3 bg-red-500/10 border border-red-500/50 rounded-lg text-red-400 text-sm text-center">
+                  {errors.api}
+                </div>
+              )}
               {/* Step 1: Base Type */}
               <Step>
                 <div className="py-6">
                   <h2 className="text-2xl font-bold text-white mb-2">{isEditing ? 'What are you updating?' : 'What are you adding?'}</h2>
                   <p className="text-slate-400 mb-8">{isEditing ? 'Modify whether this item...' : 'Select whether this item adds to or detracts from your net worth.'}</p>
-                  
+
                   <div className="grid grid-cols-2 gap-4">
                     <button
-                      onClick={() => { setFormData(prev => ({...prev, baseType: 'asset', category: prev.baseType === 'asset' ? prev.category : ''})); setErrors({}); }}
-                      className={`p-6 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-3 ${
-                        formData.baseType === 'asset' 
-                          ? 'bg-emerald-500/10 border-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.15)]' 
-                          : 'bg-slate-800/50 border-slate-700/50 hover:border-slate-600'
-                      }`}
+                      onClick={() => { setFormData(prev => ({ ...prev, baseType: 'asset', category: prev.baseType === 'asset' ? prev.category : '' })); setErrors({}); }}
+                      className={`p-6 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-3 ${formData.baseType === 'asset'
+                        ? 'bg-emerald-500/10 border-emerald-500 shadow-[0_0_20px_rgba(16,185,129,0.15)]'
+                        : 'bg-slate-800/50 border-slate-700/50 hover:border-slate-600'
+                        }`}
                     >
                       <div className={`p-3 rounded-full ${formData.baseType === 'asset' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-300'}`}>
                         <WalletCards className="w-8 h-8" />
@@ -256,12 +272,11 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
                     </button>
 
                     <button
-                      onClick={() => { setFormData(prev => ({...prev, baseType: 'liability', category: prev.baseType === 'liability' ? prev.category : ''})); setErrors({}); }}
-                      className={`p-6 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-3 ${
-                        formData.baseType === 'liability' 
-                          ? 'bg-rose-500/10 border-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.15)]' 
-                          : 'bg-slate-800/50 border-slate-700/50 hover:border-slate-600'
-                      }`}
+                      onClick={() => { setFormData(prev => ({ ...prev, baseType: 'liability', category: prev.baseType === 'liability' ? prev.category : '' })); setErrors({}); }}
+                      className={`p-6 rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-3 ${formData.baseType === 'liability'
+                        ? 'bg-rose-500/10 border-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.15)]'
+                        : 'bg-slate-800/50 border-slate-700/50 hover:border-slate-600'
+                        }`}
                     >
                       <div className={`p-3 rounded-full ${formData.baseType === 'liability' ? 'bg-rose-500/20 text-rose-400' : 'bg-slate-700 text-slate-300'}`}>
                         <TrendingDown className="w-8 h-8" />
@@ -278,12 +293,12 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
                 <div className="py-6">
                   <h2 className="text-2xl font-bold text-white mb-2">{isEditing ? 'Update Category' : 'Select a Category'}</h2>
                   <p className="text-slate-400 mb-8">This determines what specific details we need to collect.</p>
-                  
-                  <ValidatedSelect 
+
+                  <ValidatedSelect
                     label="Account Category"
                     required
                     value={formData.category}
-                    onChange={(val) => { setFormData(prev => ({...prev, category: val})); setErrors(prev => ({...prev, category: null})); }}
+                    onChange={(val) => { setFormData(prev => ({ ...prev, category: val })); setErrors(prev => ({ ...prev, category: null })); }}
                     error={errors.category}
                     options={formData.baseType ? CATEGORIES[formData.baseType] : []}
                   />
@@ -294,69 +309,88 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
               <Step>
                 <div className="py-6 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
                   <h2 className="text-2xl font-bold text-white mb-6">{isEditing ? 'Update Details' : 'Enter Details'}</h2>
-                  
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4">
                     <div className="col-span-1 md:col-span-2">
-                      <ValidatedInput 
+                      <ValidatedInput
                         label={`${formData.baseType === 'asset' ? 'Asset' : 'Liability'} Name`}
                         required
                         placeholder="e.g., Chase Checking, Home Mortgage"
                         value={formData.name}
-                        onChange={(val) => { setFormData(prev => ({...prev, name: val})); setErrors(prev => ({...prev, name: null})); }}
+                        onChange={(val) => { setFormData(prev => ({ ...prev, name: val })); setErrors(prev => ({ ...prev, name: null })); }}
                         error={errors.name}
                       />
                     </div>
-                    
-                    <div className="col-span-1 md:col-span-2 relative">
-                      <div className="absolute left-4 top-[42px] text-slate-400 font-bold">$</div>
-                      <ValidatedInput 
-                        label="Current Value"
-                        required
-                        type="number"
-                        placeholder="0.00"
-                        className="w-full bg-slate-900 border rounded-xl px-4 py-3 pl-8 text-white placeholder-slate-500 focus:outline-none focus:ring-2 transition-all shadow-inner border-slate-700/50 focus:border-indigo-500 focus:ring-indigo-500/20"
-                        value={formData.value}
-                        onChange={(val) => { setFormData(prev => ({...prev, value: val})); setErrors(prev => ({...prev, value: null})); }}
-                        error={errors.value}
-                      />
-                    </div>
+
+                    {formData.category !== 'EQUITY' ? (
+                      <div className="col-span-1 md:col-span-2 relative">
+                        <div className="absolute left-4 top-[42px] text-slate-400 font-bold">$</div>
+                        <ValidatedInput
+                          label="Current Value"
+                          required
+                          type="number"
+                          placeholder="0.00"
+                          className="w-full bg-slate-900 border rounded-xl px-4 py-3 pl-8 text-white placeholder-slate-500 focus:outline-none focus:ring-2 transition-all shadow-inner border-slate-700/50 focus:border-indigo-500 focus:ring-indigo-500/20 disabled:opacity-50"
+                          value={formData.value}
+                          disabled={formData.category === 'EQUITY'}
+                          onChange={(val) => { setFormData(prev => ({ ...prev, value: val })); setErrors(prev => ({ ...prev, value: null })); }}
+                          error={errors.value}
+                        />
+                      </div>
+                    ) : (
+                      <div className="col-span-1 md:col-span-2 relative">
+                        <div className="absolute left-4 top-[42px] text-slate-400 font-bold">$</div>
+                        <ValidatedInput
+                          label="Purchase Price"
+                          required
+                          type="number"
+                          placeholder="0.00"
+                          className="w-full bg-slate-900 border rounded-xl px-4 py-3 pl-8 text-white placeholder-slate-500 focus:outline-none focus:ring-2 transition-all shadow-inner border-slate-700/50 focus:border-indigo-500 focus:ring-indigo-500/20 "
+                          value={formData.purchase_price}
+                          onChange={(val) => { setFormData(prev => ({ ...prev, purchase_price: val })); setErrors(prev => ({ ...prev, purchase_price: null })); }}
+                          error={errors.purchase_price}
+                        />
+                      </div>
+                    )}
 
                     {/* Dynamic Fields */}
                     {['CASH_CHECKING', 'CASH_SAVINGS'].includes(formData.category) && (
                       <>
-                        <ValidatedInput label="Institution (Optional)" placeholder="e.g., Chase" value={formData.institution} onChange={(val) => setFormData(p => ({...p, institution: val}))} />
-                        <ValidatedInput label="APY % (Optional)" type="number" placeholder="2.5" value={formData.apy} onChange={(val) => setFormData(p => ({...p, apy: val}))} />
+                        <ValidatedInput label="Institution (Optional)" placeholder="e.g., Chase" value={formData.institution} onChange={(val) => setFormData(p => ({ ...p, institution: val }))} />
+                        <ValidatedInput label="APY % (Optional)" type="number" placeholder="2.5" value={formData.apy} onChange={(val) => setFormData(p => ({ ...p, apy: val }))} />
                       </>
                     )}
 
                     {formData.category === 'REAL_ESTATE' && (
                       <>
                         <div className="col-span-1 md:col-span-2">
-                          <ValidatedInput label="Property Address" required placeholder="123 Main St, City, ST" value={formData.address} onChange={(val) => { setFormData(p => ({...p, address: val})); setErrors(p => ({...p, address: null})); }} error={errors.address} />
+                          <ValidatedInput label="Property Address" required placeholder="123 Main St, City, ST" value={formData.address} onChange={(val) => { setFormData(p => ({ ...p, address: val })); setErrors(p => ({ ...p, address: null })); }} error={errors.address} />
                         </div>
-                        <ValidatedInput label="Annual Property Tax (Optional)" type="number" placeholder="4500" value={formData.property_tax_annual} onChange={(val) => setFormData(p => ({...p, property_tax_annual: val}))} />
+                        <ValidatedInput label="Annual Property Tax (Optional)" type="number" placeholder="4500" value={formData.property_tax_annual} onChange={(val) => setFormData(p => ({ ...p, property_tax_annual: val }))} />
                       </>
                     )}
 
-                    {formData.category === 'INVESTMENT' && (
+                    {formData.category === 'EQUITY' && (
                       <>
-                        <ValidatedInput label="Primary Ticker (Optional)" placeholder="e.g., VOO" value={formData.ticker} onChange={(val) => setFormData(p => ({...p, ticker: val}))} />
-                        <ValidatedInput label="Holdings Count (Optional)" type="number" placeholder="10.5" value={formData.holdings} onChange={(val) => setFormData(p => ({...p, holdings: val}))} />
+                        <ValidatedInput label="Ticker" required placeholder="e.g., VOO" value={formData.ticker} onChange={(val) => setFormData(p => ({ ...p, ticker: val }))} />
+                        <ValidatedInput label="Number of Shares" required type="number" placeholder="10.5" value={formData.holdings} onChange={(val) => { setFormData(p => ({ ...p, holdings: val })); setErrors(p => ({ ...p, holdings: null })) }} error={errors.holdings} />
+
+                        <ValidatedInput label="Date Purchased" required type="date" value={formData.date_purchased} onChange={(val) => { setFormData(p => ({ ...p, date_purchased: val })); setErrors(p => ({ ...p, date_purchased: null })) }} error={errors.date_purchased} />
                       </>
                     )}
 
                     {formData.category === 'MORTGAGE' && (
                       <>
-                        <ValidatedInput label="Interest Rate %" required type="number" placeholder="4.25" value={formData.interest_rate} onChange={(val) => { setFormData(p => ({...p, interest_rate: val})); setErrors(p => ({...p, interest_rate: null})); }} error={errors.interest_rate} />
-                        <ValidatedInput label="Original Loan Amount" required type="number" placeholder="350000" value={formData.original_loan_amount} onChange={(val) => { setFormData(p => ({...p, original_loan_amount: val})); setErrors(p => ({...p, original_loan_amount: null})); }} error={errors.original_loan_amount} />
-                        <ValidatedInput label="Escrow Amount (Optional)" type="number" placeholder="850" value={formData.escrow_amount} onChange={(val) => setFormData(p => ({...p, escrow_amount: val}))} />
+                        <ValidatedInput label="Interest Rate %" required type="number" placeholder="4.25" value={formData.interest_rate} onChange={(val) => { setFormData(p => ({ ...p, interest_rate: val })); setErrors(p => ({ ...p, interest_rate: null })); }} error={errors.interest_rate} />
+                        <ValidatedInput label="Original Loan Amount" required type="number" placeholder="350000" value={formData.original_loan_amount} onChange={(val) => { setFormData(p => ({ ...p, original_loan_amount: val })); setErrors(p => ({ ...p, original_loan_amount: null })); }} error={errors.original_loan_amount} />
+                        <ValidatedInput label="Escrow Amount (Optional)" type="number" placeholder="850" value={formData.escrow_amount} onChange={(val) => setFormData(p => ({ ...p, escrow_amount: val }))} />
                       </>
                     )}
 
                     {formData.category === 'CREDIT_CARD' && (
                       <>
-                        <ValidatedInput label="APR %" required type="number" placeholder="19.99" value={formData.interest_rate_apr} onChange={(val) => { setFormData(p => ({...p, interest_rate_apr: val})); setErrors(p => ({...p, interest_rate_apr: null})); }} error={errors.interest_rate_apr} />
-                        <ValidatedInput label="Credit Limit (Optional)" type="number" placeholder="15000" value={formData.credit_limit} onChange={(val) => setFormData(p => ({...p, credit_limit: val}))} />
+                        <ValidatedInput label="APR %" required type="number" placeholder="19.99" value={formData.interest_rate_apr} onChange={(val) => { setFormData(p => ({ ...p, interest_rate_apr: val })); setErrors(p => ({ ...p, interest_rate_apr: null })); }} error={errors.interest_rate_apr} />
+                        <ValidatedInput label="Credit Limit (Optional)" type="number" placeholder="15000" value={formData.credit_limit} onChange={(val) => setFormData(p => ({ ...p, credit_limit: val }))} />
                       </>
                     )}
                   </div>
@@ -366,6 +400,8 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
           </div>
         </motion.div>
       </motion.div>
-    </AnimatePresence>
+      )}
+    </AnimatePresence>,
+    document.body
   );
 }

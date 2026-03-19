@@ -10,7 +10,7 @@ import pytz
 eastern = pytz.timezone('US/Eastern')
 
 def get_active_tickers(db: Session):
-    items = db.query(LedgerItem).filter(LedgerItem.category == LedgerItemType.INVESTMENT).all()
+    items = db.query(LedgerItem).filter(LedgerItem.category == LedgerItemType.EQUITY).all()
     tickers = set()
     for item in items:
         if item.attributes and 'ticker' in item.attributes:

@@ -73,7 +73,7 @@ const StockPerformanceGraph = ({ history, color }) => {
     );
 };
 
-export const InvestmentsTable = ({ holdings = [], focusedTicker, onTickerFocus }) => {
+export const EquitiesTable = ({ holdings = [], focusedTicker, onTickerFocus }) => {
     return (
         <div className="bg-[#060010] border border-[#392e4e] rounded-2xl overflow-hidden">
             <table className="w-full text-left border-collapse">
@@ -165,7 +165,7 @@ export const InvestmentsTable = ({ holdings = [], focusedTicker, onTickerFocus }
                     {holdings.length === 0 && (
                         <tr>
                             <td colSpan="10" className="p-8 text-center text-slate-500">
-                                No investment holdings found.
+                                No equity holdings found.
                             </td>
                         </tr>
                     )}
