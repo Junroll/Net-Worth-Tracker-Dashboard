@@ -22,13 +22,13 @@ export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDyn
             }
             history.forEach(point => {
                 if (!dateMap[point.date]) {
-                    dateMap[point.date] = { date: point.date };
+                    dateMap[point.date] = { date: new Date(point.date).getTime() };
                 }
                 dateMap[point.date][holding.ticker] = point.close;
             });
         });
 
-        const sorted = Object.values(dateMap).sort((a, b) => a.date.localeCompare(b.date));
+        const sorted = Object.values(dateMap).sort((a, b) => a.date - b.date);
         return { chartData: sorted, tickers: tickerList, finalPrices: finalPricesMap };
     }, [holdings]);
 
@@ -53,6 +53,21 @@ export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDyn
         return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     };
 
+    const getUniqueDayTicks = (data) => {
+        if (!data || data.length === 0 || isIntraday || timeSpanHours > 168) return undefined;
+        const ticks = [];
+        const seenDays = new Set();
+        data.forEach(d => {
+            const dateObj = new Date(d.date);
+            const dayStr = dateObj.toLocaleDateString();
+            if (!seenDays.has(dayStr)) {
+                seenDays.add(dayStr);
+                ticks.push(d.date);
+            }
+        });
+        return ticks;
+    };
+
     return (
         <div className="w-full h-full min-h-[18rem]">
             <ResponsiveContainer width="100%" height="100%">
@@ -62,11 +77,13 @@ export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDyn
                         dataKey="date"
                         type="number"
                         domain={['dataMin', 'dataMax']}
+                        scale="time"
                         stroke="#64748b"
                         fontSize={11}
                         tickLine={false}
                         axisLine={false}
                         tickFormatter={formatDate}
+                        ticks={getUniqueDayTicks(chartData)}
                         minTickGap={50}
                     />
                     <YAxis

@@ -15,56 +15,62 @@ export default function Holdings() {
   const [filterType, setFilterType] = useState('All');
   const [filterCategory, setFilterCategory] = useState('All');
 
-  const timeFrames = ['1W', '1M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
+  const timeFrames = ['1M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
 
   useEffect(() => {
     let cancelled = false;
     setHistoryData(null);
     if (!data || !data.items) return;
-    
+
     getTotalEquityHistory(timeFrame).then(res => {
       if (!cancelled && res.history) {
         const now = new Date();
-        const nonEquityAssets = data.items.filter(i => !i.is_liability && i.category !== 'EQUITY');
-        const liabilities = data.items.filter(i => i.is_liability);
-        
-        const combined = res.history.map(point => {
-            const pointDate = new Date(point.date);
-            
-            let totalStaticAssets = 0;
-            nonEquityAssets.forEach(item => {
-                const purchasedStr = item.attributes?.date_purchased || item.created_at || now.toISOString();
-                const dp = new Date(purchasedStr);
-                if (pointDate >= dp) {
-                    totalStaticAssets += item.current_value;
-                }
-            });
-            
-            let totalLiabilities = 0;
-            liabilities.forEach(item => {
-                const purchasedStr = item.attributes?.date_purchased || item.created_at || now.toISOString();
-                const dp = new Date(purchasedStr);
-                
-                if (pointDate >= dp) {
-                    let valAtPoint = item.current_value;
-                    const monthlyPayment = parseFloat(item.attributes?.monthly_payment) || 0;
-                    
-                    if (monthlyPayment > 0) {
-                        const msDiff = now.getTime() - pointDate.getTime();
-                        const monthsDiff = msDiff / (1000 * 60 * 60 * 24 * 30.44); 
-                        valAtPoint = item.current_value + (monthsDiff * monthlyPayment);
-                    }
-                    totalLiabilities += valAtPoint;
-                }
-            });
-            
-            return {
-                date: point.date,
-                assets: point.close + totalStaticAssets,
-                liabilities: totalLiabilities
-            };
+        const nowTime = now.getTime();
+
+        const events = [];
+        data.items.filter(i => i.category !== 'EQUITY').forEach(item => {
+          const purchasedStr = item.attributes?.date_purchased || item.created_at || now.toISOString();
+          let rate = 0;
+          if (item.is_liability) {
+            const mp = parseFloat(item.attributes?.monthly_payment) || 0;
+            if (mp > 0) rate = mp / (1000 * 60 * 60 * 24 * 30.44); // rate per millisecond
+          }
+          events.push({
+            time: new Date(purchasedStr).getTime(),
+            isLiab: item.is_liability,
+            value: item.current_value,
+            rate
+          });
         });
-        
+
+        events.sort((a, b) => a.time - b.time);
+
+        let eIdx = 0;
+        let activeAssets = 0;
+        let activeLiabBase = 0;
+        let activeRate = 0;
+
+        const combined = res.history.map(point => {
+          const pTime = new Date(point.date).getTime();
+
+          while (eIdx < events.length && events[eIdx].time <= pTime) {
+            const ev = events[eIdx];
+            if (ev.isLiab) {
+              activeLiabBase += ev.value;
+              activeRate += ev.rate;
+            } else {
+              activeAssets += ev.value;
+            }
+            eIdx++;
+          }
+
+          return {
+            date: point.date,
+            assets: point.close + activeAssets,
+            liabilities: activeLiabBase > 0 ? activeLiabBase + ((nowTime - pTime) * activeRate) : 0
+          };
+        });
+
         setHistoryData(combined);
       }
     }).catch(console.error);

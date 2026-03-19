@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom';
 
 export const EquityGraph = ({ historyData, data, timeFrame = '1M', showLiabilities = false, onlyEquities = false, clickable = false }) => {
     const navigate = useNavigate();
-    
+
     // Filter data based on onlyInvestments flag
-    const filteredItems = onlyEquities 
+    const filteredItems = onlyEquities
         ? data?.items?.filter(i => i.category === 'EQUITY') || []
         : data?.items || [];
 
@@ -36,6 +36,21 @@ export const EquityGraph = ({ historyData, data, timeFrame = '1M', showLiabiliti
         liabilities: h.liabilities || 0
     }));
 
+    const getUniqueDayTicks = (data) => {
+        if (!data || data.length === 0 || isIntraday || timeSpanHours > 168) return undefined;
+        const ticks = [];
+        const seenDays = new Set();
+        data.forEach(d => {
+            const dateObj = new Date(d.date);
+            const dayStr = dateObj.toLocaleDateString();
+            if (!seenDays.has(dayStr)) {
+                seenDays.add(dayStr);
+                ticks.push(d.date);
+            }
+        });
+        return ticks;
+    };
+
     return (
         <div
             className={`w-full h-full min-h-[12rem] pt-6 ${clickable ? 'cursor-pointer group' : ''}`}
@@ -49,11 +64,13 @@ export const EquityGraph = ({ historyData, data, timeFrame = '1M', showLiabiliti
                         dataKey="date"
                         type="number"
                         domain={['dataMin', 'dataMax']}
+                        scale="time"
                         stroke="#64748b"
                         fontSize={12}
                         tickLine={false}
                         axisLine={false}
                         tickFormatter={formatDate}
+                        ticks={getUniqueDayTicks(activeData)}
                         minTickGap={50}
                     />
                     <YAxis

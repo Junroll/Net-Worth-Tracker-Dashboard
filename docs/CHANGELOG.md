@@ -16,6 +16,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 *(No unreleased changes currently pending)*
 
+## [0.8.3] - 2026-03-19
+### Changed
+- Refactored `Holdings.jsx` timeline mathematical engine from an expensive `O(N*M)` nested array sweep down to native `O(N + M log M)` chronological event queues, permanently flattening localized CPU utilization during amortized liability back-tracking across massive data scales.
+- Refactored all Recharts X-Axes (`EquityGraph.jsx`, `DetailedEquityGraph.jsx`, `EquitiesTable.jsx`) to forcefully intercept native mathematical timeline bounds natively utilizing customized `getUniqueDayTicks` mapping arrays, cleanly guaranteeing exactly one explicit date label per calendar day.
+- Removed the redundant `1W` timeframe filter off the static overarching `Holdings.jsx` dashboard graph to streamline timeline utility.
+
 ## [0.8.2] - 2026-03-19
 ### Added
 - Created a robust localized mathematical engine (`generateCombinedHistory`) inside `Holdings.jsx` to dynamically project true reverse-amortizing debt and flat static assets atop the live Equity market history timeline.

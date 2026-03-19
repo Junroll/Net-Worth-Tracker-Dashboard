@@ -10,7 +10,7 @@ const formatCurrency = (v) =>
 const StockPerformanceGraph = ({ history, color }) => {
     if (!history?.length) return null;
 
-    const timeSpanHours = history.length > 1 
+    const timeSpanHours = history.length > 1
         ? (new Date(history[history.length - 1].date) - new Date(history[0].date)) / (1000 * 60 * 60)
         : 0;
     const isIntraday = timeSpanHours <= 48;
@@ -23,19 +23,42 @@ const StockPerformanceGraph = ({ history, color }) => {
         return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     };
 
+    const activeData = history.map(h => ({
+        ...h,
+        date: new Date(h.date).getTime()
+    }));
+
+    const getUniqueDayTicks = (data) => {
+        if (!data || data.length === 0 || isIntraday || timeSpanHours > 168) return undefined;
+        const ticks = [];
+        const seenDays = new Set();
+        data.forEach(d => {
+            const dateObj = new Date(d.date);
+            const dayStr = dateObj.toLocaleDateString();
+            if (!seenDays.has(dayStr)) {
+                seenDays.add(dayStr);
+                ticks.push(d.date);
+            }
+        });
+        return ticks;
+    };
+
     return (
         <div className="w-full h-[180px]">
             <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={history} margin={{ top: 10, right: 20, left: 10, bottom: 5 }}>
+                <LineChart data={activeData} margin={{ top: 10, right: 20, left: 10, bottom: 5 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
                     <XAxis
                         dataKey="date"
+                        type="number"
+                        domain={['dataMin', 'dataMax']}
+                        scale="time"
                         stroke="#475569"
                         fontSize={10}
                         tickLine={false}
                         axisLine={false}
                         tickFormatter={formatDate}
-                        interval="preserveStartEnd"
+                        ticks={getUniqueDayTicks(activeData)}
                         minTickGap={50}
                     />
                     <YAxis
