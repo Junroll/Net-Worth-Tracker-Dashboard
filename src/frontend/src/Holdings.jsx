@@ -1,4 +1,4 @@
-import { useMarketData, deleteLedgerItem, getTotalEquityHistory } from "./lib/api";
+import { useMarketData, deleteLedgerItem, getTotalEquityHistory, getTotalCryptoHistory } from "./lib/api";
 import { WealthDistributionChart } from "./components/WealthDistributionChart";
 import { EquityGraph } from "./components/EquityGraph";
 import { motion } from "framer-motion";
@@ -22,13 +22,13 @@ export default function Holdings() {
     setHistoryData(null);
     if (!data || !data.items) return;
 
-    getTotalEquityHistory(timeFrame).then(res => {
-      if (!cancelled && res.history) {
+    Promise.all([getTotalEquityHistory(timeFrame), getTotalCryptoHistory(timeFrame)]).then(([resEq, resCr]) => {
+      if (!cancelled && resEq.history && resCr.history) {
         const now = new Date();
         const nowTime = now.getTime();
 
         const events = [];
-        data.items.filter(i => i.category !== 'EQUITY').forEach(item => {
+        data.items.filter(i => i.category !== 'EQUITY' && i.category !== 'CRYPTO').forEach(item => {
           const purchasedStr = item.attributes?.date_purchased || item.created_at || now.toISOString();
           let rate = 0;
           if (item.is_liability) {
@@ -45,12 +45,39 @@ export default function Holdings() {
 
         events.sort((a, b) => a.time - b.time);
 
+        const allDates = Array.from(new Set([
+          ...(resEq.history || []).map(h => h.date),
+          ...(resCr.history || []).map(h => h.date)
+        ])).sort();
+
+        let eqIdx = 0;
+        let crIdx = 0;
+        const eqHist = resEq.history || [];
+        const crHist = resCr.history || [];
+        let lastEq = 0;
+        let lastCr = 0;
+
+        const mergedHistory = allDates.map(dateStr => {
+            while (eqIdx < eqHist.length && eqHist[eqIdx].date <= dateStr) {
+                lastEq = eqHist[eqIdx].close;
+                eqIdx++;
+            }
+            while (crIdx < crHist.length && crHist[crIdx].date <= dateStr) {
+                lastCr = crHist[crIdx].close;
+                crIdx++;
+            }
+            return {
+                date: dateStr,
+                close: lastEq + lastCr
+            };
+        });
+
         let eIdx = 0;
         let activeAssets = 0;
         let activeLiabBase = 0;
         let activeRate = 0;
 
-        const combined = res.history.map(point => {
+        const combined = mergedHistory.map(point => {
           const pTime = new Date(point.date).getTime();
 
           while (eIdx < events.length && events[eIdx].time <= pTime) {
@@ -75,11 +102,11 @@ export default function Holdings() {
       }
     }).catch(console.error);
     return () => { cancelled = true; };
-  }, [timeFrame, data.items]);
+  }, [timeFrame, data?.items]);
 
-  const allCategories = Array.from(new Set(data.items.map(item => item.category).filter(Boolean)));
+  const allCategories = Array.from(new Set((data?.items || []).map(item => item.category).filter(Boolean)));
 
-  const filteredItems = data.items.filter(item => {
+  const filteredItems = (data?.items || []).filter(item => {
     const matchType = filterType === 'All'
       ? true
       : filterType === 'Asset'
@@ -91,7 +118,7 @@ export default function Holdings() {
     return matchType && matchCategory;
   });
 
-  const selectedItemData = selectedRow ? data.items.find(i => i.id === selectedRow) : null;
+  const selectedItemData = selectedRow ? (data?.items || []).find(i => i.id === selectedRow) : null;
 
   const formatCurrency = (value) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value || 0);
@@ -110,8 +137,8 @@ export default function Holdings() {
   };
 
   // Derive sums
-  const totalAssets = data.items.filter(a => !a.is_liability).reduce((acc, curr) => acc + curr.current_value, 0);
-  const totalLiabilities = data.items.filter(a => a.is_liability).reduce((acc, curr) => acc + curr.current_value, 0);
+  const totalAssets = (data?.items || []).filter(a => !a.is_liability).reduce((acc, curr) => acc + curr.current_value, 0);
+  const totalLiabilities = (data?.items || []).filter(a => a.is_liability).reduce((acc, curr) => acc + curr.current_value, 0);
   const netWorth = totalAssets - totalLiabilities;
 
   return (
@@ -267,7 +294,7 @@ export default function Holdings() {
             {filteredItems.length === 0 && (
               <tr>
                 <td colSpan="5" className="p-8 text-center text-slate-500">
-                  {data.items.length === 0 ? "No items found. Add one to get started." : "No items found matching the filters."}
+                  {(data?.items || []).length === 0 ? "No items found. Add one to get started." : "No items found matching the filters."}
                 </td>
               </tr>
             )}

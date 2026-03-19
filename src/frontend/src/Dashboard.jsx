@@ -1,6 +1,6 @@
 import MagicBento from "./components/ui/MagicBento";
-import { PieChart as PieIcon, LineChart, TrendingUp, PiggyBank, Briefcase } from "lucide-react";
-import { useMarketData, getTotalEquityHistory } from "./lib/api";
+import { PieChart as PieIcon, LineChart, TrendingUp, PiggyBank, Briefcase, Lock, Unlock } from "lucide-react";
+import { useMarketData, getTotalEquityHistory, getTotalCryptoHistory } from "./lib/api";
 import { WealthDistributionChart } from "./components/WealthDistributionChart";
 import { EquityGraph } from "./components/EquityGraph";
 import { HeroNetWorth } from "./components/ui/HeroNetWorth";
@@ -11,26 +11,43 @@ import { useState, useEffect } from "react";
 function Dashboard() {
   const navigate = useNavigate();
   const { data, distribution, loading } = useMarketData();
-  const [timeFrame, setTimeFrame] = useState('1M');
+  const [equityTimeFrame, setEquityTimeFrame] = useState('1M');
+  const [cryptoTimeFrame, setCryptoTimeFrame] = useState('1M');
+  const [isSynced, setIsSynced] = useState(true);
   const [historyData, setHistoryData] = useState([]);
+  const [historyCryptoData, setHistoryCryptoData] = useState([]);
   const timeFrames = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
 
   useEffect(() => {
     let cancelled = false;
     setHistoryData(null);
-    getTotalEquityHistory(timeFrame).then(res => {
+    getTotalEquityHistory(equityTimeFrame).then(res => {
       if (!cancelled && res.history) {
         setHistoryData(res.history);
       }
     }).catch(console.error);
     return () => { cancelled = true; };
-  }, [timeFrame]);
+  }, [equityTimeFrame]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setHistoryCryptoData(null);
+    getTotalCryptoHistory(cryptoTimeFrame).then(res => {
+      if (!cancelled && res.history) {
+        setHistoryCryptoData(res.history);
+      }
+    }).catch(console.error);
+    return () => { cancelled = true; };
+  }, [cryptoTimeFrame]);
 
   const formatCurrency = (value) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value || 0);
 
   const cashAssets = data.items.filter(a => a.category === 'CASH_SAVINGS' || a.category === 'CASH_CHECKING').reduce((acc, curr) => acc + curr.current_value, 0);
   const realEstateAssets = data.items.filter(a => a.category === 'REAL_ESTATE').reduce((acc, curr) => acc + curr.current_value, 0);
+  const totalEquities = data.items.filter(a => a.category === 'EQUITY').reduce((acc, curr) => acc + curr.current_value, 0);
+  const totalCrypto = data.items.filter(a => a.category === 'CRYPTO').reduce((acc, curr) => acc + curr.current_value, 0);
+  const liabilitiesAssets = data.items.filter(a => a.is_liability === 1 || ['MORTGAGE', 'CREDIT_CARD', 'AUTO_LOAN', 'STUDENT_LOAN', 'CUSTOM_LIABILITY'].includes(a.category)).reduce((acc, curr) => acc + curr.current_value, 0);
 
   const items = [
     {
@@ -47,22 +64,50 @@ function Dashboard() {
     },
     {
       title: "Equities",
-      description: "Live tracking of your stock performance.",
+      description: (
+          <div className="flex justify-between items-end w-full">
+              <span>Live tracking of your stock performance.</span>
+              <div className="absolute bottom-0 right-4 text-xs flex flex-col items-end gap-1 translate-y-1">
+                  <span className="text-slate-500 font-medium">Last Updated: {historyData?.length ? new Date(historyData[historyData.length - 1].date).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '...'}</span>
+                  <span className="text-slate-500 font-medium flex items-center gap-1.5">
+                      <span className="relative flex h-2 w-2">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                      </span>
+                      Data refreshes every 5 mins (during market hours)
+                  </span>
+              </div>
+          </div>
+      ),
       header: (
         <div className="w-full h-full flex flex-col pt-2 relative">
-          <div className="absolute top-2 right-4 z-20 flex gap-1 bg-slate-900/50 p-1 rounded-lg border border-[#392e4e]/50 backdrop-blur-sm">
+          <div className="absolute top-2 right-4 z-20 flex gap-1 bg-slate-900/50 p-1 rounded-lg border border-[#392e4e]/50 backdrop-blur-sm items-center">
+            <button
+                onClick={(e) => { e.stopPropagation(); setIsSynced(!isSynced); if (!isSynced) setCryptoTimeFrame(equityTimeFrame); }}
+                className="group relative px-2 py-0.5 active:scale-90 transition-transform duration-200"
+            >
+                {isSynced ? <Lock className="w-3 h-3 text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.8)]" /> : <Unlock className="w-3 h-3 text-slate-500" />}
+                <div className="absolute top-full right-0 mt-1 hidden group-hover:block bg-slate-800 text-xs text-slate-200 px-2 py-1 rounded whitespace-nowrap z-50">
+                    {isSynced ? "Unlock to view different timeframes" : "Lock to sync timeframes"}
+                </div>
+            </button>
+            <div className="w-px h-3 bg-slate-700 mx-1"></div>
             {timeFrames.map(tf => (
               <button
                 key={tf}
-                onClick={(e) => { e.stopPropagation(); setTimeFrame(tf); }}
-                className={`px-2 py-0.5 rounded-md text-[10px] font-medium transition-all ${timeFrame === tf ? 'bg-indigo-500 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'}`}
+                onClick={(e) => { 
+                    e.stopPropagation(); 
+                    setEquityTimeFrame(tf); 
+                    if (isSynced) setCryptoTimeFrame(tf); 
+                }}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-medium transition-all ${equityTimeFrame === tf ? 'bg-indigo-500 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'}`}
               >
                 {tf}
               </button>
             ))}
           </div>
           <div className="w-full h-full pb-6">
-            <EquityGraph historyData={historyData} data={data} timeFrame={timeFrame} showLiabilities={false} onlyEquities={true} clickable={false} />
+            <EquityGraph historyData={historyData || []} data={data} timeFrame={equityTimeFrame} showLiabilities={false} onlyEquities={true} clickable={false} isEquity={true} />
           </div>
         </div>
       ),
@@ -78,17 +123,84 @@ function Dashboard() {
       className: "md:col-span-1",
     },
     {
-      title: "Total Cash Reserves",
-      description: `Liquid assets: ${formatCurrency(cashAssets)}`,
-      header: <div className="flex flex-1 w-full h-full min-h-[6rem] rounded-xl bg-gradient-to-br from-cyan-500/20 to-blue-500/20 flex-col items-center justify-center text-2xl font-bold text-cyan-400">{formatCurrency(cashAssets)}</div>,
-      icon: <PiggyBank className="h-4 w-4 text-cyan-400" />,
-      className: "md:col-span-1",
+      title: "Cryptocurrencies",
+      description: (
+          <div className="flex justify-between items-end w-full">
+              <span>Live tracking of your crypto portfolio.</span>
+              <div className="absolute bottom-0 right-4 text-xs flex flex-col items-end gap-1 translate-y-1">
+                  <span className="text-slate-500 font-medium">Last Updated: {historyCryptoData?.length ? new Date(historyCryptoData[historyCryptoData.length - 1].date).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '...'}</span>
+                  <span className="text-slate-500 font-medium flex items-center gap-1.5">
+                      <span className="relative flex h-2 w-2">
+                          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-purple-400 opacity-75"></span>
+                          <span className="relative inline-flex rounded-full h-2 w-2 bg-purple-500"></span>
+                      </span>
+                      Data refreshes every 5 mins
+                  </span>
+              </div>
+          </div>
+      ),
+      header: (
+        <div className="w-full h-full flex flex-col pt-2 relative">
+          <div className="absolute top-2 right-4 z-20 flex gap-1 bg-slate-900/50 p-1 rounded-lg border border-[#392e4e]/50 backdrop-blur-sm items-center">
+            <button
+                onClick={(e) => { e.stopPropagation(); setIsSynced(!isSynced); if (!isSynced) setEquityTimeFrame(cryptoTimeFrame); }}
+                className="group relative px-2 py-0.5 active:scale-90 transition-transform duration-200"
+            >
+                {isSynced ? <Lock className="w-3 h-3 text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.8)]" /> : <Unlock className="w-3 h-3 text-slate-500" />}
+                <div className="absolute top-full right-0 mt-1 hidden group-hover:block bg-slate-800 text-xs text-slate-200 px-2 py-1 rounded whitespace-nowrap z-50">
+                    {isSynced ? "Unlock to view different timeframes" : "Lock to sync timeframes"}
+                </div>
+            </button>
+            <div className="w-px h-3 bg-slate-700 mx-1"></div>
+            {timeFrames.map(tf => (
+              <button
+                key={tf}
+                onClick={(e) => { 
+                    e.stopPropagation(); 
+                    setCryptoTimeFrame(tf); 
+                    if (isSynced) setEquityTimeFrame(tf); 
+                }}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-medium transition-all ${cryptoTimeFrame === tf ? 'bg-indigo-500 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'}`}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
+          <div className="w-full h-full pb-6">
+            <EquityGraph historyData={historyCryptoData || []} data={data} timeFrame={cryptoTimeFrame} showLiabilities={false} onlyEquities={true} clickable={false} isEquity={false} />
+          </div>
+        </div>
+      ),
+      icon: <LineChart className="h-4 w-4 text-purple-400" />,
+      className: "md:col-span-2",
+      onClick: () => navigate("/holdings/crypto")
     },
     {
-      title: "Fixed Assets",
-      description: `Real estate: ${formatCurrency(realEstateAssets)}`,
-      header: <div className="flex flex-1 w-full h-full min-h-[6rem] rounded-xl bg-gradient-to-br from-amber-500/20 to-yellow-500/20 flex-col items-center justify-center text-2xl font-bold text-amber-400">{formatCurrency(realEstateAssets)}</div>,
-      icon: <Briefcase className="h-4 w-4 text-amber-400" />,
+      title: "At a Glance",
+      description: "A quick summary of your current standing.",
+      header: (
+          <div className="flex flex-1 w-full h-full min-h-[6rem] rounded-xl bg-gradient-to-br from-cyan-500/10 to-blue-500/10 flex-col items-center justify-center p-4">
+              <div className="w-full grid grid-cols-2 gap-4 text-sm font-medium">
+                  <div className="flex flex-col">
+                      <span className="text-slate-400 mb-1">Liquid Cash</span>
+                      <span className="text-emerald-400 text-lg">{formatCurrency(cashAssets)}</span>
+                  </div>
+                  <div className="flex flex-col">
+                      <span className="text-slate-400 mb-1">Total Investments</span>
+                      <span className="text-indigo-400 text-lg">{formatCurrency(totalEquities + totalCrypto)}</span>
+                  </div>
+                  <div className="flex flex-col">
+                      <span className="text-slate-400 mb-1">Real Estate</span>
+                      <span className="text-amber-400 text-lg">{formatCurrency(realEstateAssets)}</span>
+                  </div>
+                  <div className="flex flex-col">
+                      <span className="text-slate-400 mb-1">Liabilities</span>
+                      <span className="text-rose-400 text-lg">{formatCurrency(liabilitiesAssets)}</span>
+                  </div>
+              </div>
+          </div>
+      ),
+      icon: <PiggyBank className="h-4 w-4 text-cyan-400" />,
       className: "md:col-span-1",
     },
   ];

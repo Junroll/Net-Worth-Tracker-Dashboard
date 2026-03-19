@@ -33,3 +33,12 @@ To disable the star effects but increase the spotlight radius, make the followin
   glowColor="0, 255, 128" // Changes the theme color to vibrant green
 />
 ```
+
+## Dashboard Layout Mapping
+
+The primary `/dashboard` route natively maps internal grid structures dynamically into the `<MagicBento />` items array.
+
+### Sub-Components
+- **Equities & Cryptocurrencies Grid**: These arrays independently evaluate market histories dynamically toggled via the synchronized `<Lock>` constraint. You can decouple these graphs by clicking the top-right `Unlock` indicator over either cell.
+- **Timestamp Widgets**: Pulse beacons auto-calculate refresh metrics. These indicators (Emerald for Equities, Purple for Crypto) reflect that background telemetry loops fetch chronometric arrays automatically traversing independent market closure bounds.
+- **At-A-Glance Aggregator**: This unit actively summates `CASH_SAVINGS`, `REAL_ESTATE`, underlying aggregated investment vectors, and dynamic Liabilities into a unified quadrant layout natively tied to the underlying SQLite models.

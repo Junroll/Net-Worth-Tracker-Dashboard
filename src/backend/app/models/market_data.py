@@ -48,7 +48,11 @@ def fetch_and_store_historical_data(db: Session, tickers: list[str]):
             intraday_records = []
             for ticker in tickers:
                 try:
-                    ticker_close = intraday_data['Close'][ticker] if len(tickers) > 1 else intraday_data['Close']
+                    prices = intraday_data['Close']
+                    if isinstance(prices, pd.DataFrame):
+                        ticker_close = prices[ticker] if ticker in prices.columns else prices.iloc[:, 0]
+                    else:
+                        ticker_close = prices
                     ticker_close = ticker_close.dropna()
                 except KeyError:
                     continue
@@ -85,7 +89,11 @@ def fetch_and_store_historical_data(db: Session, tickers: list[str]):
                 for ticker in tickers:
                     start_date = ticker_starts[ticker]
                     try:
-                        ticker_close = data['Close'][ticker] if len(tickers) > 1 else data['Close']
+                        prices = data['Close']
+                        if isinstance(prices, pd.DataFrame):
+                            ticker_close = prices[ticker] if ticker in prices.columns else prices.iloc[:, 0]
+                        else:
+                            ticker_close = prices
                         ticker_close = ticker_close.dropna()
                     except KeyError:
                         continue

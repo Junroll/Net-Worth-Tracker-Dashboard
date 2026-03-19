@@ -18,6 +18,13 @@ def seed_db():
         db.commit()
         db.refresh(dummy_user)
 
+    # Prevent re-seeding if the user already has established ledger items
+    existing_items = db.query(LedgerItem).filter(LedgerItem.user_id == dummy_user.id).first()
+    if existing_items:
+        print("Database already seeded with ledger items. Skipping seed.")
+        db.close()
+        return
+
     now = datetime.now(pytz.utc)
 
     # 2. Add some items using the new Ledger system with varied purchase dates

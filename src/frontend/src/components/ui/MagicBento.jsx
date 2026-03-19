@@ -434,6 +434,25 @@ const useMobileDetection = () => {
     return isMobile;
 };
 
+const RenderContent = ({ item }) => (
+    <div className="flex flex-col h-full w-full relative z-10 p-2 lg:p-4">
+        <div className="flex-1 w-full relative z-10 min-h-0 overflow-hidden rounded-xl">
+            {item.header}
+        </div>
+        <div className="group-hover/bento:translate-x-2 transition duration-200 mt-4 relative z-10 flex-shrink-0">
+            <div className="flex items-center gap-2 mb-2">
+                {item.icon}
+                <div className="font-sans font-bold text-neutral-200">
+                    {item.title}
+                </div>
+            </div>
+            <div className="font-sans text-neutral-400 text-xs text-clamp-2">
+                {item.description}
+            </div>
+        </div>
+    </div>
+);
+
 const MagicBento = ({
     items = [],
     className,
@@ -451,25 +470,6 @@ const MagicBento = ({
     const gridRef = useRef(null);
     const isMobile = useMobileDetection();
     const shouldDisableAnimations = disableAnimations || isMobile;
-
-    const RenderContent = ({ item }) => (
-        <div className="flex flex-col h-full w-full relative z-10 p-2 lg:p-4">
-            <div className="flex-1 w-full relative z-10 min-h-0 overflow-hidden rounded-xl">
-                {item.header}
-            </div>
-            <div className="group-hover/bento:translate-x-2 transition duration-200 mt-4 relative z-10 flex-shrink-0">
-                <div className="flex items-center gap-2 mb-2">
-                    {item.icon}
-                    <div className="font-sans font-bold text-neutral-200">
-                        {item.title}
-                    </div>
-                </div>
-                <div className="font-sans text-neutral-400 text-xs text-clamp-2">
-                    {item.description}
-                </div>
-            </div>
-        </div>
-    );
 
     return (
         <>

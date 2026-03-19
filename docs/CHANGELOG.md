@@ -14,7 +14,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 *(Note: During the `0.x.x` rapid deployment phase, MINOR increments represent significant development milestones, while PATCH increments represent iterative daily changes).*
 
 ## [Unreleased]
-*(No unreleased changes currently pending)*
+
+### Added
+- Expanded the `At a Glance` grid inside `Dashboard.jsx` mapping hooks to natively parse extended `MORTGAGE`, `CREDIT_CARD`, `AUTO_LOAN`, `STUDENT_LOAN`, and `CUSTOM_LIABILITY` enumerators.
+- Extended Equities tooltip logic to explicitly display `(during market hours)` annotations over relevant refresh widget descriptions.
+
+### Fixed
+- Re-architected `isinstance` validations across `crypto_data.py` and `market_data.py` background processes to securely unspool Pandas DataFrames when single-ticker API queries are encountered.
+- Implemented an `existing_items` safeguard inside `seed.py` that actively protects persistent user SQLite ledger rows from being perpetually overwritten across FastAPI server container restarts.
+- Extracted the `RenderContent` virtual node entirely outside the `MagicBento.jsx` function scope, permanently resolving reactive Virtual DOM teardowns triggered during recursive concurrent widget updates.
 
 ## [0.9.1] - 2026-03-19
 ### Changed

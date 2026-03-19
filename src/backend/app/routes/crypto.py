@@ -136,7 +136,8 @@ def get_total_crypto_history(timeframe: str = Query("1M"), db: Session = Depends
         LedgerItem.category == LedgerItemType.CRYPTO,
     ).all()
     
-    total_map = {}
+    all_histories = []
+    unique_dates = set()
     
     for item in items:
         ticker = item.attributes.get("ticker")
@@ -158,19 +159,32 @@ def get_total_crypto_history(timeframe: str = Query("1M"), db: Session = Depends
         
         history = get_crypto_downsampled_history(db, ticker, timeframe)
         for point in history:
-            date_str = point["date"]
+            unique_dates.add(point["date"])
             
-            tick_dt = datetime.fromisoformat(date_str)
+        all_histories.append({"history": history, "quantity": quantity, "dp": dp})
+            
+    sorted_dates = sorted(list(unique_dates))
+    total_map = {d: 0.0 for d in sorted_dates}
+    
+    for asset in all_histories:
+        history = asset["history"]
+        qty = asset["quantity"]
+        dp = asset["dp"]
+        
+        hist_dict = {pt["date"]: pt["close"] for pt in history}
+        last_price = 0.0
+        
+        for d in sorted_dates:
+            if d in hist_dict:
+                last_price = hist_dict[d]
+                
+            tick_dt = datetime.fromisoformat(d)
             if tick_dt.tzinfo is None:
                 tick_dt = pytz.utc.localize(tick_dt)
                 
-            if date_str not in total_map:
-                total_map[date_str] = 0.0
-                
             if tick_dt >= dp:
-                total_map[date_str] += point["close"] * quantity
+                total_map[d] += last_price * qty
             
-    sorted_dates = sorted(total_map.keys())
     result = [{"date": d, "close": round(total_map[d], 2)} for d in sorted_dates]
     
     return {"history": result}

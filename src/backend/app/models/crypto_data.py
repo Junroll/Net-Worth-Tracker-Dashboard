@@ -52,7 +52,11 @@ def fetch_and_store_historical_crypto_data(db: Session, base_tickers: list[str])
             for i, yf_ticker in enumerate(yf_tickers):
                 base_ticker = base_tickers[i]
                 try:
-                    ticker_close = intraday_data['Close'][yf_ticker] if len(yf_tickers) > 1 else intraday_data['Close']
+                    prices = intraday_data['Close']
+                    if isinstance(prices, pd.DataFrame):
+                        ticker_close = prices[yf_ticker] if yf_ticker in prices.columns else prices.iloc[:, 0]
+                    else:
+                        ticker_close = prices
                     ticker_close = ticker_close.dropna()
                 except KeyError:
                     continue
@@ -90,7 +94,11 @@ def fetch_and_store_historical_crypto_data(db: Session, base_tickers: list[str])
                     base_ticker = base_tickers[i]
                     start_date = ticker_starts[base_ticker]
                     try:
-                        ticker_close = data['Close'][yf_ticker] if len(yf_tickers) > 1 else data['Close']
+                        prices = data['Close']
+                        if isinstance(prices, pd.DataFrame):
+                            ticker_close = prices[yf_ticker] if yf_ticker in prices.columns else prices.iloc[:, 0]
+                        else:
+                            ticker_close = prices
                         ticker_close = ticker_close.dropna()
                     except KeyError:
                         continue
@@ -156,7 +164,12 @@ def run_crypto_heartbeat():
                         continue
                         
                     latest_idx = ticker_data.index[-1]
-                    latest_price = float(ticker_data.iloc[-1])
+                    
+                    latest_val = ticker_data.iloc[-1]
+                    if isinstance(latest_val, pd.Series):
+                        latest_price = float(latest_val.iloc[0])
+                    else:
+                        latest_price = float(latest_val)
                     
                     dt = latest_idx.to_pydatetime()
                     if dt.tzinfo is None:
