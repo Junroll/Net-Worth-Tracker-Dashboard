@@ -79,6 +79,7 @@ TIMEFRAME_DAYS = {
     "1D": 1,
     "1W": 7,
     "1M": 30,
+    "6M": 180,
     "YTD": None,
     "1Y": 365,
     "5Y": 1825,
@@ -95,15 +96,30 @@ def get_downsampled_history(db: Session, ticker: str, timeframe: str) -> list:
     
     if timeframe == "MAX" or timeframe not in TIMEFRAME_DAYS:
         start_date = default_start
+    elif timeframe == "1D":
+        target_day = now
+        if target_day.weekday() >= 5:
+            target_day = target_day - timedelta(days=target_day.weekday() - 4)
+        elif now.hour * 60 + now.minute < 9 * 60 + 30:
+            days_back = 3 if target_day.weekday() == 0 else 1
+            target_day = target_day - timedelta(days=days_back)
+            
+        start_date = target_day.replace(hour=9, minute=30, second=0, microsecond=0)
+        end_date = target_day.replace(hour=16, minute=5, second=0, microsecond=0)
     elif timeframe == "YTD":
         start_date = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
     else:
         start_date = now - timedelta(days=TIMEFRAME_DAYS[timeframe])
         
-    records = db.query(EquityHistory).filter(
+    query = db.query(EquityHistory).filter(
         EquityHistory.ticker == ticker,
         EquityHistory.date >= start_date.astimezone(pytz.utc)
-    ).order_by(EquityHistory.date.asc()).all()
+    )
+    
+    if timeframe == "1D":
+        query = query.filter(EquityHistory.date <= end_date.astimezone(pytz.utc))
+        
+    records = query.order_by(EquityHistory.date.asc()).all()
     
     if not records:
         return []
@@ -117,7 +133,7 @@ def get_downsampled_history(db: Session, ticker: str, timeframe: str) -> list:
              key = dt.strftime('%Y-%m-%d %H:%M')
         elif timeframe == "1W":
              key = dt.strftime('%Y-%m-%d %H:00')
-        elif timeframe in ["1M", "YTD", "1Y"]:
+        elif timeframe in ["1M", "6M", "YTD", "1Y"]:
              key = dt.strftime('%Y-%m-%d')
         elif timeframe == "5Y":
              key = dt.strftime('%Y-%W')
@@ -130,6 +146,36 @@ def get_downsampled_history(db: Session, ticker: str, timeframe: str) -> list:
         }
         
     sorted_keys = sorted(downsampled.keys())
+    
+    if timeframe == "1W" and sorted_keys:
+        try:
+            first_dt = datetime.fromisoformat(downsampled[sorted_keys[0]]["date"])
+            last_dt = datetime.fromisoformat(downsampled[sorted_keys[-1]]["date"])
+            if first_dt.tzinfo is None: first_dt = eastern.localize(first_dt)
+            if last_dt.tzinfo is None: last_dt = eastern.localize(last_dt)
+            
+            first_dt = first_dt.replace(minute=0, second=0, microsecond=0)
+            last_dt = last_dt.replace(minute=0, second=0, microsecond=0)
+            
+            curr = first_dt
+            last_close = downsampled[sorted_keys[0]]["close"]
+            padded = {}
+            
+            while curr <= last_dt:
+                if curr.weekday() < 5 and 9 <= curr.hour <= 16:
+                    key = curr.strftime('%Y-%m-%d %H:00')
+                    if key in downsampled:
+                        last_close = downsampled[key]["close"]
+                        padded[key] = downsampled[key]
+                    else:
+                        padded[key] = {"date": curr.isoformat(), "close": last_close}
+                curr += timedelta(hours=1)
+                
+            sorted_keys = sorted(padded.keys())
+            return [padded[k] for k in sorted_keys]
+        except Exception:
+            pass
+
     return [downsampled[k] for k in sorted_keys]
 
 

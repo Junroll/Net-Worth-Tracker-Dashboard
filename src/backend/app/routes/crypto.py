@@ -15,6 +15,7 @@ TIMEFRAME_DAYS = {
     "1D": 1,
     "1W": 7,
     "1M": 30,
+    "6M": 180,
     "YTD": None,
     "1Y": 365,
     "5Y": 1825,
@@ -52,7 +53,7 @@ def get_crypto_downsampled_history(db: Session, ticker: str, timeframe: str) -> 
              key = dt.strftime('%Y-%m-%d %H:%M')
         elif timeframe == "1W":
              key = dt.strftime('%Y-%m-%d %H:00')
-        elif timeframe in ["1M", "YTD", "1Y"]:
+        elif timeframe in ["1M", "6M", "YTD", "1Y"]:
              key = dt.strftime('%Y-%m-%d')
         elif timeframe == "5Y":
              key = dt.strftime('%Y-%W')

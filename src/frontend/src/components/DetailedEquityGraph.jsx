@@ -2,7 +2,7 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { useMemo } from 'react';
 import { generateTickerColor } from '../lib/utils';
 
-export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDynamicSort = true }) => {
+export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDynamicSort = true, timeFrame = '1M', isEquity = true }) => {
     // Merge all tickers' histories into unified date-keyed data points
     const { chartData, tickers, finalPrices } = useMemo(() => {
         const dateMap = {};
@@ -50,6 +50,9 @@ export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDyn
         if (isIntraday) {
             return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
         }
+        if (timeSpanHours > 8760) {
+            return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' });
+        }
         return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     };
 
@@ -68,6 +71,25 @@ export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDyn
         return ticks;
     };
 
+    let xDomain = ['dataMin', 'dataMax'];
+    let intradayTicks = undefined;
+    if (isEquity && timeFrame === '1D' && chartData.length > 0) {
+        const lastDateObj = new Date(chartData[chartData.length - 1].date);
+        const openTime = new Date(lastDateObj);
+        openTime.setHours(9, 15, 0, 0);
+        const closeTime = new Date(lastDateObj);
+        closeTime.setHours(16, 15, 0, 0);
+        xDomain = [openTime.getTime(), closeTime.getTime()];
+
+        intradayTicks = [10, 11, 12, 13, 14, 15, 16].map(h => {
+            const t = new Date(lastDateObj);
+            t.setHours(h, 0, 0, 0);
+            return t.getTime();
+        });
+    }
+
+    const isCategoryScale = isEquity && timeFrame === '1W';
+
     return (
         <div className="w-full h-full min-h-[18rem]">
             <ResponsiveContainer width="100%" height="100%">
@@ -75,15 +97,15 @@ export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDyn
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
                     <XAxis
                         dataKey="date"
-                        type="number"
-                        domain={['dataMin', 'dataMax']}
-                        scale="time"
+                        type={isCategoryScale ? "category" : "number"}
+                        domain={xDomain}
+                        scale={isCategoryScale ? "auto" : "time"}
                         stroke="#64748b"
                         fontSize={11}
                         tickLine={false}
                         axisLine={false}
                         tickFormatter={formatDate}
-                        ticks={getUniqueDayTicks(chartData)}
+                        ticks={intradayTicks || getUniqueDayTicks(chartData)}
                         minTickGap={50}
                     />
                     <YAxis

@@ -152,7 +152,7 @@ export default function Equities() {
                     </div>
                 </div>
                 <div className="h-[350px]">
-                    <DetailedEquityGraph holdings={holdings} focusedTicker={focusedTicker} isDynamicSort={isDynamicSort} />
+                    <DetailedEquityGraph holdings={holdings} focusedTicker={focusedTicker} isDynamicSort={isDynamicSort} timeFrame={timeFrame} isEquity={true} />
                 </div>
 
                 <div className="flex justify-between items-center mt-3 px-2 text-xs text-slate-500">
@@ -178,6 +178,7 @@ export default function Equities() {
                     holdings={holdings}
                     focusedTicker={focusedTicker}
                     onTickerFocus={setFocusedTicker}
+                    timeFrame={timeFrame}
                 />
             </div>
         </motion.div>

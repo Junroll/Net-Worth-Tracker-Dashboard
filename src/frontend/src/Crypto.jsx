@@ -152,7 +152,7 @@ export default function Crypto() {
                     </div>
                 </div>
                 <div className="h-[350px]">
-                    <DetailedEquityGraph holdings={holdings} focusedTicker={focusedTicker} isDynamicSort={isDynamicSort} />
+                    <DetailedEquityGraph holdings={holdings} focusedTicker={focusedTicker} isDynamicSort={isDynamicSort} timeFrame={timeFrame} isEquity={false} />
                 </div>
 
                 <div className="flex justify-between items-center mt-3 px-2 text-xs text-slate-500">
@@ -178,6 +178,7 @@ export default function Crypto() {
                     holdings={holdings}
                     focusedTicker={focusedTicker}
                     onTickerFocus={setFocusedTicker}
+                    timeFrame={timeFrame}
                 />
             </div>
         </motion.div>

@@ -16,6 +16,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 *(No unreleased changes currently pending)*
 
+## [0.9.1] - 2026-03-19
+### Changed
+- Replaced default dynamic timestamp tick generation with rigid `category` scales strictly during `1W` Equity timelines to mathematically eradicate graph right-skew visual distortion.
+- Restructured `market.py` backend fetching to computationally pad missing intraday market gaps (`09:00` to `16:00`) utilizing robust last-known-close forward-filling, feeding pure linear data to the `1W` charts.
+- Explicitly bounded `1D` Equity charts to static `[9:15 AM, 4:15 PM]` X-axis visual domains regardless of accrued trading minutes, generating uniform hourly visual ticks natively across all Dashboard and Table graph variants.
+- Enforced hardcoded YY multi-year tooltip string generation consistently across `timeSpanHours > 8760` queries across all inline and primary `LineChart` nodes.
+
+### Fixed
+- Patched an architectural oversight dropping the `"6M"` literal string key inside `crypto.py` and `market.py` fastAPI route dictionaries, resolving the timeline fallback default to `MAX`.
+
 ## [0.9.0] - 2026-03-19
 ### Added
 - Integrated a comprehensive Cryptocurrency Portfolio portal (`/holdings/crypto`) mirroring the Equities architecture, complete with dedicated dynamic table UI and customized charting tools.

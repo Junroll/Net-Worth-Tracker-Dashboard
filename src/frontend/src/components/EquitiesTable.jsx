@@ -7,7 +7,7 @@ import { generateTickerColor } from '../lib/utils';
 const formatCurrency = (v) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(v);
 
-const StockPerformanceGraph = ({ history, color }) => {
+const StockPerformanceGraph = ({ history, color, timeFrame = '1M', isEquity = true }) => {
     if (!history?.length) return null;
 
     const timeSpanHours = history.length > 1
@@ -19,6 +19,9 @@ const StockPerformanceGraph = ({ history, color }) => {
         const date = new Date(d);
         if (isIntraday) {
             return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+        }
+        if (timeSpanHours > 8760) {
+            return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' });
         }
         return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     };
@@ -43,6 +46,25 @@ const StockPerformanceGraph = ({ history, color }) => {
         return ticks;
     };
 
+    let xDomain = ['dataMin', 'dataMax'];
+    let intradayTicks = undefined;
+    if (isEquity && timeFrame === '1D' && activeData.length > 0) {
+        const lastDateObj = new Date(activeData[activeData.length - 1].date);
+        const openTime = new Date(lastDateObj);
+        openTime.setHours(9, 15, 0, 0);
+        const closeTime = new Date(lastDateObj);
+        closeTime.setHours(16, 15, 0, 0);
+        xDomain = [openTime.getTime(), closeTime.getTime()];
+
+        intradayTicks = [10, 11, 12, 13, 14, 15, 16].map(h => {
+            const t = new Date(lastDateObj);
+            t.setHours(h, 0, 0, 0);
+            return t.getTime();
+        });
+    }
+
+    const isCategoryScale = isEquity && timeFrame === '1W';
+
     return (
         <div className="w-full h-[180px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -50,15 +72,15 @@ const StockPerformanceGraph = ({ history, color }) => {
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
                     <XAxis
                         dataKey="date"
-                        type="number"
-                        domain={['dataMin', 'dataMax']}
-                        scale="time"
+                        type={isCategoryScale ? "category" : "number"}
+                        domain={xDomain}
+                        scale={isCategoryScale ? "auto" : "time"}
                         stroke="#475569"
                         fontSize={10}
                         tickLine={false}
                         axisLine={false}
                         tickFormatter={formatDate}
-                        ticks={getUniqueDayTicks(activeData)}
+                        ticks={intradayTicks || getUniqueDayTicks(activeData)}
                         minTickGap={50}
                     />
                     <YAxis
@@ -96,7 +118,7 @@ const StockPerformanceGraph = ({ history, color }) => {
     );
 };
 
-export const EquitiesTable = ({ holdings = [], focusedTicker, onTickerFocus }) => {
+export const EquitiesTable = ({ holdings = [], focusedTicker, onTickerFocus, timeFrame = '1M' }) => {
     return (
         <div className="bg-[#060010] border border-[#392e4e] rounded-2xl overflow-hidden">
             <table className="w-full text-left border-collapse">
@@ -175,7 +197,7 @@ export const EquitiesTable = ({ holdings = [], focusedTicker, onTickerFocus }) =
                                                         <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">
                                                             {h.ticker} — Performance
                                                         </p>
-                                                        <StockPerformanceGraph history={h.history} color={color} />
+                                                        <StockPerformanceGraph history={h.history} color={color} timeFrame={timeFrame} isEquity={true} />
                                                     </div>
                                                 </motion.div>
                                             </td>

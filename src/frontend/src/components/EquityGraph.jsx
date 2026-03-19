@@ -27,6 +27,9 @@ export const EquityGraph = ({ historyData, data, timeFrame = '1M', showLiabiliti
         if (isIntraday) {
             return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
         }
+        if (timeSpanHours > 8760) {
+            return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' });
+        }
         return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     };
 
@@ -51,6 +54,25 @@ export const EquityGraph = ({ historyData, data, timeFrame = '1M', showLiabiliti
         return ticks;
     };
 
+    let xDomain = ['dataMin', 'dataMax'];
+    let intradayTicks = undefined;
+    if (onlyEquities && timeFrame === '1D' && activeData.length > 0) {
+        const lastDateObj = new Date(activeData[activeData.length - 1].date);
+        const openTime = new Date(lastDateObj);
+        openTime.setHours(9, 15, 0, 0);
+        const closeTime = new Date(lastDateObj);
+        closeTime.setHours(16, 15, 0, 0);
+        xDomain = [openTime.getTime(), closeTime.getTime()];
+
+        intradayTicks = [10, 11, 12, 13, 14, 15, 16].map(h => {
+            const t = new Date(lastDateObj);
+            t.setHours(h, 0, 0, 0);
+            return t.getTime();
+        });
+    }
+
+    const isCategoryScale = onlyEquities && timeFrame === '1W';
+
     return (
         <div
             className={`w-full h-full min-h-[12rem] pt-6 ${clickable ? 'cursor-pointer group' : ''}`}
@@ -62,15 +84,15 @@ export const EquityGraph = ({ historyData, data, timeFrame = '1M', showLiabiliti
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
                     <XAxis
                         dataKey="date"
-                        type="number"
-                        domain={['dataMin', 'dataMax']}
-                        scale="time"
+                        type={isCategoryScale ? "category" : "number"}
+                        domain={xDomain}
+                        scale={isCategoryScale ? "auto" : "time"}
                         stroke="#64748b"
                         fontSize={12}
                         tickLine={false}
                         axisLine={false}
                         tickFormatter={formatDate}
-                        ticks={getUniqueDayTicks(activeData)}
+                        ticks={intradayTicks || getUniqueDayTicks(activeData)}
                         minTickGap={50}
                     />
                     <YAxis
