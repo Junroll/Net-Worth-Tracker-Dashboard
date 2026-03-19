@@ -92,7 +92,7 @@ export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDyn
                         tickLine={false}
                         axisLine={false}
                         tickFormatter={(v) => `$${v.toFixed(0)}`}
-                        domain={['dataMin', 'dataMax']}
+                        domain={[min => Math.max(0, min * 0.95), max => max * 1.05]}
                         width={55}
                     />
                     <Tooltip
@@ -126,6 +126,7 @@ export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDyn
                                 activeDot={isFocused ? { r: 5, fill: color, stroke: '#1a1a24', strokeWidth: 2 } : false}
                                 opacity={isFocused ? 1 : 0.15}
                                 style={{ transition: 'opacity 0.3s ease, stroke-width 0.3s ease' }}
+                                connectNulls={true}
                             />
                         );
                     })}

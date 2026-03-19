@@ -26,6 +26,13 @@ class EquityAttributes(BaseModel):
     holdings: float
     date_purchased: str
 
+class CryptoAttributes(BaseModel):
+    type: Literal[LedgerItemType.CRYPTO] = LedgerItemType.CRYPTO
+    ticker: str
+    purchase_price: float
+    holdings: float
+    date_purchased: str
+
 class MortgageAttributes(BaseModel):
     type: Literal[LedgerItemType.MORTGAGE] = LedgerItemType.MORTGAGE
     interest_rate: float
@@ -46,6 +53,7 @@ LedgerAttributesUnion = Union[
     CashAttributes, 
     RealEstateAttributes,
     EquityAttributes,
+    CryptoAttributes,
     MortgageAttributes,
     CreditCardAttributes,
     CustomAttributes

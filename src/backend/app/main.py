@@ -1,18 +1,28 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import engine, Base
-from .routes import market, ledger
+from .routes import market, ledger, crypto
 from .models.user import User
 from .models.ledger import LedgerItem
 from .models.equity import EquityHistory
+from .models.crypto import CryptoHistory
 from .seed import seed_db
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
 from .models.market_data import run_startup_gap_fill, run_heartbeat
+from .models.crypto_data import run_crypto_startup_gap_fill, run_crypto_heartbeat
 import threading
 
 # Initialize DB Tables
 Base.metadata.create_all(bind=engine)
+
+def run_all_startup_gap_fills():
+    run_startup_gap_fill()
+    run_crypto_startup_gap_fill()
+
+def run_all_heartbeats():
+    run_heartbeat()
+    run_crypto_heartbeat()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -20,11 +30,11 @@ async def lifespan(app: FastAPI):
     seed_db()
     
     # Run gap fill in background thread so it doesn't block startup
-    threading.Thread(target=run_startup_gap_fill, daemon=True).start()
+    threading.Thread(target=run_all_startup_gap_fills, daemon=True).start()
     
     # Start scheduler
     scheduler = BackgroundScheduler()
-    scheduler.add_job(run_heartbeat, 'cron', minute='*/5')
+    scheduler.add_job(run_all_heartbeats, 'cron', minute='*/5')
     scheduler.start()
     
     yield
@@ -42,6 +52,7 @@ app.add_middleware(
 )
 
 app.include_router(market.router, prefix="/api/market", tags=["market"])
+app.include_router(crypto.router, prefix="/api/market/crypto", tags=["crypto"])
 app.include_router(ledger.router, prefix="/api/ledger", tags=["ledger"])
 
 @app.get("/api/health")

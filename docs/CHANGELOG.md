@@ -16,6 +16,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 *(No unreleased changes currently pending)*
 
+## [0.9.0] - 2026-03-19
+### Added
+- Integrated a comprehensive Cryptocurrency Portfolio portal (`/holdings/crypto`) mirroring the Equities architecture, complete with dedicated dynamic table UI and customized charting tools.
+- Implemented `CryptoHistory` SQLite caching layers leveraging `pytz.utc` natively for round-the-clock absolute timestamping.
+- Built active 24/7 background caching functions (`run_crypto_startup_gap_fill`, `run_crypto_heartbeat`) explicitly ignoring standard market hour protections to natively support crypto ecosystems.
+
+### Changed
+- Re-architected FastAPI `lifespan` threading constraints to sequentially execute overlapping gap-fill and heartbeat queries iteratively locally on one thread.
+- Updated `yfinance` background fetches (`intraday_data`) safely expanding API calls from `period="1d"` to `period="5d", interval="5m"` guaranteeing rolling high-fidelity 24-hour visual scopes instantly on app-launch.
+- Upgraded the overarching `<Line>` rendering layer natively injecting `connectNulls={true}` to bridge timestamp mismatch gaps across complex multi-ticker queries visually.
+- Extended the UI `AddItemModal` modal stepper to natively handle granular `CRYPTO` schema attributes successfully targeting `date_purchased`, `quantity`, and `ticker`.
+
 ## [0.8.3] - 2026-03-19
 ### Changed
 - Refactored `Holdings.jsx` timeline mathematical engine from an expensive `O(N*M)` nested array sweep down to native `O(N + M log M)` chronological event queues, permanently flattening localized CPU utilization during amortized liability back-tracking across massive data scales.

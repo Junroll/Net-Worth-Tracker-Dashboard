@@ -24,4 +24,4 @@ networth.db
 .cache/
 
 # macOS
-.DS_Storesrc/backend/networth.db
+.DS_Store

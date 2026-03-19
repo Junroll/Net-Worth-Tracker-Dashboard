@@ -14,6 +14,7 @@ const CATEGORIES = {
     { value: 'CASH_SAVINGS', label: 'Savings Account' },
     { value: 'REAL_ESTATE', label: 'Real Estate' },
     { value: 'EQUITY', label: 'Equities' },
+    { value: 'CRYPTO', label: 'Crypto' },
     { value: 'CUSTOM_ASSET', label: 'Other Asset' }
   ],
   liability: [
@@ -51,7 +52,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    if (formData.category === 'EQUITY' && formData.purchase_price && formData.holdings) {
+    if ((formData.category === 'EQUITY' || formData.category === 'CRYPTO') && formData.purchase_price && formData.holdings) {
       setFormData(prev => ({
         ...prev,
         value: (Number(prev.purchase_price) * Number(prev.holdings)).toFixed(2)
@@ -107,8 +108,9 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
           if (!formData.address.trim()) newErrors.address = 'Address is required.';
           break;
         case 'EQUITY':
+        case 'CRYPTO':
           if (!formData.ticker) newErrors.ticker = 'Ticker is required.';
-          if (!formData.holdings) newErrors.holdings = 'Holdings is required.';
+          if (!formData.holdings) newErrors.holdings = formData.category === 'CRYPTO' ? 'Quantity is required.' : 'Holdings is required.';
           if (!formData.purchase_price) newErrors.purchase_price = 'Purchase price is required.';
           if (!formData.date_purchased) newErrors.date_purchased = 'Purchase date is required.';
           break;
@@ -165,7 +167,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
       } else if (formData.category === 'REAL_ESTATE') {
         payload.attributes.address = formData.address;
         if (formData.property_tax_annual) payload.attributes.property_tax_annual = Number(formData.property_tax_annual);
-      } else if (formData.category === 'EQUITY') {
+      } else if (formData.category === 'EQUITY' || formData.category === 'CRYPTO') {
         payload.attributes.ticker = formData.ticker;
         payload.attributes.holdings = Number(formData.holdings);
         payload.attributes.purchase_price = Number(formData.purchase_price);
@@ -320,7 +322,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
                         />
                       </div>
 
-                      {formData.category !== 'EQUITY' ? (
+                      {formData.category !== 'EQUITY' && formData.category !== 'CRYPTO' ? (
                         <div className="col-span-1 md:col-span-2 relative">
                           <div className="absolute left-4 top-[37px] text-slate-400 font-bold">$</div>
                           <ValidatedInput
@@ -330,7 +332,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
                             placeholder="0.00"
                             className="w-full bg-slate-900 border rounded-xl px-4 py-3 pl-8 text-white placeholder-slate-500 focus:outline-none focus:ring-2 transition-all shadow-inner border-slate-700/50 focus:border-indigo-500 focus:ring-indigo-500/20 disabled:opacity-50"
                             value={formData.value}
-                            disabled={formData.category === 'EQUITY'}
+                            disabled={formData.category === 'EQUITY' || formData.category === 'CRYPTO'}
                             onChange={(val) => { setFormData(prev => ({ ...prev, value: val })); setErrors(prev => ({ ...prev, value: null })); }}
                             error={errors.value}
                           />
@@ -368,10 +370,10 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
                         </>
                       )}
 
-                      {formData.category === 'EQUITY' && (
+                      {(formData.category === 'EQUITY' || formData.category === 'CRYPTO') && (
                         <>
-                          <ValidatedInput label="Ticker" required placeholder="e.g., VOO" value={formData.ticker} onChange={(val) => setFormData(p => ({ ...p, ticker: val }))} />
-                          <ValidatedInput label="Number of Shares" required type="number" placeholder="10.5" value={formData.holdings} onChange={(val) => { setFormData(p => ({ ...p, holdings: val })); setErrors(p => ({ ...p, holdings: null })) }} error={errors.holdings} />
+                          <ValidatedInput label="Ticker" required placeholder={formData.category === 'CRYPTO' ? "e.g., BTC" : "e.g., VOO"} value={formData.ticker} onChange={(val) => setFormData(p => ({ ...p, ticker: val }))} />
+                          <ValidatedInput label={formData.category === 'CRYPTO' ? "Quantity" : "Number of Shares"} required type="number" placeholder="10.5" value={formData.holdings} onChange={(val) => { setFormData(p => ({ ...p, holdings: val })); setErrors(p => ({ ...p, holdings: null })) }} error={errors.holdings} />
 
                           <ValidatedInput label="Date Purchased" required type="date" value={formData.date_purchased} onChange={(val) => { setFormData(p => ({ ...p, date_purchased: val })); setErrors(p => ({ ...p, date_purchased: null })) }} error={errors.date_purchased} />
                         </>

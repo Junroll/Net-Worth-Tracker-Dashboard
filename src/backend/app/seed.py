@@ -139,6 +139,24 @@ def seed_db():
             attributes={"type": "CREDIT_CARD", "interest_rate_apr": 19.9},
             created_at=now - timedelta(days=14) # 2 weeks ago
         ),
+        LedgerItem(
+            name="Bitcoin", 
+            category=LedgerItemType.CRYPTO, 
+            value=0.5 * 65000.0,
+            is_liability=0, 
+            user_id=dummy_user.id,
+            attributes={"type": "CRYPTO", "ticker": "BTC", "holdings": 0.5, "purchase_price": 60000.0, "date_purchased": (now - timedelta(days=365 * 2)).date().isoformat()},
+            created_at=now - timedelta(days=365 * 2) 
+        ),
+        LedgerItem(
+            name="Ethereum", 
+            category=LedgerItemType.CRYPTO, 
+            value=4.0 * 3500.0,
+            is_liability=0, 
+            user_id=dummy_user.id,
+            attributes={"type": "CRYPTO", "ticker": "ETH", "holdings": 4.0, "purchase_price": 1200.0, "date_purchased": (now - timedelta(days=365)).date().isoformat()},
+            created_at=now - timedelta(days=365) 
+        ),
     ]
 
     for item in items:

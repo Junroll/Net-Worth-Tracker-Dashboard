@@ -43,7 +43,7 @@ def fetch_and_store_historical_data(db: Session, tickers: list[str]):
 
     # 1. Batched intraday fetch (5m)
     try:
-        intraday_data = yf.download(tickers, period="1d", interval="5m")
+        intraday_data = yf.download(tickers, period="5d", interval="5m")
         if not intraday_data.empty:
             intraday_records = []
             for ticker in tickers:

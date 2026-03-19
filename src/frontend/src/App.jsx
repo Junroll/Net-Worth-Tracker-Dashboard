@@ -3,6 +3,7 @@ import PillNav from "./components/ui/PillNav";
 import Dashboard from "./Dashboard";
 import Holdings from "./Holdings";
 import Equities from "./Equities";
+import Crypto from "./Crypto";
 import { AnimatePresence } from "framer-motion";
 import { useMemo } from "react";
 

@@ -57,3 +57,13 @@ export const getTotalEquityHistory = async (timeframe = '1M') => {
     const res = await api.get('/market/equities/total-history', { params: { timeframe } });
     return res.data;
 };
+
+export const getCryptoHistory = async (timeframe = '1M') => {
+    const res = await api.get('/market/crypto/history', { params: { timeframe } });
+    return res.data;
+};
+
+export const getTotalCryptoHistory = async (timeframe = '1M') => {
+    const res = await api.get('/market/crypto/total-history', { params: { timeframe } });
+    return res.data;
+};
