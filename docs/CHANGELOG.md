@@ -16,6 +16,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes currently pending**
 
+## [0.10.2] - 2026-03-20
+### Added
+- Expanded the generic Add Item Modal UI to natively surface a dynamically conditional `date_purchased` input bound to all cash, liability, and real estate configurations.
+- Injected an explicit `/api/ledger/all` mass-deletion REST endpoint to programmatically clear strictly scoped user DB data in preparation for the future `/settings` route.
+
+### Changed
+- Stabilized the FastAPI schema ecosystem to broadly ingest `date_purchased` strings as an `Optional[str]` across all standard line-item components (e.g., `CashAttributes`, `RealEstateAttributes`) via their base Pydantic schemas.
+
+### Fixed
+- Architected a strict baseline fallback to Epoch Zero for all generic non-investment `Holdings.jsx` metrics lacking a strict manual date. This mathematically overrides raw `created_at` timestamp tracking, preventing generic cash from being wrongfully excluded from historical chronological time-series aggregations on the global dashboard.
+
 ## [0.10.1] - 2026-03-20
 ### Added
 - Implemented a centralized `useScheduledPolling` custom React hook extracting the core 5-minute synchronous polling timeout logic into a reusable utility.

@@ -29,14 +29,18 @@ export default function Holdings() {
 
         const events = [];
         data.items.filter(i => i.category !== 'EQUITY' && i.category !== 'CRYPTO').forEach(item => {
-          const purchasedStr = item.attributes?.date_purchased || item.created_at || now.toISOString();
+          // Baseline static items to Epoch zero unless manually backdated
+          const purchasedTime = item.attributes?.date_purchased 
+            ? new Date(item.attributes.date_purchased).getTime() 
+            : 0;
+
           let rate = 0;
           if (item.is_liability) {
             const mp = parseFloat(item.attributes?.monthly_payment) || 0;
             if (mp > 0) rate = mp / (1000 * 60 * 60 * 24 * 30.44); // rate per millisecond
           }
           events.push({
-            time: new Date(purchasedStr).getTime(),
+            time: purchasedTime,
             isLiab: item.is_liability,
             value: item.current_value,
             rate

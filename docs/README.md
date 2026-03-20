@@ -11,7 +11,7 @@ A comprehensive net worth tracking dashboard with interactive elements, real-tim
 - **Detailed Equities View**: A comprehensive `/holdings/equities` sub-portal featuring dynamic time-framed performance tracking, inline interactive graphs with adjustable tooltip sorting behaviors, and scalable grouped navigation with fluid physics-based transitions.
 - **Forecasting Foundations**: Securely track precise liability terms including APRs, original loan bounds, and comprehensive monthly payment schedules.
 - **Live Market Syncing**: Real-time data fetching natively operates on a strict, globally synchronized 5-minute background polling schedule, allowing all unified tracking dashboards and individual metrics to auto-refresh seamlessly without user reloading.
-- **Accurate Historical Boundaries**: Mathematical timezone constraints dynamically parse manually entered purchase dates across Equities and Cryptocurrencies, securely mapping historical line-graphs directly to local temporal bounds.
+- **Accurate Historical Boundaries**: Mathematical timezone constraints dynamically parse manually entered purchase dates natively across all global assets (including Cash, Real Estate, and Equities), securely mapping comprehensive historical line-graphs directly to accurate local temporal bounds.
 
 ## Getting Started
 

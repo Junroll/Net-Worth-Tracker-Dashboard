@@ -13,11 +13,13 @@ class CashAttributes(BaseModel):
     type: Literal[LedgerItemType.CASH_CHECKING, LedgerItemType.CASH_SAVINGS] = LedgerItemType.CASH_CHECKING
     institution: Optional[str] = None
     apy: Optional[float] = None
+    date_purchased: Optional[str] = None
     
 class RealEstateAttributes(BaseModel):
     type: Literal[LedgerItemType.REAL_ESTATE] = LedgerItemType.REAL_ESTATE
     address: str
     property_tax_annual: Optional[float] = None
+    date_purchased: Optional[str] = None
     
 class EquityAttributes(BaseModel):
     type: Literal[LedgerItemType.EQUITY] = LedgerItemType.EQUITY
@@ -38,15 +40,18 @@ class MortgageAttributes(BaseModel):
     interest_rate: float
     original_loan_amount: float
     monthly_payment: Optional[float] = None
+    date_purchased: Optional[str] = None
 
 class CreditCardAttributes(BaseModel):
     type: Literal[LedgerItemType.CREDIT_CARD] = LedgerItemType.CREDIT_CARD
     interest_rate_apr: float
     monthly_payment: Optional[float] = None
+    date_purchased: Optional[str] = None
 
 class CustomAttributes(BaseModel):
     type: Literal[LedgerItemType.CUSTOM_ASSET, LedgerItemType.CUSTOM_LIABILITY] = LedgerItemType.CUSTOM_ASSET
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Arbitrary custom attributes.")
+    date_purchased: Optional[str] = None
 
 # === API Request Schemas (The Discrimination Wrapper) === 
 LedgerAttributesUnion = Union[

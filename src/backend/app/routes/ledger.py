@@ -100,6 +100,15 @@ def update_ledger_item(item_id: int, item_update: LedgerItemUpdate, db: Session 
     db.refresh(db_item)
     return db_item
 
+@router.delete("/all", status_code=status.HTTP_204_NO_CONTENT)
+def delete_all_ledger_items(db: Session = Depends(get_db)):
+    """
+    Deletes all line items from the ledger for the current user.
+    """
+    db.query(LedgerItem).filter(LedgerItem.user_id == TEMP_USER_ID).delete()
+    db.commit()
+    return None
+
 @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_ledger_item(item_id: int, db: Session = Depends(get_db)):
     """

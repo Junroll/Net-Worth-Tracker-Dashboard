@@ -183,6 +183,10 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
         payload.attributes.metadata = {};
       }
 
+      if (formData.category !== 'EQUITY' && formData.category !== 'CRYPTO' && formData.date_purchased) {
+        payload.attributes.date_purchased = formData.date_purchased;
+      }
+
       if (isEditing) {
         await updateLedgerItem(initialData.id, payload);
       } else {
@@ -392,6 +396,10 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
                           <ValidatedInput label="APR %" required type="number" placeholder="19.99" value={formData.interest_rate_apr} onChange={(val) => { setFormData(p => ({ ...p, interest_rate_apr: val })); setErrors(p => ({ ...p, interest_rate_apr: null })); }} error={errors.interest_rate_apr} />
                           <ValidatedInput label="Monthly Payment (Optional)" type="number" placeholder="150" value={formData.monthly_payment} onChange={(val) => setFormData(p => ({ ...p, monthly_payment: val }))} info="Providing your expected monthly payment enables enhanced portfolio analytics and forecasting." tooltipPosition="right" />
                         </>
+                      )}
+
+                      {!(formData.category === 'EQUITY' || formData.category === 'CRYPTO') && (
+                          <ValidatedInput label="Date Added (Optional)" type="date" value={formData.date_purchased} onChange={(val) => setFormData(p => ({ ...p, date_purchased: val }))} info="Leave blank to use today's date." tooltipPosition="left" />
                       )}
                     </div>
                   </div>
