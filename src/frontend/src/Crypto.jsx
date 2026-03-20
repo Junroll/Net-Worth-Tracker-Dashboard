@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { getCryptoHistory } from './lib/api';
+import { useScheduledPolling } from './lib/hooks';
 import { DetailedEquityGraph } from './components/DetailedEquityGraph';
 import { CryptoTable } from './components/CryptoTable';
 import { TrendingUp, TrendingDown, BarChart3 } from 'lucide-react';
@@ -20,46 +21,31 @@ export default function Crypto() {
     useEffect(() => {
         let cancelled = false;
 
-        const fetchData = async (showLoader = false) => {
-            if (showLoader) setLoading(true);
+        const fetchInitial = async () => {
+            setLoading(true);
             try {
                 const result = await getCryptoHistory(timeFrame);
-                if (!cancelled) {
-                    setData(result);
-                }
+                if (!cancelled) setData(result);
             } catch (err) {
-                console.error('Failed to fetch equities history:', err);
+                console.error("Failed to fetch crypto history", err);
             } finally {
                 if (!cancelled) setLoading(false);
             }
         };
 
-        // Initial load with spinner
-        fetchData(true);
+        fetchInitial();
 
-        // Sync frontend polling with backend's absolute 5-minute APScheduler clock boundaries
-        let pollTimeout;
-        const scheduleNextFetch = () => {
-            const now = new Date();
-            const msUntilNext5Min = (5 * 60 * 1000) - (now.getTime() % (5 * 60 * 1000));
-            // Add a 15-second buffer to ensure the backend has finished its fetch/save
-            const delay = msUntilNext5Min + 15000;
-
-            pollTimeout = setTimeout(() => {
-                if (!cancelled) {
-                    fetchData(false);
-                    scheduleNextFetch();
-                }
-            }, delay);
-        };
-
-        scheduleNextFetch();
-
-        return () => {
-            cancelled = true;
-            clearTimeout(pollTimeout);
-        };
+        return () => { cancelled = true; };
     }, [timeFrame]);
+
+    useScheduledPolling(async () => {
+        try {
+            const result = await getCryptoHistory(timeFrame);
+            setData(result);
+        } catch (err) {
+            console.error("Failed to fetch crypto history", err);
+        }
+    }, 5 * 60 * 1000, [timeFrame]);
 
     if (loading && !data) {
         return (

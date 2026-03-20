@@ -14,10 +14,27 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 *(Note: During the `0.x.x` rapid deployment phase, MINOR increments represent significant development milestones, while PATCH increments represent iterative daily changes).*
 
 ## [Unreleased]
+**No unreleased changes currently pending**
 
+## [0.10.1] - 2026-03-20
+### Added
+- Implemented a centralized `useScheduledPolling` custom React hook extracting the core 5-minute synchronous polling timeout logic into a reusable utility.
+
+### Changed
+- Integrated `useScheduledPolling` actively into `Dashboard.jsx`, enabling the overarching Equities and Crypto timeline widgets to silently auto-refresh in parallel without user intervention.
+- Expanded `get_portfolio_value` and `get_ledger_items` API calculations to dynamically parse live market pricing overrides for `LedgerItemType.CRYPTO` parallel to existing equities logic.
+- Expanded inline error logging contexts explicitly when fetching history streams across `Equities.jsx` and `Crypto.jsx`.
+
+### Fixed
+- Resolved a UTC-localization shift causing manually entered purchase dates to occasionally render locally as the prior calendar day across holdings tables and line graphs.
+- Mapped the generic tracking tables inside `Holdings.jsx` to correctly prioritize `item.attributes.date_purchased` payloads over the raw database record creation timestamps.
+
+
+## [0.10.0] - 2026-03-20
 ### Added
 - Expanded the `At a Glance` grid inside `Dashboard.jsx` mapping hooks to natively parse extended `MORTGAGE`, `CREDIT_CARD`, `AUTO_LOAN`, `STUDENT_LOAN`, and `CUSTOM_LIABILITY` enumerators.
 - Extended Equities tooltip logic to explicitly display `(during market hours)` annotations over relevant refresh widget descriptions.
+- Redisigned `Dashboard.jsx` providing a separate `Equities` and `Crypto` graph section that updates in real time independently of each other.
 
 ### Fixed
 - Re-architected `isinstance` validations across `crypto_data.py` and `market_data.py` background processes to securely unspool Pandas DataFrames when single-ticker API queries are encountered.

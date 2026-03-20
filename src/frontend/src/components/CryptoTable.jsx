@@ -173,7 +173,9 @@ export const CryptoTable = ({ holdings = [], focusedTicker, onTickerFocus, timeF
                                             <span className="text-xs text-slate-500 ml-1">({pnlPositive ? '+' : ''}{h.pnl_pct}%)</span>
                                         </span>
                                     </td>
-                                    <td className="p-4 text-slate-500">{new Date(h.date_purchased).toLocaleDateString()}</td>
+                                    <td className="p-4 text-slate-500">
+                                        {h.date_purchased ? new Date(h.date_purchased.includes('T') ? h.date_purchased : `${h.date_purchased}T00:00:00`).toLocaleDateString() : 'N/A'}
+                                    </td>
                                 </tr>
                                 <AnimatePresence>
                                     {isExpanded && (

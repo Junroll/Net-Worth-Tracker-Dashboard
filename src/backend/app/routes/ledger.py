@@ -5,6 +5,7 @@ from typing import List, Any, Dict
 from app.database import get_db, SessionLocal
 from app.models.ledger import LedgerItem, LedgerItemType
 from app.models.equity import EquityHistory
+from app.models.crypto import CryptoHistory
 from app.schemas.ledger import LedgerItemCreate, LedgerItemResponse, LedgerItemUpdate
 from app.seed import seed_db
 
@@ -63,9 +64,10 @@ def get_ledger_items(skip: int = 0, limit: int = 100, db: Session = Depends(get_
         item.is_liability = bool(item.is_liability)
         
         # Override with dynamic market value
-        if item.category == LedgerItemType.EQUITY and item.attributes and item.attributes.get("ticker"):
+        if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO) and item.attributes and item.attributes.get("ticker"):
             ticker = item.attributes.get("ticker")
-            latest_history = db.query(EquityHistory).filter(EquityHistory.ticker == ticker).order_by(EquityHistory.date.desc()).first()
+            HistoryModel = EquityHistory if item.category == LedgerItemType.EQUITY else CryptoHistory
+            latest_history = db.query(HistoryModel).filter(HistoryModel.ticker == ticker).order_by(HistoryModel.date.desc()).first()
             if latest_history:
                 holdings = float(item.attributes.get("holdings", 1.0))
                 item.value = round(latest_history.close_price * holdings, 2)
@@ -122,9 +124,10 @@ def get_ledger_context_for_llm(db: Session = Depends(get_db)):
     items = db.query(LedgerItem).filter(LedgerItem.user_id == TEMP_USER_ID).all()
     
     for item in items:
-        if item.category == LedgerItemType.EQUITY and item.attributes and item.attributes.get("ticker"):
+        if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO) and item.attributes and item.attributes.get("ticker"):
             ticker = item.attributes.get("ticker")
-            latest_history = db.query(EquityHistory).filter(EquityHistory.ticker == ticker).order_by(EquityHistory.date.desc()).first()
+            HistoryModel = EquityHistory if item.category == LedgerItemType.EQUITY else CryptoHistory
+            latest_history = db.query(HistoryModel).filter(HistoryModel.ticker == ticker).order_by(HistoryModel.date.desc()).first()
             if latest_history:
                 holdings = float(item.attributes.get("holdings", 1.0))
                 item.value = round(latest_history.close_price * holdings, 2)

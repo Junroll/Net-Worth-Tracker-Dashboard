@@ -7,6 +7,7 @@ import { HeroNetWorth } from "./components/ui/HeroNetWorth";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
+import { useScheduledPolling } from "./lib/hooks";
 
 function Dashboard() {
   const navigate = useNavigate();
@@ -20,25 +21,31 @@ function Dashboard() {
 
   useEffect(() => {
     let cancelled = false;
-    setHistoryData(null);
     getTotalEquityHistory(equityTimeFrame).then(res => {
-      if (!cancelled && res.history) {
-        setHistoryData(res.history);
-      }
+      if (!cancelled && res.history) setHistoryData(res.history);
     }).catch(console.error);
     return () => { cancelled = true; };
   }, [equityTimeFrame]);
 
+  useScheduledPolling(() => {
+    getTotalEquityHistory(equityTimeFrame).then(res => {
+      if (res.history) setHistoryData(res.history);
+    }).catch(console.error);
+  }, 5 * 60 * 1000, [equityTimeFrame]);
+
   useEffect(() => {
     let cancelled = false;
-    setHistoryCryptoData(null);
     getTotalCryptoHistory(cryptoTimeFrame).then(res => {
-      if (!cancelled && res.history) {
-        setHistoryCryptoData(res.history);
-      }
+      if (!cancelled && res.history) setHistoryCryptoData(res.history);
     }).catch(console.error);
     return () => { cancelled = true; };
   }, [cryptoTimeFrame]);
+
+  useScheduledPolling(() => {
+    getTotalCryptoHistory(cryptoTimeFrame).then(res => {
+      if (res.history) setHistoryCryptoData(res.history);
+    }).catch(console.error);
+  }, 5 * 60 * 1000, [cryptoTimeFrame]);
 
   const formatCurrency = (value) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value || 0);

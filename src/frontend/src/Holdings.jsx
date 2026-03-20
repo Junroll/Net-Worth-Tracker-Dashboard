@@ -288,7 +288,11 @@ export default function Holdings() {
                 </td>
                 <td className="p-4 text-slate-400 capitalize">{item.category?.replace(/_/g, ' ').toLowerCase() || 'N/A'}</td>
                 <td className="p-4 font-mono">{formatCurrency(item.current_value)}</td>
-                <td className="p-4 text-slate-500">{item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A'}</td>
+                <td className="p-4 text-slate-500">
+                  {item.attributes?.date_purchased 
+                    ? new Date(item.attributes.date_purchased.includes('T') ? item.attributes.date_purchased : `${item.attributes.date_purchased}T00:00:00`).toLocaleDateString() 
+                    : (item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A')}
+                </td>
               </tr>
             ))}
             {filteredItems.length === 0 && (

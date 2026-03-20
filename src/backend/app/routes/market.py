@@ -6,6 +6,7 @@ import pytz
 from ..database import get_db
 from ..models.ledger import LedgerItem, LedgerItemType
 from ..models.equity import EquityHistory
+from ..models.crypto import CryptoHistory
 
 router = APIRouter()
 
@@ -25,12 +26,13 @@ def get_portfolio_value(db: Session = Depends(get_db)):
     for item in items:
         current_value = item.value
         
-        # If it's a stock, calculate current value
-        if item.category == LedgerItemType.EQUITY and item.attributes and item.attributes.get("ticker"):
+        # If it's a stock or crypto, calculate current value
+        if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO) and item.attributes and item.attributes.get("ticker"):
             ticker = item.attributes.get("ticker")
             
-            # Fetch from EquityHistory which is kept updated via yfinance heartbeat
-            latest_history = db.query(EquityHistory).filter(EquityHistory.ticker == ticker).order_by(EquityHistory.date.desc()).first()
+            # Fetch from EquityHistory or CryptoHistory
+            HistoryModel = EquityHistory if item.category == LedgerItemType.EQUITY else CryptoHistory
+            latest_history = db.query(HistoryModel).filter(HistoryModel.ticker == ticker).order_by(HistoryModel.date.desc()).first()
             if latest_history:
                 holdings = float(item.attributes.get("holdings", 1.0))
                 current_value = round(float(latest_history.close_price) * holdings, 2)
@@ -209,7 +211,8 @@ def get_total_equity_history(timeframe: str = Query("1M"), db: Session = Depends
             dp = item.created_at if item.created_at else datetime.min
             
         if dp.tzinfo is None:
-            dp = pytz.utc.localize(dp)
+            eastern = pytz.timezone('US/Eastern')
+            dp = eastern.localize(dp)
         
         history = get_downsampled_history(db, ticker, timeframe)
         for point in history:

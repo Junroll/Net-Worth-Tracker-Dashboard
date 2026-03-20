@@ -155,7 +155,8 @@ def get_total_crypto_history(timeframe: str = Query("1M"), db: Session = Depends
             dp = item.created_at if item.created_at else datetime.min
             
         if dp.tzinfo is None:
-            dp = pytz.utc.localize(dp)
+            eastern = pytz.timezone('US/Eastern')
+            dp = eastern.localize(dp)
         
         history = get_crypto_downsampled_history(db, ticker, timeframe)
         for point in history:
