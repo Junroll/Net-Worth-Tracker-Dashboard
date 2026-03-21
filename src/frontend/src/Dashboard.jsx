@@ -17,7 +17,7 @@ function Dashboard() {
   const [isSynced, setIsSynced] = useState(true);
   const [historyData, setHistoryData] = useState([]);
   const [historyCryptoData, setHistoryCryptoData] = useState([]);
-  const timeFrames = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
+  const timeFrames = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', '15Y'];
 
   useEffect(() => {
     let cancelled = false;

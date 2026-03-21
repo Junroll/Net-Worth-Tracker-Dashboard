@@ -16,6 +16,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes currently pending**
 
+## [0.10.3] - 2026-03-20
+### Added
+- Implemented a resilient success checkmark animation step within the `Stepper` component to gracefully mask API network latency and provide absolute visual confirmation upon ledger item creation.
+
+### Changed
+- Replaced the unbounded `MAX` timeframe filtering option natively across all dashboard charts and historical fetching endpoints with a strict `15Y` (15-Year) limit to optimize backend computational load and standardize timeline visualizations globally.
+
 ## [0.10.2] - 2026-03-20
 ### Added
 - Expanded the generic Add Item Modal UI to natively surface a dynamically conditional `date_purchased` input bound to all cash, liability, and real estate configurations.

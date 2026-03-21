@@ -5,7 +5,7 @@ A comprehensive net worth tracking dashboard with interactive elements, real-tim
 ## Core Features
 
 - **Interactive Dashboard**: A reactive "Magic Bento" grid visualizing absolute net worth, granular investment performance graphs, and asset allocation pie charts.
-- **Live Stock Tracking**: Automatically synchronizes your investment holdings with real-time market data natively powering live dashboard valuation across intraday and historical timeframes (up to 20+ years).
+- **Live Stock Tracking**: Automatically synchronizes your investment holdings with real-time market data natively powering live dashboard valuation across intraday and historical timeframes (up to 15 years).
 - **Cryptocurrency Tracking**: An independent, round-the-clock synced `/holdings/crypto` dashboard with 24/7 background real-time updates natively powered by `yfinance`, safely isolated from traditional bounded equity schedules.
 - **Holdings Management**: A dedicated `/holdings` portal enabling end-users to precisely construct, update, and delete individual accounts and liability line items, complete with dynamic Type and Category filtering.
 - **Detailed Equities View**: A comprehensive `/holdings/equities` sub-portal featuring dynamic time-framed performance tracking, inline interactive graphs with adjustable tooltip sorting behaviors, and scalable grouped navigation with fluid physics-based transitions.

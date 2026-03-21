@@ -9,7 +9,7 @@ import { TrendingUp, TrendingDown, BarChart3 } from 'lucide-react';
 const formatCurrency = (v) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(v);
 
-const TIME_FRAMES = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
+const TIME_FRAMES = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', '15Y'];
 
 export default function Crypto() {
     const [data, setData] = useState(null);

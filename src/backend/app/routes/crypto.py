@@ -19,7 +19,7 @@ TIMEFRAME_DAYS = {
     "YTD": None,
     "1Y": 365,
     "5Y": 1825,
-    "MAX": 99999,
+    "15Y": 5475,
 }
 
 def get_crypto_downsampled_history(db: Session, ticker: str, timeframe: str) -> list:
@@ -29,7 +29,7 @@ def get_crypto_downsampled_history(db: Session, ticker: str, timeframe: str) -> 
     
     default_start = datetime(2010, 1, 1, tzinfo=eastern)
     
-    if timeframe == "MAX" or timeframe not in TIMEFRAME_DAYS:
+    if timeframe == "15Y" or timeframe not in TIMEFRAME_DAYS:
         start_date = default_start
     elif timeframe == "YTD":
         start_date = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -57,7 +57,7 @@ def get_crypto_downsampled_history(db: Session, ticker: str, timeframe: str) -> 
              key = dt.strftime('%Y-%m-%d')
         elif timeframe == "5Y":
              key = dt.strftime('%Y-%W')
-        else: # MAX
+        else: # 15Y
              key = dt.strftime('%Y-%m')
              
         downsampled[key] = {

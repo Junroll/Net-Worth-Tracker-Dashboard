@@ -1,6 +1,5 @@
 import React, { useState, Children, useRef, useLayoutEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-
 export default function Stepper({
   children,
   initialStep = 1,
@@ -21,6 +20,7 @@ export default function Stepper({
 }) {
   const [currentStep, setCurrentStep] = useState(initialStep);
   const [direction, setDirection] = useState(0);
+  const [isActuallyClosed, setIsActuallyClosed] = useState(false);
   const stepsArray = Children.toArray(children);
   const totalSteps = stepsArray.length;
   const isCompleted = currentStep > totalSteps;
@@ -49,8 +49,26 @@ export default function Stepper({
 
   const handleComplete = async () => {
     if (onValidateStep && !(await onValidateStep(currentStep))) return;
+    
+    // Smoothly transition to the Success Checkmark Step instantly
     setDirection(1);
-    updateStep(totalSteps + 1);
+    setCurrentStep(totalSteps + 1);
+
+    try {
+      if (onFinalStepCompleted) {
+        // Mask the API latency securely behind a mandatory 1.2s animation period
+        await Promise.all([
+          onFinalStepCompleted(),
+          new Promise(resolve => setTimeout(resolve, 1400))
+        ]);
+      }
+    } catch (err) {
+      console.error(err);
+      setCurrentStep(totalSteps); // Revert step if it fails
+      return;
+    }
+    
+    setIsActuallyClosed(true); // Initiate final height collapse
   };
 
   return (
@@ -88,14 +106,14 @@ export default function Stepper({
           })}
         </div>
         <StepContentWrapper
-          isCompleted={isCompleted}
+          isCompleted={isActuallyClosed}
           currentStep={currentStep}
           direction={direction}
           className={`space-y-2 px-8 ${contentClassName}`}
         >
-          {stepsArray[currentStep - 1]}
+          {isCompleted ? <SuccessStep /> : stepsArray[currentStep - 1]}
         </StepContentWrapper>
-        {!isCompleted && (
+        {!isCompleted && !isActuallyClosed && (
           <div className={`px-8 pb-8 ${footerClassName}`}>
             <div className={`mt-10 flex ${currentStep !== 1 ? 'justify-between' : 'justify-end'}`}>
               {currentStep !== 1 && (
@@ -115,7 +133,7 @@ export default function Stepper({
                 className="duration-350 flex items-center justify-center rounded-full bg-green-500 py-1.5 px-3.5 font-medium tracking-tight text-white transition hover:bg-green-600 active:bg-green-700"
                 {...nextButtonProps}
               >
-                {isLastStep ? 'Complete' : nextButtonText}
+                {isLastStep ? (nextButtonProps.children || nextButtonText || 'Complete') : nextButtonText}
               </button>
             </div>
           </div>
@@ -183,6 +201,47 @@ const stepVariants = {
     opacity: 0
   })
 };
+
+function SuccessStep() {
+  return (
+    <div className="flex flex-col items-center justify-center py-10 w-full min-h-[200px]">
+      <motion.div
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ type: "spring", stiffness: 200, damping: 20 }}
+        className="rounded-full bg-green-500/20 p-4"
+      >
+        <div className="rounded-full bg-green-500 p-3 flex items-center justify-center">
+          <motion.svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth="3.5"
+            stroke="white"
+            className="w-10 h-10"
+          >
+            <motion.path
+              initial={{ pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: 0.5, ease: "easeOut", delay: 0.2 }}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M4.5 12.75l6 6 9-13.5"
+            />
+          </motion.svg>
+        </div>
+      </motion.div>
+      <motion.p
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.5, duration: 0.4 }}
+        className="mt-6 text-xl font-medium text-white"
+      >
+        Complete!
+      </motion.p>
+    </div>
+  );
+}
 
 export function Step({ children }) {
   return <div className="px-8">{children}</div>;

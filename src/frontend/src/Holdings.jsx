@@ -15,7 +15,7 @@ export default function Holdings() {
   const [filterType, setFilterType] = useState('All');
   const [filterCategory, setFilterCategory] = useState('All');
 
-  const timeFrames = ['1M', '6M', 'YTD', '1Y', '5Y', 'MAX'];
+  const timeFrames = ['1M', '6M', 'YTD', '1Y', '5Y', '15Y'];
 
   useEffect(() => {
     let cancelled = false;

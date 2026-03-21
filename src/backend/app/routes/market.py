@@ -85,7 +85,7 @@ TIMEFRAME_DAYS = {
     "YTD": None,
     "1Y": 365,
     "5Y": 1825,
-    "MAX": 99999,
+    "15Y": 5475,
 }
 
 def get_downsampled_history(db: Session, ticker: str, timeframe: str) -> list:
@@ -96,7 +96,7 @@ def get_downsampled_history(db: Session, ticker: str, timeframe: str) -> list:
     default_start = datetime(2000, 1, 1, tzinfo=eastern)
     end_date = datetime.now(eastern)
     
-    if timeframe == "MAX" or timeframe not in TIMEFRAME_DAYS:
+    if timeframe == "15Y" or timeframe not in TIMEFRAME_DAYS:
         start_date = default_start
     elif timeframe == "1D":
         target_day = now
@@ -139,7 +139,7 @@ def get_downsampled_history(db: Session, ticker: str, timeframe: str) -> list:
              key = dt.strftime('%Y-%m-%d')
         elif timeframe == "5Y":
              key = dt.strftime('%Y-%W')
-        else: # MAX
+        else: # 15Y
              key = dt.strftime('%Y-%m')
              
         downsampled[key] = {

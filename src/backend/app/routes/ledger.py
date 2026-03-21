@@ -23,6 +23,14 @@ def background_fetch_ticker(ticker: str):
     finally:
         db_session.close()
 
+def background_fetch_crypto_ticker(ticker: str):
+    from app.models.crypto_data import fetch_and_store_historical_crypto_data
+    db_session = SessionLocal()
+    try:
+        fetch_and_store_historical_crypto_data(db_session, [ticker])
+    finally:
+        db_session.close()
+
 
 @router.post("/", response_model=LedgerItemResponse, status_code=status.HTTP_201_CREATED)
 def create_ledger_item(item: LedgerItemCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
@@ -48,8 +56,35 @@ def create_ledger_item(item: LedgerItemCreate, background_tasks: BackgroundTasks
     db.commit()
     db.refresh(db_item)
     
-    if category == "EQUITY" and "ticker" in attributes_dict:
-        background_tasks.add_task(background_fetch_ticker, attributes_dict["ticker"])
+    if category in ("EQUITY", "CRYPTO") and "ticker" in attributes_dict:
+        ticker_str = attributes_dict["ticker"]
+        
+        # Super-fast synchronous tick fetch to provide exact immediate PnL
+        try:
+            import yfinance as yf
+            import pytz
+            from datetime import datetime
+            
+            yf_ticker = f"{ticker_str}-USD" if category == "CRYPTO" else ticker_str
+            t = yf.Ticker(yf_ticker)
+            live_price = float(t.fast_info.last_price)
+            
+            HistoryModel = EquityHistory if category == "EQUITY" else CryptoHistory
+            history_record = HistoryModel(
+                ticker=ticker_str,
+                date=datetime.now(pytz.utc).date(),
+                close_price=live_price
+            )
+            db.merge(history_record)
+            db.commit()
+        except Exception as e:
+            print(f"Failed synchronous live fetch for {ticker_str}: {e}")
+            
+        # Start heavy 15-year background download
+        if category == "EQUITY":
+            background_tasks.add_task(background_fetch_ticker, ticker_str)
+        else:
+            background_tasks.add_task(background_fetch_crypto_ticker, ticker_str)
         
     return db_item
 

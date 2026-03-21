@@ -2,6 +2,7 @@ import pandas as pd
 import yfinance as yf
 from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 from app.database import SessionLocal
 from app.models.ledger import LedgerItem, LedgerItemType
 from app.models.equity import EquityHistory
@@ -17,15 +18,86 @@ def get_active_tickers(db: Session):
             tickers.add(item.attributes['ticker'])
     return list(tickers)
 
+def fetch_initial_history_baseline(db: Session, ticker: str, start_date: datetime, end_date: datetime):
+    try:
+        data = yf.download([ticker], start=start_date.strftime('%Y-%m-%d'), end=end_date.strftime('%Y-%m-%d'))
+        has_valid_data = False
+        
+        if not data.empty:
+            records = []
+            prices = data['Close']
+            if isinstance(prices, pd.DataFrame):
+                ticker_close = prices[ticker] if ticker in prices.columns else prices.iloc[:, 0]
+            else:
+                ticker_close = prices
+            ticker_close = ticker_close.dropna()
+            
+            if not ticker_close.empty:
+                has_valid_data = True
+                
+                # 1. Capture absolute genesis date
+                earliest_valid_date = ticker_close.index[0].to_pydatetime().date().isoformat()
+                
+                # 2. Inject permanently into JSON attributes
+                ledger_items = db.query(LedgerItem).filter(LedgerItem.category == LedgerItemType.EQUITY).all()
+                for item in ledger_items:
+                    attrs = item.attributes or {}
+                    if attrs.get('ticker') == ticker:
+                        if 'earliest_valid_data_date' not in attrs:
+                            attrs['earliest_valid_data_date'] = earliest_valid_date
+                            item.attributes = attrs.copy()
+                            flag_modified(item, "attributes")
+                            db.add(item)
+            
+            for idx, val in ticker_close.items():
+                dt = idx.to_pydatetime()
+                if dt.tzinfo is None:
+                    dt = eastern.localize(dt)
+                    
+                records.append(EquityHistory(
+                    ticker=ticker,
+                    date=dt.astimezone(pytz.utc),
+                    close_price=float(val)
+                ))
+            if records:
+                db.bulk_save_objects(records)
+                db.commit()
+                
+        if not has_valid_data:
+            # The gap is an absolute void. Firmly seal the genesis limit to the established bound.
+            earliest_valid_date = end_date.date().isoformat()
+            ledger_items = db.query(LedgerItem).filter(LedgerItem.category == LedgerItemType.EQUITY).all()
+            for item in ledger_items:
+                attrs = item.attributes or {}
+                if attrs.get('ticker') == ticker:
+                    if 'earliest_valid_data_date' not in attrs:
+                        attrs['earliest_valid_data_date'] = earliest_valid_date
+                        item.attributes = attrs.copy()
+                        flag_modified(item, "attributes")
+                        db.add(item)
+            db.commit()
+            print(f"INFO: Gap vacuum confirmed natively. Sealing earliest known genesis date as {earliest_valid_date} for {ticker}")
+    except Exception as e:
+        print(f"Failed to fetch initial history baseline for {ticker}: {e}")
+
 def fetch_and_store_historical_data(db: Session, tickers: list[str]):
     if not tickers:
         return
     
-    default_start = datetime.now(eastern) - timedelta(days=365 * 5)
+    default_start = datetime.now(eastern) - timedelta(days=365 * 15)
     end_date = datetime.now(eastern)
     
     global_start_date = end_date
     ticker_starts = {}
+
+    # Build dictionary of known absolute zero dates
+    ledger_items = db.query(LedgerItem).filter(LedgerItem.category == LedgerItemType.EQUITY).all()
+    ticker_metadata = {}
+    for item in ledger_items:
+        attrs = item.attributes or {}
+        t = attrs.get('ticker')
+        if t and 'earliest_valid_data_date' in attrs:
+            ticker_metadata[t] = attrs['earliest_valid_data_date']
 
     for ticker in tickers:
         last_record = db.query(EquityHistory).filter(EquityHistory.ticker == ticker).order_by(EquityHistory.date.desc()).first()
@@ -40,6 +112,28 @@ def fetch_and_store_historical_data(db: Session, tickers: list[str]):
         ticker_starts[ticker] = start_date
         if start_date < global_start_date:
             global_start_date = start_date
+            
+        if last_dt:
+            oldest_record = db.query(EquityHistory).filter(EquityHistory.ticker == ticker).order_by(EquityHistory.date.asc()).first()
+            if oldest_record:
+                oldest_dt = oldest_record.date.astimezone(eastern) if oldest_record.date.tzinfo else pytz.utc.localize(oldest_record.date).astimezone(eastern)
+                
+                # Verify mathematical bounds against absolute timeline physics
+                earliest_valid_str = ticker_metadata.get(ticker)
+                if earliest_valid_str:
+                    earliest_valid_dt = datetime.fromisoformat(earliest_valid_str)
+                    earliest_valid_dt = eastern.localize(datetime.combine(earliest_valid_dt, datetime.min.time()))
+                    
+                    if oldest_dt <= earliest_valid_dt + timedelta(days=5):
+                        continue
+                        
+                if oldest_dt > default_start + timedelta(days=30):
+                    now_eastern = datetime.now(eastern)
+                    if oldest_dt > now_eastern - timedelta(days=30):
+                        print(f"INFO: Executing 15-year historical baseline backfill for {ticker}...")
+                    else:
+                        print(f"INFO: Executing historical gap fill for {ticker} from {default_start.date()} to {oldest_dt.date()}...")
+                    fetch_initial_history_baseline(db, ticker, default_start, oldest_dt)
 
     # 1. Batched intraday fetch (5m)
     try:
@@ -50,7 +144,10 @@ def fetch_and_store_historical_data(db: Session, tickers: list[str]):
                 try:
                     prices = intraday_data['Close']
                     if isinstance(prices, pd.DataFrame):
-                        ticker_close = prices[ticker] if ticker in prices.columns else prices.iloc[:, 0]
+                        if ticker not in prices.columns:
+                            print(f"yfinance silently dropped {ticker}. Skipping.")
+                            continue
+                        ticker_close = prices[ticker]
                     else:
                         ticker_close = prices
                     ticker_close = ticker_close.dropna()
@@ -91,7 +188,10 @@ def fetch_and_store_historical_data(db: Session, tickers: list[str]):
                     try:
                         prices = data['Close']
                         if isinstance(prices, pd.DataFrame):
-                            ticker_close = prices[ticker] if ticker in prices.columns else prices.iloc[:, 0]
+                            if ticker not in prices.columns:
+                                print(f"yfinance silently dropped {ticker}. Skipping.")
+                                continue
+                            ticker_close = prices[ticker]
                         else:
                             ticker_close = prices
                         ticker_close = ticker_close.dropna()
@@ -151,14 +251,14 @@ def run_heartbeat():
             
             for ticker in tickers:
                 try:
-                    if len(tickers) > 1:
-                        # yfinance 0.2.x multi-index handling
-                        if 'Close' in data.columns.levels[0]:
-                           ticker_data = data['Close'][ticker]
-                        else:
-                           continue
+                    prices = data['Close']
+                    if isinstance(prices, pd.DataFrame):
+                        if ticker not in prices.columns:
+                            print(f"yfinance silently dropped {ticker}. Skipping.")
+                            continue
+                        ticker_data = prices[ticker]
                     else:
-                        ticker_data = data['Close']
+                        ticker_data = prices
                         
                     ticker_data = ticker_data.dropna()
                     if ticker_data.empty:
