@@ -16,6 +16,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes currently pending**
 
+## [0.10.5] - 2026-03-21
+### Added
+- Integrated the `ogl` graphics library to render a dynamic, subtle Aurora borealis WebGL background across the global `App.jsx` layout.
+- Added a localized `Aurora.jsx` reusable React component encapsulating the WebGL fragment shaders and canvas orchestration.
+
 ## [0.10.4] - 2026-03-20
 ### Added
 - Added unique duplication validation natively inside `AddItemModal` to reject globally matching `Name`, `Address`, or `Ticker` ledger entries.

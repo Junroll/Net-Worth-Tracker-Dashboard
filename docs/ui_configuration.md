@@ -34,6 +34,30 @@ To disable the star effects but increase the spotlight radius, make the followin
 />
 ```
 
+## Configuring the Background Effect
+
+The global application layout features a dynamic WebGL Aurora background. You can customize this effect directly where it is mounted in `src/frontend/src/App.jsx`.
+
+### Aurora Properties
+
+| Property | Type | Default | Description |
+|---|---|---|---|
+| `colorStops` | array[3] | `['#5227FF', '#7cff67', '#5227FF']` | Array of exactly 3 hex strings defining the gradient contour. **Note**: Do not use 8-character (RGBA) hex codes as they will crash the `ogl` parser. |
+| `amplitude` | number | `1.0` | Controls the height and intensity of the aurora waves. |
+| `blend` | number | `0.5` | Adjusts the blending edge falloff parameter to soften shapes. |
+| `speed` | number | `1.0` | Modifies the animation frame delta to speed up or slow down the wave shifting. |
+
+### Example Usage
+
+```jsx
+<Aurora
+  colorStops={['#35a55e', '#3b82f6', '#8d47ce']}
+  amplitude={1.2}
+  blend={0.5}
+  speed={0.7}
+/>
+```
+
 ## Dashboard Layout Mapping
 
 The primary `/dashboard` route natively maps internal grid structures dynamically into the `<MagicBento />` items array.
