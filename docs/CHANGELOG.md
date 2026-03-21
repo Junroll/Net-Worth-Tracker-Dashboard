@@ -16,6 +16,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes currently pending**
 
+## [0.11.0] - 2026-03-21
+### Added
+- Implemented a Deterministic Goals Architecture and UI, adding a comprehensive `/goals` tracking portal.
+- Created `Goal` database schema prioritizing `linked_metric` global evaluations and direct `LedgerItem` cross-referencing for dynamic progression calculations.
+- Developed `CreateGoalModal.jsx` utilizing the shared `Stepper` component for unified, multi-step goal creation and linkage.
+- Engineered backend `/api/goals` CRUD routes featuring dynamic mathematical interpolation for Liability Paydowns securely based on structured `original_loan_amount` datasets.
+- Added a permanent `initial_balance` column natively to the `Goal` schema to strictly persist start-values for non-structured revolving liabilities (e.g., Credit Cards).
+- Implemented `ConfirmModal.jsx`, a ubiquitous React Portal dialogue safely replacing rigid native browser deletion prompts.
+
+### Changed
+- Extended `Goals.jsx` filter dropdown components natively with deeply integrated slate-border styling cleanly mirroring `Holdings.jsx` aesthetics.
+- Re-architected `LIABILITY_PAYDOWN` backend calculation mechanics to accurately mathematically fallback from direct `original_loan_amount` payloads securely into immutable `initial_balance` snapshots, permanently fixing moving-target reduction visual bugs.
+
 ## [0.10.5] - 2026-03-21
 ### Added
 - Integrated the `ogl` graphics library to render a dynamic, subtle Aurora borealis WebGL background across the global `App.jsx` layout.

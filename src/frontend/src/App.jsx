@@ -4,6 +4,7 @@ import Dashboard from "./Dashboard";
 import Holdings from "./Holdings";
 import Equities from "./Equities";
 import Crypto from "./Crypto";
+import Goals from "./Goals";
 import { AnimatePresence } from "framer-motion";
 import { useMemo } from "react";
 import Aurora from "./components/ui/Aurora";
@@ -70,6 +71,7 @@ function App() {
             <Route path="/holdings" element={<Holdings />} />
             <Route path="/holdings/equities" element={<Equities />} />
             <Route path="/holdings/crypto" element={<Crypto />} />
+            <Route path="/goals" element={<Goals />} />
           </Routes>
         </AnimatePresence>
       </div>

@@ -11,6 +11,8 @@ A comprehensive net worth tracking dashboard with interactive elements, real-tim
 - **Detailed Equities View**: A comprehensive `/holdings/equities` sub-portal featuring dynamic time-framed performance tracking, inline interactive graphs with adjustable tooltip sorting behaviors, and scalable grouped navigation with fluid physics-based transitions.
 - **Forecasting Foundations**: Securely track precise liability terms including APRs, original loan bounds, and comprehensive monthly payment schedules.
 - **Live Market Syncing**: Real-time data fetching natively operates on a strict, globally synchronized 5-minute background polling schedule, allowing all unified tracking dashboards and individual metrics to auto-refresh seamlessly without user reloading.
+- **Financial Goals Tracking**: Establish deterministic financial targets natively. Set specific target balances or structure complex liability paydowns with exact target dates.
+- **Dynamic Goal Linkage**: Automatically connect goals directly to live ledger items or globally tracked overarching metrics (Total Assets, Total Liabilities, Net Worth) for native real-time percentage progression tracking.
 - **Accurate Historical Boundaries**: Mathematical timezone constraints dynamically parse manually entered purchase dates natively across all global assets (including Cash, Real Estate, and Equities), securely mapping comprehensive historical line-graphs directly to accurate local temporal bounds.
 
 ## Getting Started
