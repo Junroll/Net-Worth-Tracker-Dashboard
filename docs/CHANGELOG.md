@@ -16,6 +16,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes currently pending**
 
+## [0.10.4] - 2026-03-20
+### Added
+- Added unique duplication validation natively inside `AddItemModal` to reject globally matching `Name`, `Address`, or `Ticker` ledger entries.
+- Injected an `allowDuplicates` boolean prop into the `AddItemModal` component in preparation for a future user settings toggle.
+- Added strict `date_purchased` validation logic within the `AddItemModal` stepper to natively reject future purchase dates.
+- Created `ConfirmModal.jsx` to seamlessly replace the rigid native OS `window.confirm` deletion popup with a branded, custom dark-mode React Portal UI.
+- Designed a custom rotating `conic-gradient` AI light source border and paired pulsating inner-ring glow for the "Net Worth Trend (Mock)" dashboard component.
+
+### Changed
+- Explicitly swapped "All Types" and "All Categories" filter dropdown labels natively across `Holdings.jsx` to correctly map against table column semantics.
+- Broadly renamed the overarching "Add Sub-Account Line Item" dashboard button safely to "Add Line Item" to rapidly simplify UI terminology.
+
 ## [0.10.3] - 2026-03-20
 ### Added
 - Implemented a resilient success checkmark animation step within the `Stepper` component to gracefully mask API network latency and provide absolute visual confirmation upon ledger item creation.

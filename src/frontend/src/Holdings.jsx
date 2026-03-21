@@ -5,10 +5,13 @@ import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { Plus, Edit2, Trash2, ChevronDown } from "lucide-react";
 import { AddItemModal } from "./components/ui/AddItemModal";
+import { ConfirmModal } from "./components/ui/ConfirmModal";
 
 export default function Holdings() {
   const { data, distribution, refresh } = useMarketData();
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [selectedRow, setSelectedRow] = useState(null);
   const [timeFrame, setTimeFrame] = useState('1M');
   const [historyData, setHistoryData] = useState([]);
@@ -127,16 +130,23 @@ export default function Holdings() {
   const formatCurrency = (value) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value || 0);
 
-  const handleDelete = async () => {
+  const handleDeleteClick = () => {
     if (!selectedRow) return;
-    if (window.confirm("Are you sure you want to delete this item?")) {
-      try {
-        await deleteLedgerItem(selectedRow);
-        setSelectedRow(null);
-        refresh();
-      } catch (e) {
-        console.error("Failed to delete item", e);
-      }
+    setIsDeleteModalOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!selectedRow) return;
+    setIsDeleting(true);
+    try {
+      await deleteLedgerItem(selectedRow);
+      setSelectedRow(null);
+      refresh();
+      setIsDeleteModalOpen(false);
+    } catch (e) {
+      console.error("Failed to delete item", e);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -208,7 +218,7 @@ export default function Holdings() {
               onChange={(e) => { setFilterType(e.target.value); setSelectedRow(null); }}
               className="w-full bg-[#060010] border border-[#392e4e] text-slate-300 p-3 pl-4 pr-10 rounded-xl focus:outline-none focus:border-indigo-500 transition-colors h-[50px] cursor-pointer appearance-none"
             >
-              <option value="All">All Types</option>
+              <option value="All">All Categories</option>
               <option value="Asset">Asset</option>
               <option value="Liability">Liability</option>
             </select>
@@ -221,7 +231,7 @@ export default function Holdings() {
               onChange={(e) => { setFilterCategory(e.target.value); setSelectedRow(null); }}
               className="w-full bg-[#060010] border border-[#392e4e] text-slate-300 p-3 pl-4 pr-10 rounded-xl focus:outline-none focus:border-indigo-500 transition-colors h-[50px] cursor-pointer capitalize appearance-none"
             >
-              <option value="All">All Categories</option>
+              <option value="All">All Types</option>
               {allCategories.map(cat => (
                 <option key={cat} value={cat}>{cat.replace(/_/g, ' ').toLowerCase()}</option>
               ))}
@@ -235,7 +245,7 @@ export default function Holdings() {
           <div className="flex flex-col items-center gap-2 whitespace-nowrap">
             <div className="flex gap-4">
               <button
-                onClick={handleDelete}
+                onClick={handleDeleteClick}
                 disabled={!selectedRow}
                 className={`p-3 rounded-xl border transition-all flex items-center gap-2 h-[50px] ${selectedRow ? 'bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 border-rose-500/30' : 'bg-slate-800/50 text-slate-500 border-slate-700/50 cursor-not-allowed'}`}
               >
@@ -260,7 +270,7 @@ export default function Holdings() {
               setIsModalOpen(true);
             }}
           >
-            <Plus className="h-5 w-5" /> Add Sub-Account Line Item
+            <Plus className="h-5 w-5" /> Add Line Item
           </button>
         </div>
       </div>
@@ -318,6 +328,16 @@ export default function Holdings() {
           setSelectedRow(null);
         }}
         initialData={selectedItemData}
+        existingItems={data?.items || []}
+      />
+
+      <ConfirmModal
+        isOpen={isDeleteModalOpen}
+        onClose={() => setIsDeleteModalOpen(false)}
+        onConfirm={confirmDelete}
+        title="Delete Item"
+        message={`Are you sure you want to permanently delete ${selectedItemData?.name || 'this item'}? This action cannot be undone.`}
+        isDeleting={isDeleting}
       />
 
     </motion.div>

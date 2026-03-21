@@ -24,7 +24,7 @@ const CATEGORIES = {
   ]
 };
 
-export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null }) {
+export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, existingItems = [], allowDuplicates = false }) {
   const isEditing = !!initialData;
 
   const [formData, setFormData] = useState({
@@ -48,7 +48,6 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
   });
 
   const [errors, setErrors] = useState({});
-  const [isValidating, setIsValidating] = useState(false); // Used to trigger CSS pulse
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -82,13 +81,11 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
         interest_rate_apr: initialData.attributes?.interest_rate_apr || ''
       });
       setErrors({});
-      setIsValidating(false);
     } else if (!isOpen) {
       setFormData({
         name: '', value: '', baseType: '', category: '', institution: '', apy: '', address: '', property_tax_annual: '', ticker: '', holdings: '', purchase_price: '', date_purchased: '', interest_rate: '', original_loan_amount: '', monthly_payment: '', interest_rate_apr: ''
       });
       setErrors({});
-      setIsValidating(false);
     }
   }, [isOpen]);
 
@@ -99,17 +96,52 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
     } else if (step === 2) {
       if (!formData.category) newErrors.category = 'Please select a category.';
     } else if (step === 3) {
-      if (!formData.name.trim()) newErrors.name = 'Name is required.';
+      if (formData.date_purchased) {
+        const [year, month, day] = formData.date_purchased.split('-');
+        const selectedDate = new Date(year, month - 1, day);
+        const today = new Date();
+        today.setHours(23, 59, 59, 999);
+        if (selectedDate > today) {
+          newErrors.date_purchased = 'Date cannot be in the future.';
+        }
+      }
+
+      if (!formData.name.trim()) {
+        newErrors.name = 'Name is required.';
+      } else {
+        const isDuplicateName = !allowDuplicates && existingItems.some(item => 
+          item.name.toLowerCase() === formData.name.trim().toLowerCase() && 
+          (!isEditing || item.id !== initialData.id)
+        );
+        if (isDuplicateName) newErrors.name = 'Item already exists.';
+      }
+      
       if (!formData.value || Number(formData.value) <= 0) newErrors.value = 'Valid amount is required.';
 
       // Category specific
       switch (formData.category) {
         case 'REAL_ESTATE':
-          if (!formData.address.trim()) newErrors.address = 'Address is required.';
+          if (!formData.address.trim()) {
+            newErrors.address = 'Address is required.';
+          } else {
+            const isDuplicateAddress = !allowDuplicates && existingItems.some(item => 
+              item.attributes?.address?.toLowerCase() === formData.address.trim().toLowerCase() && 
+              (!isEditing || item.id !== initialData.id)
+            );
+            if (isDuplicateAddress) newErrors.address = 'Item already exists.';
+          }
           break;
         case 'EQUITY':
         case 'CRYPTO':
-          if (!formData.ticker) newErrors.ticker = 'Ticker is required.';
+          if (!formData.ticker) {
+            newErrors.ticker = 'Ticker is required.';
+          } else {
+            const isDuplicateTicker = !allowDuplicates && existingItems.some(item => 
+              item.attributes?.ticker?.toLowerCase() === formData.ticker.trim().toLowerCase() && 
+              (!isEditing || item.id !== initialData.id)
+            );
+            if (isDuplicateTicker) newErrors.ticker = 'Item already exists.';
+          }
           if (!formData.holdings) newErrors.holdings = formData.category === 'CRYPTO' ? 'Quantity is required.' : 'Holdings is required.';
           if (!formData.purchase_price) newErrors.purchase_price = 'Purchase price is required.';
           if (!formData.date_purchased) newErrors.date_purchased = 'Purchase date is required.';
@@ -126,10 +158,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
 
     setErrors(newErrors);
 
-    // Trigger visual pulse if invalid
     if (Object.keys(newErrors).length > 0) {
-      setIsValidating(true);
-      setTimeout(() => setIsValidating(false), 500); // Remove class after animation
       return false;
     }
     return true;
@@ -197,8 +226,6 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
     } catch (err) {
       console.error(err);
       setErrors({ api: err.response?.data?.detail?.[0]?.msg || err.response?.data?.detail || `Failed to ${isEditing ? 'update' : 'add'} item.` });
-      setIsValidating(true);
-      setTimeout(() => setIsValidating(false), 500);
     } finally {
       setIsSubmitting(false);
     }
@@ -229,7 +256,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
               <X className="w-5 h-5" />
             </button>
 
-            <div className={isValidating ? "animate-[pulse_0.5s_ease-in-out_1]" : ""}>
+            <div>
               <Stepper
                 initialStep={1}
                 onValidateStep={validateStep}
@@ -376,7 +403,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
 
                       {(formData.category === 'EQUITY' || formData.category === 'CRYPTO') && (
                         <>
-                          <ValidatedInput label="Ticker" required placeholder={formData.category === 'CRYPTO' ? "e.g., BTC" : "e.g., VOO"} value={formData.ticker} onChange={(val) => setFormData(p => ({ ...p, ticker: val }))} />
+                          <ValidatedInput label="Ticker" required placeholder={formData.category === 'CRYPTO' ? "e.g., BTC" : "e.g., VOO"} value={formData.ticker} onChange={(val) => { setFormData(p => ({ ...p, ticker: val })); setErrors(p => ({ ...p, ticker: null })); }} error={errors.ticker} />
                           <ValidatedInput label={formData.category === 'CRYPTO' ? "Quantity" : "Number of Shares"} required type="number" placeholder="10.5" value={formData.holdings} onChange={(val) => { setFormData(p => ({ ...p, holdings: val })); setErrors(p => ({ ...p, holdings: null })) }} error={errors.holdings} />
 
                           <ValidatedInput label="Date Purchased" required type="date" value={formData.date_purchased} onChange={(val) => { setFormData(p => ({ ...p, date_purchased: val })); setErrors(p => ({ ...p, date_purchased: null })) }} error={errors.date_purchased} />
@@ -399,7 +426,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null })
                       )}
 
                       {!(formData.category === 'EQUITY' || formData.category === 'CRYPTO') && (
-                          <ValidatedInput label="Date Added (Optional)" type="date" value={formData.date_purchased} onChange={(val) => setFormData(p => ({ ...p, date_purchased: val }))} info="Leave blank to use today's date." tooltipPosition="left" />
+                          <ValidatedInput label="Date Added (Optional)" type="date" value={formData.date_purchased} onChange={(val) => { setFormData(p => ({ ...p, date_purchased: val })); setErrors(p => ({ ...p, date_purchased: null })); }} error={errors.date_purchased} info="Leave blank to use today's date." tooltipPosition="left" />
                       )}
                     </div>
                   </div>
