@@ -1,6 +1,6 @@
 import MagicBento from "./components/ui/MagicBento";
-import { PieChart as PieIcon, LineChart, TrendingUp, PiggyBank, Briefcase, Lock, Unlock } from "lucide-react";
-import { useMarketData, getTotalEquityHistory, getTotalCryptoHistory } from "./lib/api";
+import { PieChart as PieIcon, LineChart, TrendingUp, PiggyBank, Briefcase, Lock, Unlock, Target } from "lucide-react";
+import { useMarketData, getTotalEquityHistory, getTotalCryptoHistory, getGoals } from "./lib/api";
 import { WealthDistributionChart } from "./components/WealthDistributionChart";
 import { EquityGraph } from "./components/EquityGraph";
 import { HeroNetWorth } from "./components/ui/HeroNetWorth";
@@ -8,6 +8,40 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { useScheduledPolling } from "./lib/hooks";
+
+const CompactGoalCard = ({ goal }) => {
+  return (
+    <div className="w-full flex-1 bg-[#060010] border border-[#392e4e] hover:border-indigo-500/50 rounded-2xl p-4 flex flex-col gap-2 transition-colors pointer-events-none">
+      <div className="flex justify-between items-start mb-2">
+        <div>
+          <h3 className="text-lg font-bold text-white truncate max-w-[150px]">{goal.title}</h3>
+          <p className="text-xs text-slate-400">Target: ${goal.target_amount.toLocaleString()}</p>
+        </div>
+        <div className="bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap">
+          {goal.term_length === 'SHORT_TERM' ? 'Short Term' : 'Long Term'}
+        </div>
+      </div>
+      
+      <div className="mb-1 flex justify-between text-xs">
+        <span className="text-slate-300">Progress</span>
+        <span className="font-semibold text-white">{goal.progress_percentage}%</span>
+      </div>
+      <div className="w-full bg-slate-700/50 rounded-full h-2 mb-2 overflow-hidden">
+        <motion.div 
+          className="bg-indigo-500 h-2 rounded-full"
+          initial={{ width: 0 }}
+          animate={{ width: `${goal.progress_percentage}%` }}
+          transition={{ duration: 1, ease: "easeOut" }}
+        />
+      </div>
+      
+      <div className="text-xs text-slate-400 flex justify-between">
+        <span>Rem: ${parseFloat(goal.remaining_amount).toLocaleString()}</span>
+        <span>By {new Date(goal.target_date).toLocaleDateString()}</span>
+      </div>
+    </div>
+  );
+};
 
 function Dashboard() {
   const navigate = useNavigate();
@@ -17,6 +51,7 @@ function Dashboard() {
   const [isSynced, setIsSynced] = useState(true);
   const [historyData, setHistoryData] = useState([]);
   const [historyCryptoData, setHistoryCryptoData] = useState([]);
+  const [goals, setGoals] = useState([]);
   const timeFrames = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', '15Y'];
 
   useEffect(() => {
@@ -46,6 +81,20 @@ function Dashboard() {
       if (res.history) setHistoryCryptoData(res.history);
     }).catch(console.error);
   }, 5 * 60 * 1000, [cryptoTimeFrame]);
+
+  useEffect(() => {
+    let cancelled = false;
+    getGoals().then(res => {
+      if (!cancelled && res) setGoals(res);
+    }).catch(console.error);
+    return () => { cancelled = true; };
+  }, []);
+
+  useScheduledPolling(() => {
+    getGoals().then(res => {
+      if (res) setGoals(res);
+    }).catch(console.error);
+  }, 5 * 60 * 1000, []);
 
   const formatCurrency = (value) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value || 0);
@@ -216,6 +265,27 @@ function Dashboard() {
       ),
       icon: <PiggyBank className="h-4 w-4 text-cyan-400" />,
       className: "md:col-span-1",
+    },
+    {
+      title: "Active Goals",
+      description: "Summary of your top goals.",
+      header: (
+        <div className="w-full h-full min-h-[6rem] rounded-xl bg-gradient-to-br from-indigo-500/10 to-purple-500/10 flex flex-col md:flex-row justify-center gap-4 p-4 overflow-hidden cursor-pointer" onClick={() => navigate("/goals")}>
+          {goals.filter(g => g.progress_percentage < 100).length > 0 ? (
+            goals.filter(g => g.progress_percentage < 100).slice(0, 3).map(goal => (
+              <CompactGoalCard key={goal.id} goal={goal} />
+            ))
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center text-slate-500 text-sm">
+              <Target className="w-6 h-6 mb-2 opacity-50" />
+              <span>No active goals</span>
+            </div>
+          )}
+        </div>
+      ),
+      icon: <Target className="h-4 w-4 text-indigo-400" />,
+      className: "md:col-span-2",
+      onClick: () => navigate("/goals")
     },
   ];
 

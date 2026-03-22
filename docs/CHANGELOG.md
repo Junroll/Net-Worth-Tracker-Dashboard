@@ -16,6 +16,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes currently pending**
 
+## [0.11.1] - 2026-03-21
+### Added
+- Created a `CompactGoalCard` UI component mirroring the main `/goals` portal cards but structurally optimized for the dashboard grid.
+- Engineered a top-level **Active Goals Widget** directly inside the primary Dashboard `MagicBento`, displaying up to 3 prioritized active targets asynchronously.
+
+### Changed
+- Decoupled and exported the native `/api/goals/` fetcher abstraction into the global frontend API utilities to enable parallel Dashboard background polling.
+
 ## [0.11.0] - 2026-03-21
 ### Added
 - Implemented a Deterministic Goals Architecture and UI, adding a comprehensive `/goals` tracking portal.

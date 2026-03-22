@@ -67,3 +67,8 @@ export const getTotalCryptoHistory = async (timeframe = '1M') => {
     const res = await api.get('/market/crypto/total-history', { params: { timeframe } });
     return res.data;
 };
+
+export const getGoals = async () => {
+    const res = await axios.get('http://localhost:8000/api/goals/');
+    return res.data;
+};
