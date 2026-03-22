@@ -20,6 +20,11 @@ export const deleteLedgerItem = async (id) => {
     return res.data;
 };
 
+export const deleteAllLedgerItems = async () => {
+    const res = await api.delete('/ledger/all');
+    return res.data;
+};
+
 export const useMarketData = () => {
     const [data, setData] = useState({ total_net_worth: 0, items: [] });
     const [distribution, setDistribution] = useState([]);

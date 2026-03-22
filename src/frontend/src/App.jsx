@@ -5,9 +5,11 @@ import Holdings from "./Holdings";
 import Equities from "./Equities";
 import Crypto from "./Crypto";
 import Goals from "./Goals";
+import Settings from "./Settings";
 import { AnimatePresence } from "framer-motion";
 import { useMemo } from "react";
 import Aurora from "./components/ui/Aurora";
+import { SettingsProvider } from "./lib/SettingsContext";
 
 function App() {
   const location = useLocation();
@@ -41,6 +43,7 @@ function App() {
   }, [isHoldingsSection]);
 
   return (
+    <SettingsProvider>
     <div className="min-h-screen bg-[var(--color-primary)] text-white p-4 md:p-8 relative overflow-x-hidden">
       <div className="fixed inset-0 z-0 pointer-events-none opacity-50">
         <Aurora
@@ -72,10 +75,12 @@ function App() {
             <Route path="/holdings/equities" element={<Equities />} />
             <Route path="/holdings/crypto" element={<Crypto />} />
             <Route path="/goals" element={<Goals />} />
+            <Route path="/settings" element={<Settings />} />
           </Routes>
         </AnimatePresence>
       </div>
     </div>
+    </SettingsProvider>
   );
 }
 

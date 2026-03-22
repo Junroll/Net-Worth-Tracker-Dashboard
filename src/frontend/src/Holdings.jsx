@@ -6,8 +6,10 @@ import { useState, useEffect } from "react";
 import { Plus, Edit2, Trash2, ChevronDown } from "lucide-react";
 import { AddItemModal } from "./components/ui/AddItemModal";
 import { ConfirmModal } from "./components/ui/ConfirmModal";
+import { useSettings } from "./lib/SettingsContext";
 
 export default function Holdings() {
+  const { settings } = useSettings();
   const { data, distribution, refresh } = useMarketData();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -329,6 +331,7 @@ export default function Holdings() {
         }}
         initialData={selectedItemData}
         existingItems={data?.items || []}
+        allowDuplicates={settings.allowDuplicates}
       />
 
       <ConfirmModal

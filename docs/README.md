@@ -15,6 +15,7 @@ A comprehensive net worth tracking dashboard with interactive elements, real-tim
 - **Dynamic Goal Linkage**: Automatically connect goals directly to live ledger items or globally tracked overarching metrics (Total Assets, Total Liabilities, Net Worth) for native real-time percentage progression tracking.
 - **Dashboard Goals Integration**: A compact, interactive widget natively nested within the Magic Bento grid that isolates and tracks your top active goals alongside live crypto and equity visualizations.
 - **Accurate Historical Boundaries**: Mathematical timezone constraints dynamically parse manually entered purchase dates natively across all global assets (including Cash, Real Estate, and Equities), securely mapping comprehensive historical line-graphs directly to accurate local temporal bounds.
+- **Global Settings & Safeguards**: A dedicated `/settings` interface providing configuration toggles (e.g. `allowDuplicates`) and a high-friction "Danger Zone" strictly shielded by explicit typing confirmations to prevent accidental data-wipes.
 
 ## Getting Started
 

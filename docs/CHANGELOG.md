@@ -14,7 +14,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 *(Note: During the `0.x.x` rapid deployment phase, MINOR increments represent significant development milestones, while PATCH increments represent iterative daily changes).*
 
 ## [Unreleased]
-**No unreleased changes currently pending**
+**No unreleased changes**
+
+## [0.11.2] - 2026-03-21
+### Added
+- Created a global `SettingsContext` and `SettingsProvider` to manage and persist UI configurations via `localStorage`.
+- Added a dedicated `/settings` page featuring a visual "Danger Zone" element.
+- Added `allowDuplicates` context toggle to optionally permit identical ledger line items, injected natively into `Holdings.jsx` and `<AddItemModal>`.
+- Upgraded `ConfirmModal.jsx` to mandate strict user-input text matching (`requireInput`, `expectedInput`) prior to un-locking destructive UI interactions.
+
+### Changed
+- Refactored `App.jsx` to map the new `<Settings />` route securely initialized beneath `<SettingsProvider>`.
+- Updated frontend definitions to consume the `/api/ledger/all` mass-deletion backend endpoint dynamically via the new settings Danger Zone.
 
 ## [0.11.1] - 2026-03-21
 ### Added

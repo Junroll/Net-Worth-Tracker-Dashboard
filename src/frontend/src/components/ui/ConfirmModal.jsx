@@ -1,9 +1,18 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 
-export function ConfirmModal({ isOpen, onClose, onConfirm, title, message, isDeleting = false }) {
+export function ConfirmModal({ isOpen, onClose, onConfirm, title, message, isDeleting = false, requireInput = false, expectedInput = 'DELETE' }) {
+  const [inputValue, setInputValue] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) {
+      setInputValue('');
+    }
+  }, [isOpen]);
+
+  const isConfirmDisabled = isDeleting || (requireInput && inputValue !== expectedInput);
   return createPortal(
     <AnimatePresence>
       {isOpen && (
@@ -27,7 +36,20 @@ export function ConfirmModal({ isOpen, onClose, onConfirm, title, message, isDel
               </div>
               
               <h2 className="text-xl font-bold text-white mb-2">{title}</h2>
-              <p className="text-slate-400 mb-8 px-2">{message}</p>
+              {requireInput && (
+                <div className="w-full mb-6 relative">
+                  <p className="text-sm border border-rose-500/20 bg-rose-500/10 p-2 rounded-lg text-rose-400 mb-2">
+                    To confirm, please type <strong className="text-white select-none">{expectedInput}</strong> below:
+                  </p>
+                  <input
+                    type="text"
+                    value={inputValue}
+                    onChange={(e) => setInputValue(e.target.value)}
+                    placeholder={expectedInput}
+                    className="w-full bg-slate-900 border border-slate-700/50 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-rose-500/50 focus:ring-1 focus:ring-rose-500/50 text-center uppercase tracking-widest"
+                  />
+                </div>
+              )}
               
               <div className="flex gap-4 w-full">
                 <button
@@ -39,8 +61,8 @@ export function ConfirmModal({ isOpen, onClose, onConfirm, title, message, isDel
                 </button>
                 <button
                   onClick={onConfirm}
-                  disabled={isDeleting}
-                  className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold transition-all shadow-[0_0_20px_rgba(244,63,94,0.4)] hover:shadow-[0_0_25px_rgba(244,63,94,0.6)] disabled:opacity-50"
+                  disabled={isConfirmDisabled}
+                  className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-semibold transition-all shadow-[0_0_20px_rgba(244,63,94,0.4)] hover:shadow-[0_0_25px_rgba(244,63,94,0.6)] disabled:opacity-50 cursor-pointer disabled:cursor-not-allowed"
                 >
                   {isDeleting ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Delete Item'}
                 </button>
