@@ -16,6 +16,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [0.11.3] - 2026-03-22
+### Changed
+- Refactored backend directory structure by migrating `crypto_data.py` and `market_data.py` from the `models/` directory into a new dedicated `services/` folder to adhere to standard structural segregation of database schemas and business logic.
+- Relocated the `seed.py` initialization module from the core `app/` directory into a standalone `scripts/` folder at the project root.
+- Updated all associated import paths natively across the `main.py` entrypoint and `ledger.py` router to securely consume the new namespace targets.
+
 ## [0.11.2] - 2026-03-21
 ### Added
 - Created a global `SettingsContext` and `SettingsProvider` to manage and persist UI configurations via `localStorage`.

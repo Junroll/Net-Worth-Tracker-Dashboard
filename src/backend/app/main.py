@@ -7,11 +7,11 @@ from .models.ledger import LedgerItem
 from .models.equity import EquityHistory
 from .models.crypto import CryptoHistory
 from .models.goal import Goal
-from .seed import seed_db
+from scripts.seed import seed_db
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
-from .models.market_data import run_startup_gap_fill, run_heartbeat
-from .models.crypto_data import run_crypto_startup_gap_fill, run_crypto_heartbeat
+from .services.market_data import run_startup_gap_fill, run_heartbeat
+from .services.crypto_data import run_crypto_startup_gap_fill, run_crypto_heartbeat
 import threading
 
 # Initialize DB Tables

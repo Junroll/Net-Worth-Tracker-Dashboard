@@ -7,14 +7,14 @@ from app.models.ledger import LedgerItem, LedgerItemType
 from app.models.equity import EquityHistory
 from app.models.crypto import CryptoHistory
 from app.schemas.ledger import LedgerItemCreate, LedgerItemResponse, LedgerItemUpdate
-from app.seed import seed_db
+from scripts.seed import seed_db
+from app.services.market_data import fetch_and_store_historical_data
 
 router = APIRouter()
 
 # TODO: For a proper user tracking app, we would normally fetch the current user
 # via a dependency (e.g., get_current_user). For now, hardcoding user_id=1.
 TEMP_USER_ID = 1
-from app.models.market_data import fetch_and_store_historical_data
 
 def background_fetch_ticker(ticker: str):
     db_session = SessionLocal()
@@ -24,7 +24,7 @@ def background_fetch_ticker(ticker: str):
         db_session.close()
 
 def background_fetch_crypto_ticker(ticker: str):
-    from app.models.crypto_data import fetch_and_store_historical_crypto_data
+    from app.services.crypto_data import fetch_and_store_historical_crypto_data
     db_session = SessionLocal()
     try:
         fetch_and_store_historical_crypto_data(db_session, [ticker])
