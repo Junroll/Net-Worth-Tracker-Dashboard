@@ -16,6 +16,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [0.11.4] - 2026-03-23
+### Fixed
+- Fixed a package relative import configuration issue natively inside `seed.py` that caused a `ModuleNotFoundError` during backend container startup.
+- Implemented a resilient Python `time.sleep` exponential backoff mechanism in `market_data.py` and `crypto_data.py` to prevent structural `yfinance` parallel batch failures and HTTP 28 timeouts during initial database gap fills.
+
 ## [0.11.3] - 2026-03-22
 ### Changed
 - Refactored backend directory structure by migrating `crypto_data.py` and `market_data.py` from the `models/` directory into a new dedicated `services/` folder to adhere to standard structural segregation of database schemas and business logic.

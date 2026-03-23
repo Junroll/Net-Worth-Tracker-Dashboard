@@ -1,9 +1,9 @@
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
 import pytz
-from .database import engine, Base, SessionLocal
-from .models.user import User
-from .models.ledger import LedgerItem, LedgerItemType
+from app.database import engine, Base, SessionLocal
+from app.models.user import User
+from app.models.ledger import LedgerItem, LedgerItemType
 
 Base.metadata.create_all(bind=engine)
 

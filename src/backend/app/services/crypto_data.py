@@ -1,6 +1,7 @@
 import pandas as pd
 import yfinance as yf
 from datetime import datetime, timedelta
+import time
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 from app.database import SessionLocal
@@ -9,6 +10,28 @@ from app.models.crypto import CryptoHistory
 import pytz
 
 eastern = pytz.timezone('US/Eastern')
+
+def _download_with_retry(*args, **kwargs):
+    max_retries = 3
+    base_delay = 2
+    for attempt in range(max_retries):
+        try:
+            data = yf.download(*args, **kwargs)
+            if not data.empty:
+                return data
+            if attempt < max_retries - 1:
+                print(f"yfinance returned empty crypto data (attempt {attempt+1}). Retrying in {base_delay}s...")
+                time.sleep(base_delay)
+                base_delay *= 2
+        except Exception as e:
+            if attempt < max_retries - 1:
+                print(f"yfinance download crypto exception: {e}. Retrying in {base_delay}s...")
+                time.sleep(base_delay)
+                base_delay *= 2
+            else:
+                raise
+    return pd.DataFrame()
+
 
 def get_active_crypto_tickers(db: Session):
     items = db.query(LedgerItem).filter(LedgerItem.category == LedgerItemType.CRYPTO).all()
@@ -21,7 +44,7 @@ def get_active_crypto_tickers(db: Session):
 def fetch_initial_crypto_history_baseline(db: Session, base_ticker: str, start_date: datetime, end_date: datetime):
     yf_ticker = f"{base_ticker}-USD"
     try:
-        data = yf.download([yf_ticker], start=start_date.strftime('%Y-%m-%d'), end=end_date.strftime('%Y-%m-%d'))
+        data = _download_with_retry([yf_ticker], start=start_date.strftime('%Y-%m-%d'), end=end_date.strftime('%Y-%m-%d'))
         has_valid_data = False
         
         if not data.empty:
@@ -141,7 +164,7 @@ def fetch_and_store_historical_crypto_data(db: Session, base_tickers: list[str])
 
     # 1. Batched intraday fetch (5m)
     try:
-        intraday_data = yf.download(yf_tickers, period="5d", interval="5m")
+        intraday_data = _download_with_retry(yf_tickers, period="5d", interval="5m")
         if not intraday_data.empty:
             intraday_records = []
             for i, yf_ticker in enumerate(yf_tickers):
@@ -184,7 +207,7 @@ def fetch_and_store_historical_crypto_data(db: Session, base_tickers: list[str])
     # 2. Batched daily historical fetch
     if global_start_date < end_date:
         try:
-            data = yf.download(yf_tickers, start=global_start_date.strftime('%Y-%m-%d'), end=(end_date + timedelta(days=1)).strftime('%Y-%m-%d'))
+            data = _download_with_retry(yf_tickers, start=global_start_date.strftime('%Y-%m-%d'), end=(end_date + timedelta(days=1)).strftime('%Y-%m-%d'))
             
             if not data.empty:
                 records = []
@@ -242,7 +265,7 @@ def run_crypto_heartbeat():
         yf_tickers = [f"{t}-USD" for t in base_tickers]
             
         try:
-            data = yf.download(yf_tickers, period="1d", interval="1m")
+            data = _download_with_retry(yf_tickers, period="1d", interval="1m")
             if data.empty:
                 return
                 
