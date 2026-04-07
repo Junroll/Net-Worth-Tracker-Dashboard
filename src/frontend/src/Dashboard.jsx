@@ -8,6 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { useScheduledPolling } from "./lib/hooks";
+import { useSettings } from "./lib/SettingsContext";
 
 const CompactGoalCard = ({ goal }) => {
   return (
@@ -21,20 +22,20 @@ const CompactGoalCard = ({ goal }) => {
           {goal.term_length === 'SHORT_TERM' ? 'Short Term' : 'Long Term'}
         </div>
       </div>
-      
+
       <div className="mb-1 flex justify-between text-xs">
         <span className="text-slate-300">Progress</span>
         <span className="font-semibold text-white">{goal.progress_percentage}%</span>
       </div>
       <div className="w-full bg-slate-700/50 rounded-full h-2 mb-2 overflow-hidden">
-        <motion.div 
+        <motion.div
           className="bg-indigo-500 h-2 rounded-full"
           initial={{ width: 0 }}
           animate={{ width: `${goal.progress_percentage}%` }}
           transition={{ duration: 1, ease: "easeOut" }}
         />
       </div>
-      
+
       <div className="text-xs text-slate-400 flex justify-between">
         <span>Rem: ${parseFloat(goal.remaining_amount).toLocaleString()}</span>
         <span>By {new Date(goal.target_date).toLocaleDateString()}</span>
@@ -45,6 +46,7 @@ const CompactGoalCard = ({ goal }) => {
 
 function Dashboard() {
   const navigate = useNavigate();
+  const { activeUI } = useSettings();
   const { data, distribution, loading } = useMarketData();
   const [equityTimeFrame, setEquityTimeFrame] = useState('1M');
   const [cryptoTimeFrame, setCryptoTimeFrame] = useState('1M');
@@ -306,16 +308,16 @@ function Dashboard() {
         <MagicBento
           items={items}
           textAutoHide={true}
-          enableStars={true}
-          enableSpotlight={true}
-          enableBorderGlow={true}
-          enableTilt={false}
-          enableMagnetism={false}
-          clickEffect={true}
-          spotlightRadius={400}
-          particleCount={12}
-          glowColor="132, 0, 255"
-          disableAnimations={false}
+          enableStars={activeUI.magicBento.enableStars}
+          enableSpotlight={activeUI.magicBento.enableSpotlight}
+          enableBorderGlow={activeUI.magicBento.enableBorderGlow}
+          enableTilt={activeUI.magicBento.enableTilt}
+          enableMagnetism={activeUI.magicBento.enableMagnetism}
+          clickEffect={activeUI.magicBento.clickEffect}
+          spotlightRadius={activeUI.magicBento.spotlightRadius}
+          particleCount={activeUI.magicBento.particleCount}
+          glowColor={activeUI.magicBento.glowColor}
+          disableAnimations={activeUI.magicBento.disableAnimations}
         />
       </div>
     </>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Settings as SettingsIcon, AlertTriangle, Trash2, Database, ShieldAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useSettings } from './lib/SettingsContext';
 import { ConfirmModal } from './components/ui/ConfirmModal';
 import { deleteAllLedgerItems } from './lib/api';
@@ -48,7 +49,7 @@ export default function Settings() {
             </h2>
             <p className="text-slate-400 mt-1 text-sm">Manage global preferences and behaviors.</p>
           </div>
-          
+
           <div className="p-6">
             {/* Toggle: Allow Duplicates */}
             <div className="flex items-center justify-between p-4 rounded-xl hover:bg-white/5 transition-colors group">
@@ -60,21 +61,44 @@ export default function Settings() {
               </div>
               <button
                 onClick={() => updateSetting('allowDuplicates', !settings.allowDuplicates)}
-                className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 ${
-                  settings.allowDuplicates ? 'bg-indigo-500' : 'bg-slate-700'
-                }`}
+                className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 ${settings.allowDuplicates ? 'bg-indigo-500' : 'bg-slate-700'
+                  }`}
                 role="switch"
                 aria-checked={settings.allowDuplicates}
               >
                 <span className="sr-only">Allow Duplicate Line Items</span>
                 <span
                   aria-hidden="true"
-                  className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                    settings.allowDuplicates ? 'translate-x-7' : 'translate-x-0'
-                  }`}
+                  className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.allowDuplicates ? 'translate-x-7' : 'translate-x-0'
+                    }`}
                 />
               </button>
             </div>
+          </div>
+        </section>
+
+        {/* General Settings */}
+        <section className="bg-[#060010] border border-[#392e4e] rounded-3xl overflow-hidden">
+          <div className="p-6 border-b border-[#392e4e]/50 bg-slate-900/40">
+            <h2 className="text-xl font-bold text-white flex items-center gap-2">
+              <SettingsIcon className="w-5 h-5 text-indigo-400" />
+              General Settings
+            </h2>
+          </div>
+          <div className="p-6">
+            <Link to="/settings/customizations" className="flex items-center justify-between p-4 rounded-xl hover:bg-white/5 transition-colors group cursor-pointer border border-[#392e4e]/50">
+              <div>
+                <h3 className="text-white font-medium mb-1 group-hover:text-indigo-400 transition-colors">UI Customizations</h3>
+                <p className="text-sm text-slate-400 max-w-lg">
+                  Personalize dashboard colors, active themes, and interactive animations.
+                </p>
+              </div>
+              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-800 group-hover:bg-indigo-500/20 transition-colors">
+                <svg className="w-4 h-4 text-slate-400 group-hover:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+              </div>
+            </Link>
           </div>
         </section>
 
@@ -88,7 +112,7 @@ export default function Settings() {
             </h2>
             <p className="text-rose-400/80 mt-1 text-sm">Irreversible destructive actions.</p>
           </div>
-          
+
           <div className="p-6 relative">
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 p-4 rounded-xl border border-rose-500/20 bg-rose-950/20">
               <div className="flex-1">

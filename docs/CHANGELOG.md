@@ -16,6 +16,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [0.11.5] - 2026-04-07
+### Added
+- Added a dedicated "UI Customizations" submenu within settings to locally configure thematic visuals.
+- Added comprehensive native support for custom color palettes, Aurora background settings, and interactive Magic Bento particle toggles via the new GUI.
+- Added pure CSS 'OLED Dark' and 'Light' UI theming architectures natively built into the global settings context manager.
+
+### Changed
+- Refactored `SettingsContext.jsx` to parse and stably reference dynamic multi-level UI configuration payloads securely without triggering runaway reactive DOM tears.
+
 ## [0.11.4] - 2026-03-23
 ### Fixed
 - Fixed a package relative import configuration issue natively inside `seed.py` that caused a `ModuleNotFoundError` during backend container startup.
