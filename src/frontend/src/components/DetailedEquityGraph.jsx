@@ -4,32 +4,34 @@ import { generateTickerColor } from '../lib/utils';
 
 export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDynamicSort = true, timeFrame = '1M', isEquity = true }) => {
     // Merge all tickers' histories into unified date-keyed data points
-    const { chartData, tickers, finalPrices } = useMemo(() => {
+    const { chartData, metrics, finalPrices } = useMemo(() => {
         const dateMap = {};
-        const tickerList = [];
+        const metricsList = [];
         const finalPricesMap = {};
 
         holdings.forEach((holding, idx) => {
-            tickerList.push({
+            const hid = holding.id || idx;
+            metricsList.push({
+                id: hid,
                 ticker: holding.ticker,
-                color: generateTickerColor(idx),
+                color: generateTickerColor(hid),
             });
             const history = holding.history || [];
             if (history.length > 0) {
-                finalPricesMap[holding.ticker] = history[history.length - 1].close;
+                finalPricesMap[hid] = history[history.length - 1].close;
             } else {
-                finalPricesMap[holding.ticker] = 0;
+                finalPricesMap[hid] = 0;
             }
             history.forEach(point => {
                 if (!dateMap[point.date]) {
                     dateMap[point.date] = { date: new Date(point.date).getTime() };
                 }
-                dateMap[point.date][holding.ticker] = point.close;
+                dateMap[point.date][hid] = point.close;
             });
         });
 
         const sorted = Object.values(dateMap).sort((a, b) => a.date - b.date);
-        return { chartData: sorted, tickers: tickerList, finalPrices: finalPricesMap };
+        return { chartData: sorted, metrics: metricsList, finalPrices: finalPricesMap };
     }, [holdings]);
 
     if (!chartData.length) {
@@ -135,15 +137,16 @@ export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDyn
                     <Legend
                         wrapperStyle={{ fontSize: '12px', color: '#94a3b8', paddingTop: '8px' }}
                     />
-                    {tickers.map(({ ticker, color }) => {
-                        const isFocused = !focusedTicker || focusedTicker === ticker;
+                    {metrics.map(({ id, ticker, color }) => {
+                        const isFocused = !focusedTicker || focusedTicker === id;
                         return (
                             <Line
-                                key={ticker}
+                                key={id}
+                                name={ticker}
                                 type="monotone"
-                                dataKey={ticker}
+                                dataKey={id}
                                 stroke={color}
-                                strokeWidth={focusedTicker === ticker ? 3 : 2}
+                                strokeWidth={focusedTicker === id ? 3 : 2}
                                 dot={false}
                                 activeDot={isFocused ? { r: 5, fill: color, stroke: '#1a1a24', strokeWidth: 2 } : false}
                                 opacity={isFocused ? 1 : 0.15}

@@ -10,6 +10,22 @@ export default function Settings() {
   const { settings, updateSetting } = useSettings();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isDuplicateWarningOpen, setIsDuplicateWarningOpen] = useState(false);
+
+  const handleToggleDuplicates = () => {
+    if (settings.allowDuplicates) {
+      // Trying to turn it OFF. Warn them.
+      setIsDuplicateWarningOpen(true);
+    } else {
+      // Trying to turn it ON. Always safe.
+      updateSetting('allowDuplicates', true);
+    }
+  };
+
+  const confirmToggleDuplicates = () => {
+    updateSetting('allowDuplicates', false);
+    setIsDuplicateWarningOpen(false);
+  };
 
   const handleDeleteAll = async () => {
     setIsDeleting(true);
@@ -60,7 +76,7 @@ export default function Settings() {
                 </p>
               </div>
               <button
-                onClick={() => updateSetting('allowDuplicates', !settings.allowDuplicates)}
+                onClick={handleToggleDuplicates}
                 className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 ${settings.allowDuplicates ? 'bg-indigo-500' : 'bg-slate-700'
                   }`}
                 role="switch"
@@ -128,7 +144,7 @@ export default function Settings() {
                 onClick={() => setIsDeleteModalOpen(true)}
                 className="px-6 py-3 rounded-xl bg-rose-600/20 hover:bg-rose-500 text-rose-300 hover:text-white border border-rose-500/30 transition-all font-semibold whitespace-nowrap shadow-[0_0_15px_rgba(244,63,94,0.15)] hover:shadow-[0_0_25px_rgba(244,63,94,0.4)]"
               >
-                Erase Ledger...
+                Erase Ledger
               </button>
             </div>
           </div>
@@ -144,6 +160,16 @@ export default function Settings() {
         isDeleting={isDeleting}
         requireInput={true}
         expectedInput="DELETE"
+        confirmText="Erase"
+      />
+
+      <ConfirmModal
+        isOpen={isDuplicateWarningOpen}
+        onClose={() => setIsDuplicateWarningOpen(false)}
+        onConfirm={confirmToggleDuplicates}
+        title="Disable Duplicate Entries?"
+        message="WARNING: The 'Accounts' grouping feature natively relies on duplicate line items being enabled in order to correctly hold identical tickers across discrete Accounts (e.g., VOO in a Personal Brokerage vs VOO in a ROTH IRA). Disabling this will prevent tracking the same equity in multiple accounts."
+        confirmText="Disable"
       />
     </motion.div>
   );

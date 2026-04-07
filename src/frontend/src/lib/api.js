@@ -77,3 +77,46 @@ export const getGoals = async () => {
     const res = await axios.get('http://localhost:8000/api/goals/');
     return res.data;
 };
+
+export const getAccounts = async () => {
+    const res = await api.get('/accounts/');
+    return res.data;
+};
+
+export const createAccount = async (payload) => {
+    const res = await api.post('/accounts/', payload);
+    return res.data;
+};
+
+export const updateAccount = async (id, payload) => {
+    const res = await api.put(`/accounts/${id}`, payload);
+    return res.data;
+};
+
+export const deleteAccount = async (id) => {
+    const res = await api.delete(`/accounts/${id}`);
+    return res.data;
+};
+
+export const useAccounts = () => {
+    const [accounts, setAccounts] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    const fetchAccounts = async () => {
+        setLoading(true);
+        try {
+            const res = await api.get('/accounts/');
+            setAccounts(res.data);
+        } catch (error) {
+            console.error("Error fetching accounts:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchAccounts();
+    }, []);
+
+    return { accounts, loading, refreshAccounts: fetchAccounts };
+};

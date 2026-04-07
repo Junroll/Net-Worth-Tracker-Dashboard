@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { getCryptoHistory } from './lib/api';
+import { getCryptoHistory, useAccounts } from './lib/api';
 import { useScheduledPolling } from './lib/hooks';
 import { DetailedEquityGraph } from './components/DetailedEquityGraph';
 import { CryptoTable } from './components/CryptoTable';
@@ -17,6 +17,7 @@ export default function Crypto() {
     const [focusedTicker, setFocusedTicker] = useState(null);
     const [timeFrame, setTimeFrame] = useState('1M');
     const [isDynamicSort, setIsDynamicSort] = useState(true);
+    const { accounts } = useAccounts();
 
     useEffect(() => {
         let cancelled = false;
@@ -162,6 +163,7 @@ export default function Crypto() {
                 <h2 className="text-lg font-semibold mb-4 px-1">Holdings</h2>
                 <CryptoTable
                     holdings={holdings}
+                    accounts={accounts}
                     focusedTicker={focusedTicker}
                     onTickerFocus={setFocusedTicker}
                     timeFrame={timeFrame}

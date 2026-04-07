@@ -27,6 +27,7 @@ class EquityAttributes(BaseModel):
     purchase_price: float
     holdings: float
     date_purchased: str
+    account_id: Optional[int] = None
 
 class CryptoAttributes(BaseModel):
     type: Literal[LedgerItemType.CRYPTO] = LedgerItemType.CRYPTO
@@ -34,6 +35,7 @@ class CryptoAttributes(BaseModel):
     purchase_price: float
     holdings: float
     date_purchased: str
+    account_id: Optional[int] = None
 
 class MortgageAttributes(BaseModel):
     type: Literal[LedgerItemType.MORTGAGE] = LedgerItemType.MORTGAGE

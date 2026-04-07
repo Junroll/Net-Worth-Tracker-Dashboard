@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, WalletCards, TrendingDown, Loader2 } from 'lucide-react';
+import { X, WalletCards, TrendingDown, Loader2, ChevronDown } from 'lucide-react';
 import Stepper, { Step } from './Stepper';
 import { ValidatedInput } from './ValidatedInput';
 import { ValidatedSelect } from './ValidatedSelect';
-import { addLedgerItem, updateLedgerItem } from '../../lib/api';
+import { addLedgerItem, updateLedgerItem, useAccounts, createAccount } from '../../lib/api';
 
 // Schema definitions for mapping
 const CATEGORIES = {
@@ -44,11 +44,16 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
     interest_rate: '',
     original_loan_amount: '',
     monthly_payment: '',
-    interest_rate_apr: ''
+    interest_rate_apr: '',
+    account_selection: ''
   });
 
+  const { accounts, refreshAccounts } = useAccounts();
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
+
+  const filteredAccounts = accounts?.filter(acc => acc.name.toLowerCase().includes(formData.account_selection.toLowerCase())) || [];
 
   useEffect(() => {
     if ((formData.category === 'EQUITY' || formData.category === 'CRYPTO') && formData.purchase_price && formData.holdings) {
@@ -61,8 +66,10 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
 
   // Reset form when modal opens/closes
   useEffect(() => {
-    if (isOpen && initialData) {
-      setFormData({
+    if (isOpen) {
+      refreshAccounts();
+      if (initialData) {
+        setFormData({
         name: initialData.name || '',
         value: initialData.current_value || '',
         baseType: initialData.is_liability ? 'liability' : 'asset',
@@ -78,16 +85,18 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
         interest_rate: initialData.attributes?.interest_rate || '',
         original_loan_amount: initialData.attributes?.original_loan_amount || '',
         monthly_payment: initialData.attributes?.monthly_payment || '',
-        interest_rate_apr: initialData.attributes?.interest_rate_apr || ''
+        interest_rate_apr: initialData.attributes?.interest_rate_apr || '',
+        account_selection: accounts?.find(a => a.id === initialData.attributes?.account_id)?.name || ''
       });
       setErrors({});
+      }
     } else if (!isOpen) {
       setFormData({
-        name: '', value: '', baseType: '', category: '', institution: '', apy: '', address: '', property_tax_annual: '', ticker: '', holdings: '', purchase_price: '', date_purchased: '', interest_rate: '', original_loan_amount: '', monthly_payment: '', interest_rate_apr: ''
+        name: '', value: '', baseType: '', category: '', institution: '', apy: '', address: '', property_tax_annual: '', ticker: '', holdings: '', purchase_price: '', date_purchased: '', interest_rate: '', original_loan_amount: '', monthly_payment: '', interest_rate_apr: '', account_selection: ''
       });
       setErrors({});
     }
-  }, [isOpen]);
+  }, [isOpen, initialData]);
 
   const validateStep = (step) => {
     const newErrors = {};
@@ -138,6 +147,8 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
           } else {
             const isDuplicateTicker = !allowDuplicates && existingItems.some(item => 
               item.attributes?.ticker?.toLowerCase() === formData.ticker.trim().toLowerCase() && 
+              // Need to allow same ticker in different accounts even if allowDuplicates is false?
+              // The Setting says "Allow Duplicate Line Items". If false, we strictly enforce it globally.
               (!isEditing || item.id !== initialData.id)
             );
             if (isDuplicateTicker) newErrors.ticker = 'Item already exists.';
@@ -201,6 +212,22 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
         payload.attributes.holdings = Number(formData.holdings);
         payload.attributes.purchase_price = Number(formData.purchase_price);
         payload.attributes.date_purchased = formData.date_purchased;
+
+        if (formData.account_selection && formData.account_selection.trim().toLowerCase() !== 'uncategorized') {
+          const accName = formData.account_selection.trim();
+          const existingAcc = accounts.find(a => a.name.toLowerCase() === accName.toLowerCase());
+          if (existingAcc) {
+            payload.attributes.account_id = existingAcc.id;
+          } else {
+            // Create new account
+            const newAccParams = { name: accName, type: formData.category === 'EQUITY' ? 'BROKERAGE' : 'CRYPTO_WALLET' };
+            const newAcc = await createAccount(newAccParams);
+            payload.attributes.account_id = newAcc.id;
+            refreshAccounts();
+          }
+        } else {
+          payload.attributes.account_id = null; // Uncategorized
+        }
       } else if (formData.category === 'MORTGAGE') {
         payload.attributes.interest_rate = Number(formData.interest_rate);
         payload.attributes.original_loan_amount = Number(formData.original_loan_amount);
@@ -338,7 +365,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
 
                 {/* Step 3: Details */}
                 <Step>
-                  <div className="py-6 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
+                  <div className="py-6 max-h-[75vh] overflow-y-auto pr-2 custom-scrollbar">
                     <h2 className="text-2xl font-bold text-white mb-6">{isEditing ? 'Update Details' : 'Enter Details'}</h2>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4">
@@ -403,6 +430,70 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
 
                       {(formData.category === 'EQUITY' || formData.category === 'CRYPTO') && (
                         <>
+                          <div className="col-span-1 md:col-span-2 mb-4 relative z-50">
+                            <label className="block text-sm font-medium text-slate-300 mb-1 flex items-center gap-1">
+                              Account Assignment (Optional)
+                            </label>
+                            <div className="relative">
+                              <input 
+                                type="text"
+                                value={formData.account_selection}
+                                onChange={(e) => {
+                                  setFormData(p => ({ ...p, account_selection: e.target.value }));
+                                  setIsAccountDropdownOpen(true);
+                                }}
+                                onFocus={() => setIsAccountDropdownOpen(true)}
+                                onBlur={() => setTimeout(() => setIsAccountDropdownOpen(false), 150)}
+                                placeholder="Select or type to create new..."
+                                className="w-full bg-slate-900 border rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 border-slate-700/50 focus:border-indigo-500 transition-all shadow-inner [color-scheme:dark]"
+                              />
+                              <ChevronDown className={`absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 transition-transform pointer-events-none ${isAccountDropdownOpen ? 'rotate-180' : ''}`} />
+                            </div>
+                            
+                            <AnimatePresence>
+                              {isAccountDropdownOpen && (
+                                <motion.div
+                                  initial={{ opacity: 0, y: -10 }}
+                                  animate={{ opacity: 1, y: 0 }}
+                                  exit={{ opacity: 0, y: -10 }}
+                                  className="absolute top-[82px] left-0 w-full bg-slate-800 border border-slate-700/80 rounded-xl shadow-[0_10px_40px_-10px_rgba(0,0,0,0.5)] overflow-hidden max-h-60 overflow-y-auto custom-scrollbar z-50 divide-y divide-slate-700/50"
+                                >
+                                  <button
+                                    type="button"
+                                    onMouseDown={(e) => e.preventDefault()}
+                                    onClick={() => {
+                                      setFormData(p => ({ ...p, account_selection: 'Uncategorized' }));
+                                      setIsAccountDropdownOpen(false);
+                                    }}
+                                    className="w-full text-left px-4 py-3 text-slate-300 hover:bg-slate-700 hover:text-white transition-colors"
+                                  >
+                                    Uncategorized
+                                  </button>
+                                  {filteredAccounts.map(acc => (
+                                    <button
+                                      key={acc.id}
+                                      type="button"
+                                      onMouseDown={(e) => e.preventDefault()}
+                                      onClick={() => {
+                                        setFormData(p => ({ ...p, account_selection: acc.name }));
+                                        setIsAccountDropdownOpen(false);
+                                      }}
+                                      className="w-full text-left px-4 py-3 text-slate-300 hover:bg-slate-700 hover:text-white transition-colors"
+                                    >
+                                      {acc.name}
+                                    </button>
+                                  ))}
+                                  {formData.account_selection && !filteredAccounts.some(a => a.name.toLowerCase() === formData.account_selection.trim().toLowerCase()) && formData.account_selection.toLowerCase() !== 'uncategorized' && (
+                                    <div className="px-4 py-3 text-slate-400 italic bg-slate-800/80">
+                                      Create new account: <span className="font-semibold text-white">"{formData.account_selection}"</span>
+                                    </div>
+                                  )}
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                            <p className="text-xs text-slate-500 mt-1.5 pl-1">Group assets together. If the name doesn't exist, we'll create it.</p>
+                          </div>
+                          
                           <ValidatedInput label="Ticker" required placeholder={formData.category === 'CRYPTO' ? "e.g., BTC" : "e.g., VOO"} value={formData.ticker} onChange={(val) => { setFormData(p => ({ ...p, ticker: val })); setErrors(p => ({ ...p, ticker: null })); }} error={errors.ticker} />
                           <ValidatedInput label={formData.category === 'CRYPTO' ? "Quantity" : "Number of Shares"} required type="number" placeholder="10.5" value={formData.holdings} onChange={(val) => { setFormData(p => ({ ...p, holdings: val })); setErrors(p => ({ ...p, holdings: null })) }} error={errors.holdings} />
 

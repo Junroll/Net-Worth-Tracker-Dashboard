@@ -1,6 +1,6 @@
 import React from 'react';
 import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid } from 'recharts';
-import { ChevronDown, ChevronUp, TrendingUp, TrendingDown } from 'lucide-react';
+import { ChevronDown, ChevronUp, ChevronRight, TrendingUp, TrendingDown, Folder } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { generateTickerColor } from '../lib/utils';
 
@@ -118,7 +118,111 @@ const StockPerformanceGraph = ({ history, color, timeFrame = '1M', isEquity = tr
     );
 };
 
-export const EquitiesTable = ({ holdings = [], focusedTicker, onTickerFocus, timeFrame = '1M' }) => {
+export const EquitiesTable = ({ holdings = [], accounts = [], focusedTicker, onTickerFocus, timeFrame = '1M' }) => {
+    const [expandedAccounts, setExpandedAccounts] = React.useState({});
+
+    const { groupedItems, ungroupedItems } = React.useMemo(() => {
+        const grouped = {};
+        const ungrouped = [];
+
+        holdings.forEach(item => {
+            const accId = item.account_id;
+            const acc = accounts?.find(a => a.id === accId);
+            if (accId && acc) {
+                if (!grouped[accId]) {
+                    grouped[accId] = { account: acc, items: [], totalValue: 0, totalPnl: 0, totalCost: 0 };
+                }
+                grouped[accId].items.push(item);
+                grouped[accId].totalValue += (item.quantity * item.current_price);
+                grouped[accId].totalCost += (item.quantity * item.purchase_price);
+                grouped[accId].totalPnl += item.pnl;
+            } else {
+                ungrouped.push(item);
+            }
+        });
+        
+        return { groupedItems: grouped, ungroupedItems: ungrouped };
+    }, [holdings, accounts]);
+
+    const renderRow = (h, idx, isGrouped = false) => {
+        const isExpanded = focusedTicker === h.id;
+        const color = generateTickerColor(h.id || idx);
+        const pnlPositive = h.pnl >= 0;
+        const totalCost = h.quantity * h.purchase_price;
+        const marketValue = h.quantity * h.current_price;
+
+        return (
+            <React.Fragment key={h.id}>
+                <tr
+                    onClick={() => onTickerFocus(isExpanded ? null : h.id)}
+                    className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${isExpanded ? 'bg-indigo-500/10' : 'hover:bg-white/5'}`}
+                >
+                    <td className={`p-4 text-slate-500 ${isGrouped ? 'pl-10' : ''}`}>
+                        {isExpanded
+                            ? <ChevronUp className="h-4 w-4" />
+                            : <ChevronDown className="h-4 w-4" />
+                        }
+                    </td>
+                    <td className="p-4 font-medium flex items-center gap-2">
+                        {isGrouped && <div className="w-1.5 h-1.5 rounded-full bg-slate-600 mr-1"></div>}
+                        {h.name}
+                        {Object.keys(groupedItems).length > 0 && !isGrouped && (
+                            <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded border border-slate-700 ml-2">[Ungrouped]</span>
+                        )}
+                    </td>
+                    <td className="p-4">
+                        <span
+                            className="px-2 py-1 rounded text-xs font-mono font-bold"
+                            style={{ backgroundColor: `${color}20`, color }}
+                        >
+                            {h.ticker}
+                        </span>
+                    </td>
+                    <td className="p-4 text-slate-300 font-mono">{h.quantity}</td>
+                    <td className="p-4 font-mono text-slate-400">{formatCurrency(h.purchase_price)}</td>
+                    <td className="p-4 font-mono">{formatCurrency(h.current_price)}</td>
+                    <td className="p-4 font-mono text-slate-400">{formatCurrency(totalCost)}</td>
+                    <td className="p-4 font-mono">{formatCurrency(marketValue)}</td>
+                    <td className="p-4 font-mono">
+                        <span className={`inline-flex items-center gap-1 ${pnlPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            {pnlPositive
+                                ? <TrendingUp className="h-3.5 w-3.5" />
+                                : <TrendingDown className="h-3.5 w-3.5" />
+                            }
+                            {formatCurrency(Math.abs(h.pnl))}
+                            <span className="text-xs text-slate-500 ml-1">({pnlPositive ? '+' : ''}{h.pnl_pct}%)</span>
+                        </span>
+                    </td>
+                    <td className="p-4 text-slate-500">
+                        {h.date_purchased ? new Date(h.date_purchased.includes('T') ? h.date_purchased : `${h.date_purchased}T00:00:00`).toLocaleDateString() : 'N/A'}
+                    </td>
+                </tr>
+                <AnimatePresence>
+                    {isExpanded && (
+                        <tr>
+                            <td colSpan="10" className="p-0">
+                                <motion.div
+                                    initial={{ height: 0, opacity: 0 }}
+                                    animate={{ height: 'auto', opacity: 1 }}
+                                    exit={{ height: 0, opacity: 0 }}
+                                    transition={{ duration: 0.3, ease: 'easeInOut' }}
+                                    className="overflow-hidden"
+                                >
+                                    <div className="px-6 py-4 bg-[#0a0a18] border-b border-[#392e4e]/30">
+                                        <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">
+                                            {h.ticker} — Performance
+                                        </p>
+                                        <StockPerformanceGraph history={h.history} color={color} timeFrame={timeFrame} isEquity={true} />
+                                    </div>
+                                </motion.div>
+                            </td>
+                        </tr>
+                    )}
+                </AnimatePresence>
+            </React.Fragment>
+        );
+    };
+
     return (
         <div className="bg-[#060010] border border-[#392e4e] rounded-2xl overflow-hidden">
             <table className="w-full text-left border-collapse">
@@ -137,78 +241,42 @@ export const EquitiesTable = ({ holdings = [], focusedTicker, onTickerFocus, tim
                     </tr>
                 </thead>
                 <tbody>
-                    {holdings.map((h, idx) => {
-                        const isExpanded = focusedTicker === h.ticker;
-                        const color = generateTickerColor(idx);
-                        const pnlPositive = h.pnl >= 0;
-                        const totalCost = h.quantity * h.purchase_price;
-                        const marketValue = h.quantity * h.current_price;
-
+                    {Object.values(groupedItems).map(group => {
+                        const pnlPositive = group.totalPnl >= 0;
+                        const pnlPct = group.totalCost ? ((group.totalPnl / group.totalCost) * 100) : 0;
                         return (
-                            <React.Fragment key={h.ticker}>
-                                <tr
-                                    onClick={() => onTickerFocus(isExpanded ? null : h.ticker)}
-                                    className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${isExpanded ? 'bg-indigo-500/10' : 'hover:bg-white/5'}`}
+                            <React.Fragment key={`acc-${group.account.id}`}>
+                                <tr 
+                                    className="border-b border-[#392e4e]/50 cursor-pointer bg-[#0f0a1d] hover:bg-slate-800/50 transition-colors"
+                                    onClick={() => setExpandedAccounts(p => ({ ...p, [group.account.id]: !p[group.account.id] }))}
                                 >
-                                    <td className="p-4 text-slate-500">
-                                        {isExpanded
-                                            ? <ChevronUp className="h-4 w-4" />
-                                            : <ChevronDown className="h-4 w-4" />
-                                        }
+                                    <td colSpan="6" className="p-4">
+                                        <div className="flex items-center gap-3">
+                                            <button className="p-1 hover:bg-white/10 rounded transition-colors">
+                                                {expandedAccounts[group.account.id] ? <ChevronDown className="w-5 h-5 text-slate-300" /> : <ChevronRight className="w-5 h-5 text-slate-500" />}
+                                            </button>
+                                            <Folder className="w-5 h-5 text-indigo-400" />
+                                            <span className="font-bold text-slate-200">{group.account.name}</span>
+                                            <span className="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded shadow-sm">{group.items.length} items</span>
+                                        </div>
                                     </td>
-                                    <td className="p-4 font-medium">{h.name}</td>
-                                    <td className="p-4">
-                                        <span
-                                            className="px-2 py-1 rounded text-xs font-mono font-bold"
-                                            style={{ backgroundColor: `${color}20`, color }}
-                                        >
-                                            {h.ticker}
-                                        </span>
-                                    </td>
-                                    <td className="p-4 text-slate-300 font-mono">{h.quantity}</td>
-                                    <td className="p-4 font-mono text-slate-400">{formatCurrency(h.purchase_price)}</td>
-                                    <td className="p-4 font-mono">{formatCurrency(h.current_price)}</td>
-                                    <td className="p-4 font-mono text-slate-400">{formatCurrency(totalCost)}</td>
-                                    <td className="p-4 font-mono">{formatCurrency(marketValue)}</td>
+                                    <td className="p-4 font-mono text-slate-400">{formatCurrency(group.totalCost)}</td>
+                                    <td className="p-4 font-mono font-bold text-indigo-300">{formatCurrency(group.totalValue)}</td>
                                     <td className="p-4 font-mono">
                                         <span className={`inline-flex items-center gap-1 ${pnlPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                            {pnlPositive
-                                                ? <TrendingUp className="h-3.5 w-3.5" />
-                                                : <TrendingDown className="h-3.5 w-3.5" />
-                                            }
-                                            {formatCurrency(Math.abs(h.pnl))}
-                                            <span className="text-xs text-slate-500 ml-1">({pnlPositive ? '+' : ''}{h.pnl_pct}%)</span>
+                                            {pnlPositive ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
+                                            {formatCurrency(Math.abs(group.totalPnl))}
+                                            <span className="text-xs text-slate-500 ml-1">({pnlPositive ? '+' : ''}{pnlPct.toFixed(2)}%)</span>
                                         </span>
                                     </td>
-                                    <td className="p-4 text-slate-500">
-                                        {h.date_purchased ? new Date(h.date_purchased.includes('T') ? h.date_purchased : `${h.date_purchased}T00:00:00`).toLocaleDateString() : 'N/A'}
-                                    </td>
+                                    <td className="p-4"></td>
                                 </tr>
-                                <AnimatePresence>
-                                    {isExpanded && (
-                                        <tr>
-                                            <td colSpan="10" className="p-0">
-                                                <motion.div
-                                                    initial={{ height: 0, opacity: 0 }}
-                                                    animate={{ height: 'auto', opacity: 1 }}
-                                                    exit={{ height: 0, opacity: 0 }}
-                                                    transition={{ duration: 0.3, ease: 'easeInOut' }}
-                                                    className="overflow-hidden"
-                                                >
-                                                    <div className="px-6 py-4 bg-[#0a0a18] border-b border-[#392e4e]/30">
-                                                        <p className="text-xs text-slate-500 uppercase tracking-wider mb-2">
-                                                            {h.ticker} — Performance
-                                                        </p>
-                                                        <StockPerformanceGraph history={h.history} color={color} timeFrame={timeFrame} isEquity={true} />
-                                                    </div>
-                                                </motion.div>
-                                            </td>
-                                        </tr>
-                                    )}
-                                </AnimatePresence>
+                                {expandedAccounts[group.account.id] && group.items.map((h, i) => renderRow(h, i, true))}
                             </React.Fragment>
                         );
                     })}
+
+                    {ungroupedItems.map((h, i) => renderRow(h, i, false))}
                     {holdings.length === 0 && (
                         <tr>
                             <td colSpan="10" className="p-8 text-center text-slate-500">

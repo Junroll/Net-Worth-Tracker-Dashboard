@@ -16,6 +16,21 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [0.12.0] - 2026-04-07
+### Added
+- Implemented global Account Grouping architecture natively across all overarching tables (`Holdings.jsx`, `EquitiesTable.jsx`, `CryptoTable.jsx`), replacing flattened item logs with highly legible and collapsible UI folders mapping securely to discrete user accounts.
+- Engineered dedicated `/accounts` CRUD API utilizing SQLAlchemy ORM to safely scale generic account objects bound to `LedgerItems` schemas.
+- Re-architected generic `LedgerItem` schema tracking payload to securely accept an `account_id`.
+
+### Changed
+- Refactored frontend table rows to map directly off discrete `holding.id` datasets instead of `ticker` definitions to permit structural tracking of decoupled identical shares (e.g., tracking "VOO" natively inside multiple different Brokerage or IRA accounts).
+- Resolved massive `O(N)` backend lookup bottlenecks globally across `market.py` and `crypto.py`. Replaced iterative Python fetching loops resolving DB elements one-by-one with massively batched SQLAlchemy `in_` queries natively pooling aggregated history arrays securely from local RAM maps.
+- Implemented native React `useMemo` hooks structurally caching generic item loop folders locally to actively suppress infinite virtual-dom teardowns when rendering heavy multi-layered Account table maps.
+
+### Fixed
+- Fixed critical state regressions inside `DetailedEquityGraph.jsx` where map tooltips and focus tracking colors disconnected due to decoupled `ticker` groupings. Overrode `dataKey` render mappings natively securely tracking absolute subset IDs.
+- Realigned `ConfirmModal.jsx` within the overarching `/settings` duplicates toggle page seamlessly resolving an inaccurate "Delete Item" rendering text fallback mapping to appropriate warning strings.
+
 ## [0.11.5] - 2026-04-07
 ### Added
 - Added a dedicated "UI Customizations" submenu within settings to locally configure thematic visuals.

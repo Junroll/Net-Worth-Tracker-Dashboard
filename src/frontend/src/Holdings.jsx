@@ -3,18 +3,24 @@ import { WealthDistributionChart } from "./components/WealthDistributionChart";
 import { EquityGraph } from "./components/EquityGraph";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
-import { Plus, Edit2, Trash2, ChevronDown } from "lucide-react";
+import { Plus, Edit2, Trash2, ChevronDown, ChevronRight, Folder } from "lucide-react";
 import { AddItemModal } from "./components/ui/AddItemModal";
 import { ConfirmModal } from "./components/ui/ConfirmModal";
 import { useSettings } from "./lib/SettingsContext";
+import { useAccounts, deleteAccount } from "./lib/api";
+import React from 'react';
 
 export default function Holdings() {
   const { settings } = useSettings();
   const { data, distribution, refresh } = useMarketData();
+  const { accounts, refreshAccounts } = useAccounts();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedRow, setSelectedRow] = useState(null);
+  const [selectedAccountRow, setSelectedAccountRow] = useState(null);
+  const [deleteTargetType, setDeleteTargetType] = useState(null); 
+  const [expandedAccounts, setExpandedAccounts] = useState({});
   const [timeFrame, setTimeFrame] = useState('1M');
   const [historyData, setHistoryData] = useState([]);
   const [filterType, setFilterType] = useState('All');
@@ -133,23 +139,61 @@ export default function Holdings() {
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value || 0);
 
   const handleDeleteClick = () => {
-    if (!selectedRow) return;
-    setIsDeleteModalOpen(true);
+    if (selectedRow) {
+      setDeleteTargetType('item');
+      setIsDeleteModalOpen(true);
+    } else if (selectedAccountRow) {
+      setDeleteTargetType('account');
+      setIsDeleteModalOpen(true);
+    }
   };
 
   const confirmDelete = async () => {
-    if (!selectedRow) return;
     setIsDeleting(true);
     try {
-      await deleteLedgerItem(selectedRow);
-      setSelectedRow(null);
-      refresh();
+      if (deleteTargetType === 'item' && selectedRow) {
+        await deleteLedgerItem(selectedRow);
+        setSelectedRow(null);
+        refresh();
+      } else if (deleteTargetType === 'account' && selectedAccountRow) {
+        await deleteAccount(selectedAccountRow);
+        setSelectedAccountRow(null);
+        refreshAccounts();
+        refresh(); // Refresh items because their account_id was nullified
+      }
       setIsDeleteModalOpen(false);
     } catch (e) {
-      console.error("Failed to delete item", e);
+      console.error("Failed to delete", e);
     } finally {
       setIsDeleting(false);
     }
+  };
+
+  // Group items by Account
+  const { groupedItems, ungroupedItems } = React.useMemo(() => {
+    const grouped = {};
+    const ungrouped = [];
+
+    filteredItems.forEach(item => {
+      const accId = item.attributes?.account_id;
+      const acc = accounts?.find(a => a.id === accId);
+      if (accId && acc) {
+        if (!grouped[accId]) {
+          grouped[accId] = { account: acc, items: [], total: 0 };
+        }
+        grouped[accId].items.push(item);
+        grouped[accId].total += item.current_value || 0;
+      } else {
+        ungrouped.push(item);
+      }
+    });
+    
+    return { groupedItems: grouped, ungroupedItems: ungrouped };
+  }, [filteredItems, accounts]);
+
+  const toggleAccountExpand = (accId, e) => {
+    e.stopPropagation();
+    setExpandedAccounts(prev => ({ ...prev, [accId]: !prev[accId] }));
   };
 
   // Derive sums
@@ -248,8 +292,8 @@ export default function Holdings() {
             <div className="flex gap-4">
               <button
                 onClick={handleDeleteClick}
-                disabled={!selectedRow}
-                className={`p-3 rounded-xl border transition-all flex items-center gap-2 h-[50px] ${selectedRow ? 'bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 border-rose-500/30' : 'bg-slate-800/50 text-slate-500 border-slate-700/50 cursor-not-allowed'}`}
+                disabled={!selectedRow && !selectedAccountRow}
+                className={`p-3 rounded-xl border transition-all flex items-center gap-2 h-[50px] ${(selectedRow || selectedAccountRow) ? 'bg-rose-500/20 hover:bg-rose-500/40 text-rose-300 border-rose-500/30' : 'bg-slate-800/50 text-slate-500 border-slate-700/50 cursor-not-allowed'}`}
               >
                 <Trash2 className="h-5 w-5" /> Delete Selected
               </button>
@@ -261,8 +305,8 @@ export default function Holdings() {
                 <Edit2 className="h-5 w-5" /> Update Selected
               </button>
             </div>
-            {!selectedRow && (
-              <p className="text-xs text-slate-500 text-center mt-1 w-full">Select an entry to update or delete.</p>
+            {(!selectedRow && !selectedAccountRow) && (
+              <p className="text-xs text-slate-500 text-center mt-1 w-full">Select an entry or account to update or delete.</p>
             )}
           </div>
           <button
@@ -290,13 +334,64 @@ export default function Holdings() {
             </tr>
           </thead>
           <tbody>
-            {filteredItems.map((item) => (
+            {Object.values(groupedItems).map(group => (
+              <React.Fragment key={`acc-${group.account.id}`}>
+                <tr
+                  onClick={() => { setSelectedAccountRow(group.account.id === selectedAccountRow ? null : group.account.id); setSelectedRow(null); }}
+                  className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${selectedAccountRow === group.account.id ? 'bg-indigo-500/20' : 'bg-[#0f0a1d] hover:bg-slate-800/50'}`}
+                >
+                  <td colSpan="3" className="p-4">
+                    <div className="flex items-center gap-3">
+                      <button onClick={(e) => toggleAccountExpand(group.account.id, e)} className="p-1 hover:bg-white/10 rounded transition-colors">
+                        {expandedAccounts[group.account.id] ? <ChevronDown className="w-5 h-5 text-slate-300" /> : <ChevronRight className="w-5 h-5 text-slate-500" />}
+                      </button>
+                      <Folder className="w-5 h-5 text-indigo-400" />
+                      <span className="font-bold text-slate-200">{group.account.name}</span>
+                      <span className="text-xs bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded shadow-sm">{group.items.length} items</span>
+                    </div>
+                  </td>
+                  <td className="p-4 font-mono font-bold text-indigo-300">{formatCurrency(group.total)}</td>
+                  <td className="p-4"></td>
+                </tr>
+                {expandedAccounts[group.account.id] && group.items.map(item => (
+                  <tr
+                    key={item.id}
+                    onClick={() => { setSelectedRow(item.id === selectedRow ? null : item.id); setSelectedAccountRow(null); }}
+                    className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${selectedRow === item.id ? 'bg-indigo-500/20' : 'hover:bg-white/5'}`}
+                  >
+                    <td className="p-4 pl-14 flex items-center gap-2">
+                       <div className="w-1.5 h-1.5 rounded-full bg-slate-600"></div>
+                       {item.name}
+                    </td>
+                    <td className="p-4">
+                      <span className={`px-2 py-1 rounded text-xs ${item.is_liability ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                        {item.is_liability ? 'Liability' : 'Asset'}
+                      </span>
+                    </td>
+                    <td className="p-4 text-slate-400 capitalize">{item.category?.replace(/_/g, ' ').toLowerCase() || 'N/A'}</td>
+                    <td className="p-4 font-mono">{formatCurrency(item.current_value)}</td>
+                    <td className="p-4 text-slate-500">
+                      {item.attributes?.date_purchased 
+                        ? new Date(item.attributes.date_purchased.includes('T') ? item.attributes.date_purchased : `${item.attributes.date_purchased}T00:00:00`).toLocaleDateString() 
+                        : (item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A')}
+                    </td>
+                  </tr>
+                ))}
+              </React.Fragment>
+            ))}
+
+            {ungroupedItems.map((item) => (
               <tr
                 key={item.id}
-                onClick={() => setSelectedRow(item.id === selectedRow ? null : item.id)}
+                onClick={() => { setSelectedRow(item.id === selectedRow ? null : item.id); setSelectedAccountRow(null); }}
                 className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${selectedRow === item.id ? 'bg-indigo-500/20' : 'hover:bg-white/5'}`}
               >
-                <td className="p-4">{item.name}</td>
+                <td className="p-4 flex items-center gap-2">
+                  {item.name}
+                  {Object.keys(groupedItems).length > 0 && item.category === 'EQUITY' && (
+                    <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded border border-slate-700">[Ungrouped]</span>
+                  )}
+                </td>
                 <td className="p-4">
                   <span className={`px-2 py-1 rounded text-xs ${item.is_liability ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
                     {item.is_liability ? 'Liability' : 'Asset'}
@@ -327,6 +422,7 @@ export default function Holdings() {
         onClose={() => setIsModalOpen(false)}
         onSuccess={() => {
           refresh();
+          refreshAccounts();
           setSelectedRow(null);
         }}
         initialData={selectedItemData}
@@ -338,8 +434,13 @@ export default function Holdings() {
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
         onConfirm={confirmDelete}
-        title="Delete Item"
-        message={`Are you sure you want to permanently delete ${selectedItemData?.name || 'this item'}? This action cannot be undone.`}
+        title={deleteTargetType === 'account' ? "Ungroup Account" : "Delete Item"}
+        message={
+          deleteTargetType === 'account'
+            ? `Are you sure you want to delete the account "${accounts?.find(a => a.id === selectedAccountRow)?.name}"? Your underlying equities will NOT be deleted, but they will become [Ungrouped] reverting to their default state.`
+            : `Are you sure you want to permanently delete ${selectedItemData?.name || 'this item'}? This action cannot be undone.`
+        }
+        confirmText={deleteTargetType === 'account' ? 'Ungroup' : 'Delete'}
         isDeleting={isDeleting}
       />
 

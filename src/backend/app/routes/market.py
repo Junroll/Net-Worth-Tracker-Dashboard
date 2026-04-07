@@ -88,8 +88,11 @@ TIMEFRAME_DAYS = {
     "15Y": 5475,
 }
 
-def get_downsampled_history(db: Session, ticker: str, timeframe: str) -> list:
-    """Fetch and downsample historical data for a ticker."""
+def get_downsampled_history(db: Session, tickers: list[str], timeframe: str, is_crypto: bool = False) -> dict[str, list]:
+    """Fetch and downsample historical data for a list of tickers in a single bulk query."""
+    if not tickers:
+        return {}
+
     eastern = pytz.timezone('US/Eastern')
     now = datetime.now(eastern)
     
@@ -113,72 +116,84 @@ def get_downsampled_history(db: Session, ticker: str, timeframe: str) -> list:
     else:
         start_date = now - timedelta(days=TIMEFRAME_DAYS[timeframe])
         
-    query = db.query(EquityHistory).filter(
-        EquityHistory.ticker == ticker,
-        EquityHistory.date >= start_date.astimezone(pytz.utc)
+    HistoryModel = CryptoHistory if is_crypto else EquityHistory
+
+    query = db.query(HistoryModel).filter(
+        HistoryModel.ticker.in_(tickers),
+        HistoryModel.date >= start_date.astimezone(pytz.utc)
     )
     
     if timeframe == "1D":
-        query = query.filter(EquityHistory.date <= end_date.astimezone(pytz.utc))
+        query = query.filter(HistoryModel.date <= end_date.astimezone(pytz.utc))
         
-    records = query.order_by(EquityHistory.date.asc()).all()
+    records = query.order_by(HistoryModel.date.asc()).all()
     
-    if not records:
-        return []
-
-    downsampled = {}
-    
+    records_by_ticker = {t: [] for t in tickers}
     for r in records:
-        dt = r.date.astimezone(eastern) if r.date.tzinfo else pytz.utc.localize(r.date).astimezone(eastern)
-        
-        if timeframe == "1D":
-             key = dt.strftime('%Y-%m-%d %H:%M')
-        elif timeframe == "1W":
-             key = dt.strftime('%Y-%m-%d %H:00')
-        elif timeframe in ["1M", "6M", "YTD", "1Y"]:
-             key = dt.strftime('%Y-%m-%d')
-        elif timeframe == "5Y":
-             key = dt.strftime('%Y-%W')
-        else: # 15Y
-             key = dt.strftime('%Y-%m')
-             
-        downsampled[key] = {
-             "date": dt.isoformat(),
-             "close": round(r.close_price, 2)
-        }
-        
-    sorted_keys = sorted(downsampled.keys())
-    
-    if timeframe == "1W" and sorted_keys:
-        try:
-            first_dt = datetime.fromisoformat(downsampled[sorted_keys[0]]["date"])
-            last_dt = datetime.fromisoformat(downsampled[sorted_keys[-1]]["date"])
-            if first_dt.tzinfo is None: first_dt = eastern.localize(first_dt)
-            if last_dt.tzinfo is None: last_dt = eastern.localize(last_dt)
-            
-            first_dt = first_dt.replace(minute=0, second=0, microsecond=0)
-            last_dt = last_dt.replace(minute=0, second=0, microsecond=0)
-            
-            curr = first_dt
-            last_close = downsampled[sorted_keys[0]]["close"]
-            padded = {}
-            
-            while curr <= last_dt:
-                if curr.weekday() < 5 and 9 <= curr.hour <= 16:
-                    key = curr.strftime('%Y-%m-%d %H:00')
-                    if key in downsampled:
-                        last_close = downsampled[key]["close"]
-                        padded[key] = downsampled[key]
-                    else:
-                        padded[key] = {"date": curr.isoformat(), "close": last_close}
-                curr += timedelta(hours=1)
-                
-            sorted_keys = sorted(padded.keys())
-            return [padded[k] for k in sorted_keys]
-        except Exception:
-            pass
+        records_by_ticker[r.ticker].append(r)
 
-    return [downsampled[k] for k in sorted_keys]
+    results = {}
+    for t in tickers:
+        ticker_records = records_by_ticker[t]
+        if not ticker_records:
+            results[t] = []
+            continue
+
+        downsampled = {}
+        for r in ticker_records:
+            dt = r.date.astimezone(eastern) if r.date.tzinfo else pytz.utc.localize(r.date).astimezone(eastern)
+            
+            if timeframe == "1D":
+                key = dt.strftime('%Y-%m-%d %H:%M')
+            elif timeframe == "1W":
+                key = dt.strftime('%Y-%m-%d %H:00')
+            elif timeframe in ["1M", "6M", "YTD", "1Y"]:
+                key = dt.strftime('%Y-%m-%d')
+            elif timeframe == "5Y":
+                key = dt.strftime('%Y-%W')
+            else: # 15Y
+                key = dt.strftime('%Y-%m')
+                
+            downsampled[key] = {
+                "date": dt.isoformat(),
+                "close": round(r.close_price, 2)
+            }
+            
+        sorted_keys = sorted(downsampled.keys())
+    
+        if timeframe == "1W" and sorted_keys:
+            try:
+                first_dt = datetime.fromisoformat(downsampled[sorted_keys[0]]["date"])
+                last_dt = datetime.fromisoformat(downsampled[sorted_keys[-1]]["date"])
+                if first_dt.tzinfo is None: first_dt = eastern.localize(first_dt)
+                if last_dt.tzinfo is None: last_dt = eastern.localize(last_dt)
+                
+                first_dt = first_dt.replace(minute=0, second=0, microsecond=0)
+                last_dt = last_dt.replace(minute=0, second=0, microsecond=0)
+                
+                curr = first_dt
+                last_close = downsampled[sorted_keys[0]]["close"]
+                padded = {}
+                
+                while curr <= last_dt:
+                    if curr.weekday() < 5 and 9 <= curr.hour <= 16:
+                        key = curr.strftime('%Y-%m-%d %H:00')
+                        if key in downsampled:
+                            last_close = downsampled[key]["close"]
+                            padded[key] = downsampled[key]
+                        else:
+                            padded[key] = {"date": curr.isoformat(), "close": last_close}
+                    curr += timedelta(hours=1)
+                    
+                sorted_keys = sorted(padded.keys())
+                results[t] = [padded[k] for k in sorted_keys]
+                continue
+            except Exception:
+                pass
+
+        results[t] = [downsampled[k] for k in sorted_keys]
+        
+    return results
 
 
 @router.get("/equities/total-history")
@@ -193,6 +208,9 @@ def get_total_equity_history(timeframe: str = Query("1M"), db: Session = Depends
     
     all_histories = []
     unique_dates = set()
+    
+    tickers = list(set([item.attributes.get("ticker", "") for item in items if item.attributes.get("ticker")]))
+    batch_history = get_downsampled_history(db, tickers, timeframe)
     
     for item in items:
         ticker = item.attributes.get("ticker")
@@ -214,7 +232,7 @@ def get_total_equity_history(timeframe: str = Query("1M"), db: Session = Depends
             eastern = pytz.timezone('US/Eastern')
             dp = eastern.localize(dp)
         
-        history = get_downsampled_history(db, ticker, timeframe)
+        history = batch_history.get(ticker, [])
         for point in history:
             unique_dates.add(point["date"])
             
@@ -257,6 +275,9 @@ def get_investments_history(timeframe: str = Query("1M"), db: Session = Depends(
         LedgerItem.category == LedgerItemType.EQUITY,
     ).all()
 
+    tickers = list(set([item.attributes.get("ticker", "") for item in items if item.attributes.get("ticker")]))
+    batch_history = get_downsampled_history(db, tickers, timeframe)
+
     holdings = []
     for idx, item in enumerate(items):
         attrs = item.attributes or {}
@@ -267,14 +288,16 @@ def get_investments_history(timeframe: str = Query("1M"), db: Session = Depends(
         quantity = attrs.get("holdings", 1.0)
         purchase_price = attrs.get("purchase_price", item.value / max(quantity, 1))
         date_purchased = attrs.get("date_purchased") or (item.created_at.date().isoformat() if item.created_at else None)
+        account_id = attrs.get("account_id")
 
-        history = get_downsampled_history(db, ticker, timeframe)
+        history = batch_history.get(ticker, [])
 
         current_price = history[-1]["close"] if history else purchase_price
         pnl = round((current_price - purchase_price) * quantity, 2)
         pnl_pct = round(((current_price - purchase_price) / purchase_price) * 100, 2) if purchase_price else 0
 
         holdings.append({
+            "id": item.id,
             "name": item.name,
             "ticker": ticker,
             "quantity": quantity,
@@ -283,6 +306,7 @@ def get_investments_history(timeframe: str = Query("1M"), db: Session = Depends(
             "pnl": pnl,
             "pnl_pct": pnl_pct,
             "date_purchased": date_purchased,
+            "account_id": account_id,
             "history": history,
         })
 

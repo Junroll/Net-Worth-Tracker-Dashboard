@@ -72,7 +72,7 @@ export function SettingsProvider({ children }) {
             }
         }
         return {
-            allowDuplicates: parsed?.allowDuplicates ?? false,
+            allowDuplicates: parsed?.allowDuplicates ?? true,
             theme: parsed?.theme || 'dark', // 'light', 'dark', 'oled-dark'
             ui: parsed?.ui || baseDefaults
         };
