@@ -17,7 +17,18 @@ export default function Crypto() {
     const [focusedTicker, setFocusedTicker] = useState(null);
     const [timeFrame, setTimeFrame] = useState('1M');
     const [isDynamicSort, setIsDynamicSort] = useState(true);
+    const [refreshTrigger, setRefreshTrigger] = useState(0);
     const { accounts } = useAccounts();
+
+    const refreshData = async () => {
+        try {
+            const result = await getCryptoHistory(timeFrame);
+            setData(result);
+            setRefreshTrigger(prev => prev + 1);
+        } catch (err) {
+            console.error("Failed to fetch crypto history", err);
+        }
+    };
 
     useEffect(() => {
         let cancelled = false;
@@ -39,14 +50,7 @@ export default function Crypto() {
         return () => { cancelled = true; };
     }, [timeFrame]);
 
-    useScheduledPolling(async () => {
-        try {
-            const result = await getCryptoHistory(timeFrame);
-            setData(result);
-        } catch (err) {
-            console.error("Failed to fetch crypto history", err);
-        }
-    }, 5 * 60 * 1000, [timeFrame]);
+    useScheduledPolling(refreshData, 5 * 60 * 1000, [timeFrame]);
 
     if (loading && !data) {
         return (
@@ -167,6 +171,8 @@ export default function Crypto() {
                     focusedTicker={focusedTicker}
                     onTickerFocus={setFocusedTicker}
                     timeFrame={timeFrame}
+                    onRefresh={refreshData}
+                    refreshTrigger={refreshTrigger}
                 />
             </div>
         </motion.div>

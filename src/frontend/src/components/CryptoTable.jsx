@@ -1,8 +1,10 @@
 import React from 'react';
 import { LineChart, Line, XAxis, YAxis, ResponsiveContainer, Tooltip, CartesianGrid } from 'recharts';
-import { ChevronDown, ChevronUp, ChevronRight, TrendingUp, TrendingDown, Folder } from 'lucide-react';
+import { ChevronDown, ChevronUp, ChevronRight, TrendingUp, TrendingDown, Folder, ArrowRightLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { generateTickerColor } from '../lib/utils';
+import { generateTickerColor, formatLocalDate } from '../lib/utils';
+import { TradeModal } from './ui/TradeModal';
+import { TransactionHistoryTable } from './ui/TransactionHistoryTable';
 
 const formatCurrency = (v) =>
     new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(v);
@@ -111,14 +113,22 @@ const StockPerformanceGraph = ({ history, color, timeFrame = '1M', isEquity = fa
     );
 };
 
-export const CryptoTable = ({ holdings = [], accounts = [], focusedTicker, onTickerFocus, timeFrame = '1M' }) => {
+export const CryptoTable = ({ holdings = [], accounts = [], focusedTicker, onTickerFocus, timeFrame = '1M', onRefresh, refreshTrigger }) => {
     const [expandedAccounts, setExpandedAccounts] = React.useState({});
+    const [tradeModalItem, setTradeModalItem] = React.useState(null);
 
-    const { groupedItems, ungroupedItems } = React.useMemo(() => {
+    const { groupedItems, ungroupedItems, closedItems } = React.useMemo(() => {
         const grouped = {};
         const ungrouped = [];
+        const closed = [];
 
         holdings.forEach(item => {
+            // Check if position is closed
+            if (item.quantity <= 0) {
+                closed.push(item);
+                return;
+            }
+
             const accId = item.account_id;
             const acc = accounts?.find(a => a.id === accId);
             if (accId && acc) {
@@ -134,7 +144,7 @@ export const CryptoTable = ({ holdings = [], accounts = [], focusedTicker, onTic
             }
         });
         
-        return { groupedItems: grouped, ungroupedItems: ungrouped };
+        return { groupedItems: grouped, ungroupedItems: ungrouped, closedItems: closed };
     }, [holdings, accounts]);
 
     const renderRow = (h, idx, isGrouped = false) => {
@@ -160,8 +170,18 @@ export const CryptoTable = ({ holdings = [], accounts = [], focusedTicker, onTic
                         {isGrouped && <div className="w-1.5 h-1.5 rounded-full bg-slate-600 mr-1"></div>}
                         {h.name}
                         {Object.keys(groupedItems).length > 0 && !isGrouped && (
-                            <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded border border-slate-700 ml-2">[Ungrouped]</span>
+                            <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded border border-slate-700 ml-2">Ungrouped</span>
                         )}
+                        <button 
+                            className="ml-auto text-slate-500 hover:text-indigo-400 p-1.5 rounded-md hover:bg-white/5 transition-colors"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setTradeModalItem(h);
+                            }}
+                            title="Trade"
+                        >
+                            <ArrowRightLeft className="w-3.5 h-3.5" />
+                        </button>
                     </td>
                     <td className="p-4">
                         <span
@@ -187,7 +207,7 @@ export const CryptoTable = ({ holdings = [], accounts = [], focusedTicker, onTic
                         </span>
                     </td>
                     <td className="p-4 text-slate-500">
-                        {h.date_purchased ? new Date(h.date_purchased.includes('T') ? h.date_purchased : `${h.date_purchased}T00:00:00`).toLocaleDateString() : 'N/A'}
+                        {formatLocalDate(h.date_purchased)}
                     </td>
                 </tr>
                 <AnimatePresence>
@@ -206,6 +226,7 @@ export const CryptoTable = ({ holdings = [], accounts = [], focusedTicker, onTic
                                             {h.ticker} — Performance
                                         </p>
                                         <StockPerformanceGraph history={h.history} color={color} timeFrame={timeFrame} isEquity={false} />
+                                        <TransactionHistoryTable ledgerItemId={h.id} onSuccess={onRefresh} refreshTrigger={refreshTrigger} />
                                     </div>
                                 </motion.div>
                             </td>
@@ -270,15 +291,37 @@ export const CryptoTable = ({ holdings = [], accounts = [], focusedTicker, onTic
                     })}
 
                     {ungroupedItems.map((h, i) => renderRow(h, i, false))}
-                    {holdings.length === 0 && (
+                    {(ungroupedItems.length === 0 && Object.keys(groupedItems).length === 0) && (
                         <tr>
                             <td colSpan="10" className="p-8 text-center text-slate-500">
-                                No crypto holdings found.
+                                No active crypto holdings found.
                             </td>
                         </tr>
                     )}
                 </tbody>
             </table>
+
+            {closedItems.length > 0 && (
+                <div className="mt-2 border-t border-[#392e4e]/50">
+                    <div className="bg-[#0f0a1d]/50 p-3 px-4 flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-500 uppercase tracking-widest">Closed Positions Archive</span>
+                        <div className="h-px flex-1 bg-[#392e4e]/30" />
+                        <span className="text-[10px] bg-slate-800 text-slate-500 px-1.5 py-0.5 rounded">{closedItems.length} items</span>
+                    </div>
+                    <table className="w-full text-left border-collapse opacity-75 hover:opacity-100 transition-opacity">
+                        <tbody>
+                            {closedItems.map((h, i) => renderRow(h, i, false))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+            
+            <TradeModal 
+                isOpen={!!tradeModalItem} 
+                onClose={() => setTradeModalItem(null)} 
+                onSuccess={onRefresh}
+                initialData={tradeModalItem} 
+            />
         </div>
     );
 };

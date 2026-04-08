@@ -8,6 +8,8 @@ from typing import List
 
 router = APIRouter()
 
+CURRENT_USER_ID = 1
+
 def calculate_progress(goal: Goal, ledger_item: LedgerItem = None, all_items: List[LedgerItem] = None, precalc_assets: float = None, precalc_liabilities: float = None) -> tuple[float, float]:
     """Returns (progress_percentage, remaining_amount)"""
     current_val = 0.0
@@ -64,8 +66,8 @@ def calculate_progress(goal: Goal, ledger_item: LedgerItem = None, all_items: Li
 
 @router.get("/", response_model=List[GoalResponse])
 def get_goals(db: Session = Depends(get_db)):
-    goals = db.query(Goal).all()
-    all_items = db.query(LedgerItem).all()
+    goals = db.query(Goal).filter(Goal.user_id == CURRENT_USER_ID).all()
+    all_items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
     results = []
     
     item_map = {item.id: item for item in all_items}
@@ -97,9 +99,9 @@ def get_goals(db: Session = Depends(get_db)):
 
 @router.post("/", response_model=GoalResponse, status_code=status.HTTP_201_CREATED)
 def create_goal(goal_in: GoalCreate, db: Session = Depends(get_db)):
-    new_goal = Goal(**goal_in.model_dump(), user_id=1)
+    new_goal = Goal(**goal_in.model_dump(), user_id=CURRENT_USER_ID)
     
-    all_items = db.query(LedgerItem).all()
+    all_items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
     ledger_item = next((i for i in all_items if i.id == new_goal.linked_item_id), None)
     
     if new_goal.goal_type == GoalType.LIABILITY_PAYDOWN and ledger_item and new_goal.initial_balance is None:
@@ -129,7 +131,7 @@ def create_goal(goal_in: GoalCreate, db: Session = Depends(get_db)):
 
 @router.put("/{goal_id}", response_model=GoalResponse)
 def update_goal(goal_id: int, goal_in: GoalUpdate, db: Session = Depends(get_db)):
-    goal = db.query(Goal).filter(Goal.id == goal_id).first()
+    goal = db.query(Goal).filter(Goal.id == goal_id, Goal.user_id == CURRENT_USER_ID).first()
     if not goal:
         raise HTTPException(status_code=404, detail="Goal not found")
         
@@ -137,7 +139,7 @@ def update_goal(goal_id: int, goal_in: GoalUpdate, db: Session = Depends(get_db)
     for key, value in update_data.items():
         setattr(goal, key, value)
         
-    all_items = db.query(LedgerItem).all()
+    all_items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
     ledger_item = next((i for i in all_items if i.id == goal.linked_item_id), None)
     
     if goal.goal_type == GoalType.LIABILITY_PAYDOWN and ledger_item and goal.initial_balance is None:
@@ -165,7 +167,7 @@ def update_goal(goal_id: int, goal_in: GoalUpdate, db: Session = Depends(get_db)
 
 @router.delete("/{goal_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_goal(goal_id: int, db: Session = Depends(get_db)):
-    goal = db.query(Goal).filter(Goal.id == goal_id).first()
+    goal = db.query(Goal).filter(Goal.id == goal_id, Goal.user_id == CURRENT_USER_ID).first()
     if not goal:
         raise HTTPException(status_code=404, detail="Goal not found")
         

@@ -1,11 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy.orm import Session
 from typing import List, Any, Dict
+from datetime import datetime
 
 from app.database import get_db, SessionLocal
 from app.models.ledger import LedgerItem, LedgerItemType
 from app.models.equity import EquityHistory
 from app.models.crypto import CryptoHistory
+from sqlalchemy.orm import joinedload
 from app.schemas.ledger import LedgerItemCreate, LedgerItemResponse, LedgerItemUpdate
 from scripts.seed import seed_db
 from app.services.market_data import fetch_and_store_historical_data
@@ -14,7 +16,7 @@ router = APIRouter()
 
 # TODO: For a proper user tracking app, we would normally fetch the current user
 # via a dependency (e.g., get_current_user). For now, hardcoding user_id=1.
-TEMP_USER_ID = 1
+CURRENT_USER_ID = 1
 
 def background_fetch_ticker(ticker: str):
     db_session = SessionLocal()
@@ -44,7 +46,7 @@ def create_ledger_item(item: LedgerItemCreate, background_tasks: BackgroundTasks
     category = item.attributes.type
 
     db_item = LedgerItem(
-        user_id=TEMP_USER_ID,
+        user_id=CURRENT_USER_ID,
         name=item.name,
         category=category,
         value=item.value,
@@ -56,7 +58,25 @@ def create_ledger_item(item: LedgerItemCreate, background_tasks: BackgroundTasks
     db.commit()
     db.refresh(db_item)
     
+    # Auto-create initial transaction if it's an equity/crypto with initial buy data
     if category in ("EQUITY", "CRYPTO") and "ticker" in attributes_dict:
+        if "holdings" in attributes_dict and "purchase_price" in attributes_dict and "date_purchased" in attributes_dict:
+            try:
+                from app.models.transaction import Transaction, TradeType
+                import dateutil.parser
+                parsed_date = dateutil.parser.isoparse(attributes_dict["date_purchased"])
+                initial_tx = Transaction(
+                    ledger_item_id=db_item.id,
+                    trade_type=TradeType.BUY,
+                    shares=attributes_dict["holdings"],
+                    price=attributes_dict["purchase_price"],
+                    date=parsed_date
+                )
+                db.add(initial_tx)
+                db.commit()
+            except Exception as e:
+                print(f"Failed to create initial transaction for {item.name}: {e}")
+
         ticker_str = attributes_dict["ticker"]
         
         # Super-fast synchronous tick fetch to provide exact immediate PnL
@@ -91,21 +111,65 @@ def create_ledger_item(item: LedgerItemCreate, background_tasks: BackgroundTasks
 @router.get("/", response_model=List[LedgerItemResponse])
 def get_ledger_items(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
     """
-    Retrieves all ledger items for the current user.
+    Retrieves all ledger items for the current user with optimized eager loading.
     """
-    items = db.query(LedgerItem).filter(LedgerItem.user_id == TEMP_USER_ID).offset(skip).limit(limit).all()
-    # SQLAlchemy boolean handling mapping (0 -> False, 1 -> True)
+    from app.models.transaction import TradeType
+    
+    # Eager load transactions to avoid N+1 query
+    items = db.query(LedgerItem)\
+              .options(joinedload(LedgerItem.transactions))\
+              .filter(LedgerItem.user_id == CURRENT_USER_ID)\
+              .offset(skip).limit(limit).all()
+              
+    # Batch fetch latest history prices for all equities/crypto in the list
+    tickers = {item.attributes.get("ticker") for item in items if item.attributes and item.attributes.get("ticker")}
+    
+    equity_prices = {}
+    crypto_prices = {}
+    
+    if tickers:
+        # Get latest price for each unique ticker
+        # (Subquery approach for batch efficiency)
+        latest_equity = db.query(EquityHistory.ticker, EquityHistory.close_price)\
+                          .filter(EquityHistory.ticker.in_(tickers))\
+                          .order_by(EquityHistory.date.desc()).all()
+        # Note: In a large DB, we'd use a distinct-on or group-by to get exactly the LATEST, 
+        # but for this scale, we'll map them in memory as they arrive in order.
+        for t, p in latest_equity:
+            if t not in equity_prices: equity_prices[t] = p
+
+        latest_crypto = db.query(CryptoHistory.ticker, CryptoHistory.close_price)\
+                          .filter(CryptoHistory.ticker.in_(tickers))\
+                          .order_by(CryptoHistory.date.desc()).all()
+        for t, p in latest_crypto:
+            if t not in crypto_prices: crypto_prices[t] = p
+
     for item in items:
         item.is_liability = bool(item.is_liability)
         
-        # Override with dynamic market value
+        # Override with dynamic market value from transactions
         if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO) and item.attributes and item.attributes.get("ticker"):
             ticker = item.attributes.get("ticker")
-            HistoryModel = EquityHistory if item.category == LedgerItemType.EQUITY else CryptoHistory
-            latest_history = db.query(HistoryModel).filter(HistoryModel.ticker == ticker).order_by(HistoryModel.date.desc()).first()
-            if latest_history:
-                holdings = float(item.attributes.get("holdings", 1.0))
-                item.value = round(latest_history.close_price * holdings, 2)
+            txs = item.transactions # Use eager-loaded transactions
+            
+            total_holdings = 0.0
+            total_cost = 0.0
+            
+            for tx in txs:
+                if tx.trade_type == TradeType.BUY:
+                    total_holdings += tx.shares
+                    total_cost += tx.shares * tx.price
+                elif tx.trade_type == TradeType.SELL:
+                    total_holdings -= tx.shares
+                    total_cost -= tx.shares * tx.price
+
+            # Override snapshotted attributes
+            item.attributes["holdings"] = total_holdings
+            item.attributes["purchase_price"] = total_cost / total_holdings if total_holdings > 0 else 0
+            
+            cur_price = equity_prices.get(ticker) if item.category == LedgerItemType.EQUITY else crypto_prices.get(ticker)
+            if cur_price is not None:
+                item.value = round(float(cur_price) * total_holdings, 2)
                 
     return items
 
@@ -114,7 +178,7 @@ def update_ledger_item(item_id: int, item_update: LedgerItemUpdate, db: Session 
     """
     Updates an existing ledger item entirely or partially.
     """
-    db_item = db.query(LedgerItem).filter(LedgerItem.id == item_id, LedgerItem.user_id == TEMP_USER_ID).first()
+    db_item = db.query(LedgerItem).filter(LedgerItem.id == item_id, LedgerItem.user_id == CURRENT_USER_ID).first()
     
     if not db_item:
         raise HTTPException(status_code=404, detail="Ledger item not found")
@@ -133,14 +197,58 @@ def update_ledger_item(item_id: int, item_update: LedgerItemUpdate, db: Session 
             
     db.commit()
     db.refresh(db_item)
+
+    # Sync the initial transaction if this item is an Equity or Crypto
+    if db_item.category in ("EQUITY", "CRYPTO") and "attributes" in update_data:
+        attrs = update_data["attributes"]
+        if "holdings" in attrs or "purchase_price" in attrs or "date_purchased" in attrs:
+            from app.models.transaction import Transaction
+            tx_count = db.query(Transaction).filter(Transaction.ledger_item_id == item_id).count()
+            
+            # ONLY sync attributes to the transaction record if it's a simple, single-transaction holding.
+            # If there are multiple transactions, we must preserve their atomic history and NOT overwrite the first one.
+            if tx_count == 1:
+                oldest_tx = db.query(Transaction).filter(Transaction.ledger_item_id == item_id).order_by(Transaction.date.asc(), Transaction.id.asc()).first()
+                if oldest_tx:
+                    if "holdings" in attrs:
+                        oldest_tx.shares = attrs["holdings"]
+                    if "purchase_price" in attrs:
+                        oldest_tx.price = attrs["purchase_price"]
+                    if "date_purchased" in attrs:
+                        try:
+                            # Replace 'Z' with UTC offset for native fromisoformat compatibility in Python < 3.11
+                            # though we are on 3.12, it's safer.
+                            date_str = attrs["date_purchased"].replace('Z', '+00:00')
+                            oldest_tx.date = datetime.fromisoformat(date_str).replace(tzinfo=None)
+                        except Exception as e:
+                            print(f"Error parsing date in sync: {e}")
+                            pass
+                    db.commit()
+
     return db_item
 
 @router.delete("/all", status_code=status.HTTP_204_NO_CONTENT)
 def delete_all_ledger_items(db: Session = Depends(get_db)):
     """
-    Deletes all line items from the ledger for the current user.
+    Deletes all line items, accounts, and transactions for the current user.
     """
-    db.query(LedgerItem).filter(LedgerItem.user_id == TEMP_USER_ID).delete()
+    from app.models.account import Account
+    from app.models.transaction import Transaction
+
+    # 1. Delete all transactions
+    # (Though LedgerItem has a cascade, manual delete is safer for a full reset)
+    db.query(Transaction).filter(
+        Transaction.ledger_item_id.in_(
+            db.query(LedgerItem.id).filter(LedgerItem.user_id == CURRENT_USER_ID)
+        )
+    ).delete(synchronize_session=False)
+
+    # 2. Delete all ledger items
+    db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).delete(synchronize_session=False)
+
+    # 3. Delete all accounts
+    db.query(Account).filter(Account.user_id == CURRENT_USER_ID).delete(synchronize_session=False)
+
     db.commit()
     return None
 
@@ -149,7 +257,7 @@ def delete_ledger_item(item_id: int, db: Session = Depends(get_db)):
     """
     Deletes a specific line item from the ledger.
     """
-    db_item = db.query(LedgerItem).filter(LedgerItem.id == item_id, LedgerItem.user_id == TEMP_USER_ID).first()
+    db_item = db.query(LedgerItem).filter(LedgerItem.id == item_id, LedgerItem.user_id == CURRENT_USER_ID).first()
     
     if not db_item:
         raise HTTPException(status_code=404, detail="Ledger item not found")
@@ -165,7 +273,7 @@ def get_ledger_context_for_llm(db: Session = Depends(get_db)):
     This aggregates all items, structured cleanly for an LLM to ingest natively
     as a prompt context without parsing generic SQL rows.
     """
-    items = db.query(LedgerItem).filter(LedgerItem.user_id == TEMP_USER_ID).all()
+    items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
     
     for item in items:
         if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO) and item.attributes and item.attributes.get("ticker"):

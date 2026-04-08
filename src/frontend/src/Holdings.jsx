@@ -3,18 +3,21 @@ import { WealthDistributionChart } from "./components/WealthDistributionChart";
 import { EquityGraph } from "./components/EquityGraph";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
-import { Plus, Edit2, Trash2, ChevronDown, ChevronRight, Folder } from "lucide-react";
+import { Plus, ChevronDown, ChevronRight, Folder, Edit2, Trash2, ArrowRightLeft } from "lucide-react";
 import { AddItemModal } from "./components/ui/AddItemModal";
+import { TradeModal } from "./components/ui/TradeModal";
 import { ConfirmModal } from "./components/ui/ConfirmModal";
 import { useSettings } from "./lib/SettingsContext";
 import { useAccounts, deleteAccount } from "./lib/api";
 import React from 'react';
+import { formatLocalDate } from "./lib/utils";
 
 export default function Holdings() {
   const { settings } = useSettings();
   const { data, distribution, refresh } = useMarketData();
   const { accounts, refreshAccounts } = useAccounts();
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isTradeModalOpen, setIsTradeModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedRow, setSelectedRow] = useState(null);
@@ -170,11 +173,19 @@ export default function Holdings() {
   };
 
   // Group items by Account
-  const { groupedItems, ungroupedItems } = React.useMemo(() => {
+  const { groupedItems, ungroupedItems, closedItems } = React.useMemo(() => {
     const grouped = {};
     const ungrouped = [];
+    const closed = [];
 
     filteredItems.forEach(item => {
+      // Archive if Equity or Crypto and holdings are 0
+      if ((item.category === 'EQUITY' || item.category === 'CRYPTO') && 
+          (item.attributes?.holdings === 0 || item.current_value === 0)) {
+        closed.push(item);
+        return;
+      }
+
       const accId = item.attributes?.account_id;
       const acc = accounts?.find(a => a.id === accId);
       if (accId && acc) {
@@ -188,7 +199,7 @@ export default function Holdings() {
       }
     });
     
-    return { groupedItems: grouped, ungroupedItems: ungrouped };
+    return { groupedItems: grouped, ungroupedItems: ungrouped, closedItems: closed };
   }, [filteredItems, accounts]);
 
   const toggleAccountExpand = (accId, e) => {
@@ -304,6 +315,14 @@ export default function Holdings() {
               >
                 <Edit2 className="h-5 w-5" /> Update Selected
               </button>
+              {(selectedItemData?.category === 'EQUITY' || selectedItemData?.category === 'CRYPTO') && (
+                <button
+                  onClick={() => setIsTradeModalOpen(true)}
+                  className="p-3 rounded-xl border transition-all flex items-center gap-2 h-[50px] bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 border-emerald-500/30"
+                >
+                  <ArrowRightLeft className="h-5 w-5" /> Trade
+                </button>
+              )}
             </div>
             {(!selectedRow && !selectedAccountRow) && (
               <p className="text-xs text-slate-500 text-center mt-1 w-full">Select an entry or account to update or delete.</p>
@@ -371,9 +390,7 @@ export default function Holdings() {
                     <td className="p-4 text-slate-400 capitalize">{item.category?.replace(/_/g, ' ').toLowerCase() || 'N/A'}</td>
                     <td className="p-4 font-mono">{formatCurrency(item.current_value)}</td>
                     <td className="p-4 text-slate-500">
-                      {item.attributes?.date_purchased 
-                        ? new Date(item.attributes.date_purchased.includes('T') ? item.attributes.date_purchased : `${item.attributes.date_purchased}T00:00:00`).toLocaleDateString() 
-                        : (item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A')}
+                      {item.attributes?.date_purchased ? formatLocalDate(item.attributes.date_purchased) : (item.created_at ? formatLocalDate(item.created_at) : 'N/A')}
                     </td>
                   </tr>
                 ))}
@@ -389,7 +406,7 @@ export default function Holdings() {
                 <td className="p-4 flex items-center gap-2">
                   {item.name}
                   {Object.keys(groupedItems).length > 0 && item.category === 'EQUITY' && (
-                    <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded border border-slate-700">[Ungrouped]</span>
+                    <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded border border-slate-700">Ungrouped</span>
                   )}
                 </td>
                 <td className="p-4">
@@ -400,12 +417,45 @@ export default function Holdings() {
                 <td className="p-4 text-slate-400 capitalize">{item.category?.replace(/_/g, ' ').toLowerCase() || 'N/A'}</td>
                 <td className="p-4 font-mono">{formatCurrency(item.current_value)}</td>
                 <td className="p-4 text-slate-500">
-                  {item.attributes?.date_purchased 
-                    ? new Date(item.attributes.date_purchased.includes('T') ? item.attributes.date_purchased : `${item.attributes.date_purchased}T00:00:00`).toLocaleDateString() 
-                    : (item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A')}
+                  {item.attributes?.date_purchased ? formatLocalDate(item.attributes.date_purchased) : (item.created_at ? formatLocalDate(item.created_at) : 'N/A')}
                 </td>
               </tr>
             ))}
+            
+            {closedItems.length > 0 && (
+                <>
+                <tr className="bg-[#0f0a1d]/50">
+                    <td colSpan="5" className="p-3 px-4 border-y border-[#392e4e]/30">
+                        <div className="flex items-center gap-2">
+                            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Closed Positions Archive</span>
+                            <div className="h-px flex-1 bg-[#392e4e]/20" />
+                            <span className="text-[10px] text-slate-600 font-mono">{closedItems.length} items</span>
+                        </div>
+                    </td>
+                </tr>
+                {closedItems.map(item => (
+                  <tr
+                    key={item.id}
+                    onClick={() => { setSelectedRow(item.id === selectedRow ? null : item.id); setSelectedAccountRow(null); }}
+                    className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors opacity-60 hover:opacity-100 ${selectedRow === item.id ? 'bg-indigo-500/20' : 'hover:bg-white/5'}`}
+                  >
+                    <td className="p-4 flex items-center gap-2 pl-8">
+                       <div className="w-1.5 h-1.5 rounded-full bg-slate-700"></div>
+                       <span className="italic">{item.name}</span>
+                       <span className="text-[10px] bg-slate-800 text-slate-500 px-1.5 py-0.5 rounded ml-2">Closed</span>
+                    </td>
+                    <td className="p-4">
+                      <span className="px-2 py-1 rounded text-xs bg-slate-800 text-slate-500">Archive</span>
+                    </td>
+                    <td className="p-4 text-slate-500 capitalize">{item.category?.replace(/_/g, ' ').toLowerCase() || 'N/A'}</td>
+                    <td className="p-4 font-mono text-slate-500">{formatCurrency(item.current_value)}</td>
+                    <td className="p-4 text-slate-600">
+                      {item.attributes?.date_purchased ? formatLocalDate(item.attributes.date_purchased) : (item.created_at ? formatLocalDate(item.created_at) : 'N/A')}
+                    </td>
+                  </tr>
+                ))}
+                </>
+            )}
             {filteredItems.length === 0 && (
               <tr>
                 <td colSpan="5" className="p-8 text-center text-slate-500">
@@ -429,6 +479,14 @@ export default function Holdings() {
         existingItems={data?.items || []}
         allowDuplicates={settings.allowDuplicates}
       />
+      
+      <TradeModal 
+          isOpen={isTradeModalOpen} 
+          onClose={() => setIsTradeModalOpen(false)} 
+          onSuccess={refresh}
+          initialData={selectedItemData} 
+          showShortcutMessage={true}
+      />
 
       <ConfirmModal
         isOpen={isDeleteModalOpen}
@@ -437,7 +495,7 @@ export default function Holdings() {
         title={deleteTargetType === 'account' ? "Ungroup Account" : "Delete Item"}
         message={
           deleteTargetType === 'account'
-            ? `Are you sure you want to delete the account "${accounts?.find(a => a.id === selectedAccountRow)?.name}"? Your underlying equities will NOT be deleted, but they will become [Ungrouped] reverting to their default state.`
+            ? `Are you sure you want to delete the account "${accounts?.find(a => a.id === selectedAccountRow)?.name}"? Your underlying equities will NOT be deleted, but they will become Ungrouped reverting to their default state.`
             : `Are you sure you want to permanently delete ${selectedItemData?.name || 'this item'}? This action cannot be undone.`
         }
         confirmText={deleteTargetType === 'account' ? 'Ungroup' : 'Delete'}

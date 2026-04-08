@@ -18,3 +18,22 @@ export const generateTickerColor = (index) => {
   const hue = (index * 137.508) % 360;
   return `hsl(${hue}, 70%, 60%)`;
 };
+
+/**
+ * Format a date string (YYYY-MM-DD or ISO) as a localized date string without time zone shifts.
+ */
+export const formatLocalDate = (dateString) => {
+  if (!dateString) return 'N/A';
+  
+  // Extract just the YYYY-MM-DD portion
+  const localDateOnly = dateString.split('T')[0];
+  
+  const parts = localDateOnly.split('-');
+  if (parts.length === 3) {
+    const [year, month, day] = parts;
+    // Months are 0-indexed in JS
+    return new Date(year, month - 1, day).toLocaleDateString();
+  }
+  
+  return new Date(dateString).toLocaleDateString();
+};

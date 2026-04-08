@@ -102,8 +102,31 @@ def get_crypto_history(timeframe: str = Query("1M"), db: Session = Depends(get_d
         if not ticker:
             continue
 
-        quantity = float(attrs.get("holdings", 1.0))
-        purchase_price = float(attrs.get("purchase_price", item.value / max(quantity, 1)))
+        from app.models.transaction import Transaction, TradeType
+        txs = db.query(Transaction).filter(Transaction.ledger_item_id == item.id).all()
+        
+        total_holdings = 0.0
+        total_cost = 0.0
+        first_purchase_date = None
+        
+        if txs:
+            for tx in txs:
+                if not first_purchase_date or tx.date < first_purchase_date:
+                    first_purchase_date = tx.date
+                if tx.trade_type == TradeType.BUY:
+                    total_holdings += tx.shares
+                    total_cost += tx.shares * tx.price
+                elif tx.trade_type == TradeType.SELL:
+                    total_holdings -= tx.shares
+                    total_cost -= tx.shares * tx.price
+                    
+            quantity = total_holdings
+            purchase_price = total_cost / total_holdings if total_holdings else 0
+            date_purchased = first_purchase_date.isoformat() + "Z" if first_purchase_date else None
+        else:
+            quantity = float(attrs.get("holdings", 1.0))
+            purchase_price = float(attrs.get("purchase_price", item.value / max(quantity, 1)))
+            date_purchased = attrs.get("date_purchased") or (item.created_at.date().isoformat() if item.created_at else None)
         
         # fallback to empty history if missing
         history = batch_history.get(ticker, [])
@@ -111,7 +134,6 @@ def get_crypto_history(timeframe: str = Query("1M"), db: Session = Depends(get_d
         current_price = history[-1]["close"] if history else purchase_price
         pnl = round((current_price - purchase_price) * quantity, 2)
         pnl_pct = round(((current_price - purchase_price) / purchase_price) * 100, 2) if purchase_price else 0
-        date_purchased = attrs.get("date_purchased") or (item.created_at.date().isoformat() if item.created_at else None)
 
         account_id = attrs.get("account_id")
 
@@ -161,38 +183,55 @@ def get_total_crypto_history(timeframe: str = Query("1M"), db: Session = Depends
     tickers = list(set([item.attributes.get("ticker", "") for item in items if item.attributes.get("ticker")]))
     batch_history = get_crypto_downsampled_history(db, tickers, timeframe)
     
+    from app.models.transaction import Transaction, TradeType
+
+    # First, populate unique_dates with all points from actual market history
+    for ticker in tickers:
+        for point in batch_history.get(ticker, []):
+            unique_dates.add(point["date"])
+
+    # Calculate range of actual market data to prevent "old" transactions from stretching the timeline
+    min_market_dt = None
+    if unique_dates:
+        min_market_dt = min(datetime.fromisoformat(d) for d in unique_dates)
+
     for item in items:
         ticker = item.attributes.get("ticker")
         if not ticker: continue
-        quantity = float(item.attributes.get("holdings", 1.0))
         
-        d_purchased_str = item.attributes.get("date_purchased")
-        try:
-            if not d_purchased_str: raise ValueError
-            if 'T' in d_purchased_str:
-                dp = datetime.fromisoformat(d_purchased_str.replace('Z', '+00:00'))
+        txs = db.query(Transaction).filter(Transaction.ledger_item_id == item.id).order_by(Transaction.date.asc()).all()
+        # History points already added to unique_dates above
+            
+        # Inject transaction dates into the unique timeline points
+        eastern = pytz.timezone('US/Eastern')
+        for tx in txs:
+            # Treat naive DB dates as representative of that local day (Noon)
+            # to avoid the UTC-to-Local conversion shifting them to the previous/next day.
+            if tx.date.tzinfo:
+                tx_dt = tx.date.astimezone(eastern)
             else:
-                dp = datetime.strptime(d_purchased_str, '%Y-%m-%d')
-        except:
-            dp = item.created_at if item.created_at else datetime.min
+                # If naive, we assume it's "that day" and force to 12:00 Eastern
+                tx_dt = eastern.localize(datetime(tx.date.year, tx.date.month, tx.date.day, 12, 0, 0))
             
-        if dp.tzinfo is None:
-            eastern = pytz.timezone('US/Eastern')
-            dp = eastern.localize(dp)
-        
-        history = batch_history.get(ticker, [])
-        for point in history:
-            unique_dates.add(point["date"])
+            # For daily charts, normalized to noon to avoid boundary issues
+            if timeframe in ["1M", "6M", "YTD", "1Y"]:
+                tx_dt = tx_dt.replace(hour=12, minute=0, second=0)
             
-        all_histories.append({"history": history, "quantity": quantity, "dp": dp})
+            # CRITICAL: Only inject the transaction's specific data point into the timeline
+            # if it falls within the current chart's timeframe.
+            if min_market_dt and tx_dt < min_market_dt:
+                continue
+
+            unique_dates.add(tx_dt.isoformat())
+            
+        all_histories.append({"history": batch_history.get(ticker, []), "txs": txs, "fallback_qty": float(item.attributes.get("holdings", 1.0)), "fallback_dp": item.attributes.get("date_purchased")})
             
     sorted_dates = sorted(list(unique_dates))
     total_map = {d: 0.0 for d in sorted_dates}
     
     for asset in all_histories:
         history = asset["history"]
-        qty = asset["quantity"]
-        dp = asset["dp"]
+        txs = asset["txs"]
         
         hist_dict = {pt["date"]: pt["close"] for pt in history}
         last_price = 0.0
@@ -205,8 +244,36 @@ def get_total_crypto_history(timeframe: str = Query("1M"), db: Session = Depends
             if tick_dt.tzinfo is None:
                 tick_dt = pytz.utc.localize(tick_dt)
                 
-            if tick_dt >= dp:
-                total_map[d] += last_price * qty
+            current_qty = 0.0
+            if txs:
+                for tx in txs:
+                    # Consistent with injection: treat naive as Eastern noon
+                    if tx.date.tzinfo:
+                        tx_date = tx.date.astimezone(eastern)
+                    else:
+                        tx_date = eastern.localize(datetime(tx.date.year, tx.date.month, tx.date.day, 12, 0, 0))
+                        
+                    if tx_date <= tick_dt:
+                        if tx.trade_type == TradeType.BUY:
+                            current_qty += tx.shares
+                        elif tx.trade_type == TradeType.SELL:
+                            current_qty -= tx.shares
+            else:
+                # Fallback to single static date representation
+                dp_str = asset["fallback_dp"]
+                try:
+                    if not dp_str: raise ValueError
+                    dp = datetime.fromisoformat(dp_str.replace('Z', '+00:00')) if 'T' in dp_str else datetime.strptime(dp_str, '%Y-%m-%d')
+                except:
+                    dp = datetime.min
+                if dp.tzinfo is None:
+                    dp = pytz.timezone('US/Eastern').localize(dp)
+                    
+                if tick_dt >= dp:
+                    current_qty = asset["fallback_qty"]
+            
+            if current_qty > 0:
+                total_map[d] += last_price * current_qty
             
     result = [{"date": d, "close": round(total_map[d], 2)} for d in sorted_dates]
     
