@@ -16,6 +16,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [0.14.1] - 2026-04-08
+### Added
+- **Premium Folder Animations**: Integrated staggered `framer-motion` transitions for account folder items, delivering a fluid "slide-down" entrance.
+- **Unified Row Focus**: Re-engineered ledger interaction logic to combine row selection and transaction expansion into a single, focus-driven atomic interaction.
+
+### Changed
+- **Accessible Expansion**: Enabled row-wide expansion for Account Folder groups, allowing users to toggle folder visibility by clicking anywhere on the row.
+
 ## [0.14.0] - 2026-04-08
 ### Added
 - **Event-Sourced Bank Ledger**: Expanded atomic transaction architecture to include cash accounts. Bank balances and historical net worth graphs are now dynamically calculated from Deposit/Withdrawal logs.

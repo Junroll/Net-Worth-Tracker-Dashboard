@@ -33,17 +33,12 @@ export default function Holdings() {
   const [historyData, setHistoryData] = useState([]);
   const [filterType, setFilterType] = useState('All');
   const [filterCategory, setFilterCategory] = useState('All');
-  const [expandedTransactions, setExpandedTransactions] = useState({}); // { itemId: boolean }
   const [transactionToDelete, setTransactionToDelete] = useState(null);
   const [isTxDeleteModalOpen, setIsTxDeleteModalOpen] = useState(false);
   const [txListLengthForDelete, setTxListLengthForDelete] = useState(0);
 
   const timeFrames = ['1M', '6M', 'YTD', '1Y', '5Y', '15Y'];
 
-  const toggleTransactionExpand = (id, e) => {
-    e.stopPropagation();
-    setExpandedTransactions(prev => ({ ...prev, [id]: !prev[id] }));
-  };
 
   const useLedger = () => {
     // Helper to fetch transactions for a specific item
@@ -277,8 +272,7 @@ export default function Holdings() {
     return { groupedItems: grouped, ungroupedItems: ungrouped, closedItems: closed };
   }, [filteredItems, accounts]);
 
-  const toggleAccountExpand = (accId, e) => {
-    e.stopPropagation();
+  const toggleAccountExpand = (accId) => {
     setExpandedAccounts(prev => ({ ...prev, [accId]: !prev[accId] }));
   };
 
@@ -439,12 +433,16 @@ export default function Holdings() {
             {Object.values(groupedItems).map(group => (
               <React.Fragment key={`acc-${group.account.id}`}>
                 <tr
-                  onClick={() => { setSelectedAccountRow(group.account.id === selectedAccountRow ? null : group.account.id); setSelectedRow(null); }}
+                  onClick={() => { 
+                    setSelectedAccountRow(group.account.id === selectedAccountRow ? null : group.account.id); 
+                    setSelectedRow(null); 
+                    toggleAccountExpand(group.account.id);
+                  }}
                   className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${selectedAccountRow === group.account.id ? 'bg-indigo-500/20' : 'bg-[#0f0a1d] hover:bg-slate-800/50'}`}
                 >
                   <td colSpan="3" className="p-4">
                     <div className="flex items-center gap-3">
-                      <button onClick={(e) => toggleAccountExpand(group.account.id, e)} className="p-1 hover:bg-white/10 rounded transition-colors">
+                      <button className="p-1 hover:bg-white/10 rounded transition-colors">
                         {expandedAccounts[group.account.id] ? <ChevronDown className="w-5 h-5 text-slate-300" /> : <ChevronRight className="w-5 h-5 text-slate-500" />}
                       </button>
                       <Folder className="w-5 h-5 text-indigo-400" />
@@ -455,60 +453,66 @@ export default function Holdings() {
                   <td className="p-4 font-mono font-bold text-indigo-300">{formatCurrency(group.total)}</td>
                   <td className="p-4"></td>
                 </tr>
-                {expandedAccounts[group.account.id] && group.items.map(item => (
-                  <React.Fragment key={item.id}>
-                    <tr
-                      key={item.id}
-                      onClick={(e) => { 
-                        setSelectedRow(item.id === selectedRow ? null : item.id); 
-                        setSelectedAccountRow(null);
-                        if (item.id !== selectedRow) {
-                          toggleTransactionExpand(item.id, e);
-                          fetchTransactionsForItem(item.id);
-                        }
-                      }}
-                      className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${selectedRow === item.id ? 'bg-indigo-500/20' : 'hover:bg-white/5'}`}
-                    >
-                      <td className="p-4 pl-14 flex items-center gap-3">
-                        <button className="p-1 hover:bg-white/10 rounded transition-colors">
-                          {expandedTransactions[item.id] ? <ChevronDown className="w-4 h-4 text-slate-300" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
-                        </button>
-                        <div className="w-1.5 h-1.5 rounded-full bg-slate-600"></div>
-                        {item.name}
-                      </td>
-                      <td className="p-4">
-                        <span className={`px-2 py-1 rounded text-xs ${item.is_liability ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
-                          {item.is_liability ? 'Liability' : 'Asset'}
-                        </span>
-                      </td>
-                      <td className="p-4 text-slate-400 capitalize">{item.category?.replace(/_/g, ' ').toLowerCase() || 'N/A'}</td>
-                      <td className="p-4 font-mono">{formatCurrency(item.current_value)}</td>
-                      <td className="p-4 text-slate-500">
-                        {item.attributes?.date_purchased ? formatLocalDate(item.attributes.date_purchased) : (item.created_at ? formatLocalDate(item.created_at) : 'N/A')}
-                      </td>
-                    </tr>
-                    <AnimatePresence>
-                      {expandedTransactions[item.id] && (
-                        <tr>
-                          <td colSpan="5" className="p-0 bg-[#0a0515]/30">
-                            <motion.div
-                              initial={{ height: 0, opacity: 0 }}
-                              animate={{ height: 'auto', opacity: 1 }}
-                              exit={{ height: 0, opacity: 0 }}
-                              className="overflow-hidden"
-                            >
-                              <TransactionDetailList 
-                                transactions={transactions[item.id] || []} 
-                                isLoading={txLoading[item.id]} 
-                                category={item.category}
-                              />
-                            </motion.div>
-                          </td>
-                        </tr>
-                      )}
-                    </AnimatePresence>
-                  </React.Fragment>
-                ))}
+                <AnimatePresence>
+                  {expandedAccounts[group.account.id] && group.items.map((item, index) => (
+                    <React.Fragment key={item.id}>
+                      <motion.tr
+                        key={item.id}
+                        initial={{ opacity: 0, y: -5 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -5 }}
+                        transition={{ duration: 0.2, delay: index * 0.04 }}
+                        onClick={(e) => { 
+                          const isSelected = item.id === selectedRow;
+                          setSelectedRow(isSelected ? null : item.id); 
+                          setSelectedAccountRow(null);
+                          if (!isSelected) {
+                            fetchTransactionsForItem(item.id);
+                          }
+                        }}
+                        className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${selectedRow === item.id ? 'bg-indigo-500/20' : 'hover:bg-white/5'}`}
+                      >
+                        <td className="p-4 pl-14 flex items-center gap-3">
+                          <button className="p-1 hover:bg-white/10 rounded transition-colors">
+                            {selectedRow === item.id ? <ChevronDown className="w-4 h-4 text-slate-300" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+                          </button>
+                          <div className="w-1.5 h-1.5 rounded-full bg-slate-600"></div>
+                          {item.name}
+                        </td>
+                        <td className="p-4">
+                          <span className={`px-2 py-1 rounded text-xs ${item.is_liability ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                            {item.is_liability ? 'Liability' : 'Asset'}
+                          </span>
+                        </td>
+                        <td className="p-4 text-slate-400 capitalize">{item.category?.replace(/_/g, ' ').toLowerCase() || 'N/A'}</td>
+                        <td className="p-4 font-mono">{formatCurrency(item.current_value)}</td>
+                        <td className="p-4 text-slate-500">
+                          {item.attributes?.date_purchased ? formatLocalDate(item.attributes.date_purchased) : (item.created_at ? formatLocalDate(item.created_at) : 'N/A')}
+                        </td>
+                      </motion.tr>
+                      <AnimatePresence>
+                        {selectedRow === item.id && (
+                          <tr>
+                            <td colSpan="5" className="p-0 bg-[#0a0515]/30">
+                              <motion.div
+                                initial={{ height: 0, opacity: 0 }}
+                                animate={{ height: 'auto', opacity: 1 }}
+                                exit={{ height: 0, opacity: 0 }}
+                                className="overflow-hidden"
+                              >
+                                <TransactionDetailList 
+                                  transactions={transactions[item.id] || []} 
+                                  isLoading={txLoading[item.id]} 
+                                  category={item.category}
+                                />
+                              </motion.div>
+                            </td>
+                          </tr>
+                        )}
+                      </AnimatePresence>
+                    </React.Fragment>
+                  ))}
+                </AnimatePresence>
               </React.Fragment>
             ))}
 
@@ -517,10 +521,10 @@ export default function Holdings() {
                 <tr
                   key={item.id}
                   onClick={(e) => { 
-                    setSelectedRow(item.id === selectedRow ? null : item.id); 
+                    const isSelected = item.id === selectedRow;
+                    setSelectedRow(isSelected ? null : item.id); 
                     setSelectedAccountRow(null);
-                    if (item.id !== selectedRow) {
-                      toggleTransactionExpand(item.id, e);
+                    if (!isSelected) {
                       fetchTransactionsForItem(item.id);
                     }
                   }}
@@ -528,7 +532,7 @@ export default function Holdings() {
                 >
                   <td className="p-4 flex items-center gap-3">
                     <button className="p-1 hover:bg-white/10 rounded transition-colors">
-                      {expandedTransactions[item.id] ? <ChevronDown className="w-4 h-4 text-slate-300" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+                      {selectedRow === item.id ? <ChevronDown className="w-4 h-4 text-slate-300" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
                     </button>
                     {item.name}
                     {Object.keys(groupedItems).length > 0 && item.category === 'EQUITY' && (
@@ -547,7 +551,7 @@ export default function Holdings() {
                   </td>
                 </tr>
                 <AnimatePresence>
-                  {expandedTransactions[item.id] && (
+                  {selectedRow === item.id && (
                     <tr>
                       <td colSpan="5" className="p-0 bg-[#0a0515]/30">
                         <motion.div
