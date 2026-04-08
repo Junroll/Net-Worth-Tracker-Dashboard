@@ -4,6 +4,8 @@ import pytz
 from app.database import engine, Base, SessionLocal
 from app.models.user import User
 from app.models.ledger import LedgerItem, LedgerItemType
+from app.models.transaction import Transaction, TradeType
+import dateutil.parser
 
 Base.metadata.create_all(bind=engine)
 
@@ -35,7 +37,7 @@ def seed_db():
             value=25000.0, 
             is_liability=0, 
             user_id=dummy_user.id,
-            attributes={"type": "CASH_SAVINGS", "institution": "Bank", "apy": 0.045},
+            attributes={"type": "CASH_SAVINGS", "institution": "High Yield Bank", "apy": 4.5},
             created_at=now - timedelta(days=365 * 6) # 6 years ago
         ),
         LedgerItem(
@@ -62,8 +64,27 @@ def seed_db():
             value=350000.0, 
             is_liability=1, 
             user_id=dummy_user.id,
-            attributes={"type": "MORTGAGE", "interest_rate": 3.5, "original_loan_amount": 400000.0},
+            attributes={
+                "type": "MORTGAGE", 
+                "interest_rate": 3.5, 
+                "original_loan_amount": 400000.0,
+                "monthly_payment": 1800.0
+            },
             created_at=now - timedelta(days=365 * 2) # 2 years ago
+        ),
+        LedgerItem(
+            name="Car Loan",
+            category=LedgerItemType.AUTO_LOAN,
+            value=15000.0,
+            is_liability=1,
+            user_id=dummy_user.id,
+            attributes={
+                "type": "AUTO_LOAN",
+                "interest_rate": 4.25,
+                "original_loan_amount": 25000.0,
+                "monthly_payment": 450.0
+            },
+            created_at=now - timedelta(days=365) # 1 year ago
         ),
         LedgerItem(
             name="Vanguard S&P 500", 
@@ -143,7 +164,11 @@ def seed_db():
             value=2500.0,
             is_liability=1, 
             user_id=dummy_user.id,
-            attributes={"type": "CREDIT_CARD", "interest_rate_apr": 19.9},
+            attributes={
+                "type": "CREDIT_CARD", 
+                "interest_rate_apr": 19.9,
+                "monthly_payment": 250.0
+            },
             created_at=now - timedelta(days=14) # 2 weeks ago
         ),
         LedgerItem(
@@ -170,6 +195,37 @@ def seed_db():
         existing = db.query(LedgerItem).filter(LedgerItem.name == item.name).first()
         if not existing:
             db.add(item)
+            db.flush() # Get the ID
+            
+            # Create the genesis transaction to match the architecture
+            tx_date = item.created_at
+            trade_type = TradeType.DEPOSIT
+            shares = item.value
+            price = 1.0
+            
+            attrs = item.attributes or {}
+            
+            if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
+                trade_type = TradeType.BUY
+                shares = attrs.get("holdings", 1.0)
+                price = attrs.get("purchase_price", item.value / max(shares, 1))
+                if "date_purchased" in attrs:
+                    try:
+                        tx_date = dateutil.parser.isoparse(attrs["date_purchased"])
+                    except:
+                        pass
+            
+            # For liabilities, we also use DEPOSIT to represent the initial balance inflow
+            # The architecture handles is_liability logic in aggregation.
+            
+            initial_tx = Transaction(
+                ledger_item_id=item.id,
+                trade_type=trade_type,
+                shares=shares,
+                price=price,
+                date=tx_date
+            )
+            db.add(initial_tx)
             
     db.commit()
     db.close()

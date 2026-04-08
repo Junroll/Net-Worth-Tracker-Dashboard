@@ -359,7 +359,7 @@ def reset_ledger_to_seed(db: Session = Depends(get_db)):
     """
     Clears all ledger items for the current user and regenerates the initial seed data.
     """
-    db.query(LedgerItem).filter(LedgerItem.user_id == TEMP_USER_ID).delete()
+    db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).delete()
     db.commit()
     seed_db()
     return {"message": "Ledger reset to seed state successfully."}

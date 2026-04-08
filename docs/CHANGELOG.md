@@ -16,6 +16,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [0.15.0] - 2026-04-08
+### Added
+- **Cascading Debt Paydown Engine**: Implemented a sophisticated simulation engine (`calculator.js`) that models Snowball and Avalanche strategies.
+- **Strategic Budget Controls**: Replaced additive "Extra Payment" sliders with a "Total Monthly Debt Budget" model, automatically deriving the strategic surplus.
+- **Negative Amortization Guardrails**: Added reactive UI warnings that flag debts where minimum payments fail to cover monthly interest accrual.
+- **Comprehensive Debt Analytics**: Developed a detailed debt overview table in the Analytics portal showing real-time Principal vs. Interest impact per loan.
+- **Unified Growth Trajectory**: Integrated debt paydown simulations directly into the main wealth trajectory charts for holistic net-worth forecasting.
+
+### Changed
+- **UX Terminology**: Renamed "Monthly Payment" to "Minimum Required Payment" across all ledger modals to clarify its role as the lender-mandated floor.
+- **Strategy Comparison UI**: Enriched the Snowball/Avalanche comparison with "First Debt Free" metrics and plain-language psychological vs. mathematical rationale.
+- **Chart Performance**: Refactored Recharts implementations with `allowDataOverflow` and unique strategy keys to ensure stable scaling during exponential interest growth.
+
 ## [0.14.1] - 2026-04-08
 ### Added
 - **Premium Folder Animations**: Integrated staggered `framer-motion` transitions for account folder items, delivering a fluid "slide-down" entrance.

@@ -19,6 +19,7 @@ const CATEGORIES = {
   ],
   liability: [
     { value: 'MORTGAGE', label: 'Mortgage' },
+    { value: 'AUTO_LOAN', label: 'Car Loan' },
     { value: 'CREDIT_CARD', label: 'Credit Card' },
     { value: 'CUSTOM_LIABILITY', label: 'Other Liability' }
   ]
@@ -158,6 +159,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
           if (!formData.date_purchased) newErrors.date_purchased = 'Purchase date is required.';
           break;
         case 'MORTGAGE':
+        case 'AUTO_LOAN':
           if (!formData.interest_rate) newErrors.interest_rate = 'Interest rate is required.';
           if (!formData.original_loan_amount) newErrors.original_loan_amount = 'Original loan amount is required.';
           break;
@@ -228,7 +230,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
         } else {
           payload.attributes.account_id = null; // Uncategorized
         }
-      } else if (formData.category === 'MORTGAGE') {
+      } else if (formData.category === 'MORTGAGE' || formData.category === 'AUTO_LOAN') {
         payload.attributes.interest_rate = Number(formData.interest_rate);
         payload.attributes.original_loan_amount = Number(formData.original_loan_amount);
         if (formData.monthly_payment) payload.attributes.monthly_payment = Number(formData.monthly_payment);
@@ -508,18 +510,18 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
                         </>
                       )}
 
-                      {formData.category === 'MORTGAGE' && (
+                      {(formData.category === 'MORTGAGE' || formData.category === 'AUTO_LOAN') && (
                         <>
                           <ValidatedInput label="Interest Rate %" required type="number" placeholder="4.25" value={formData.interest_rate} onChange={(val) => { setFormData(p => ({ ...p, interest_rate: val })); setErrors(p => ({ ...p, interest_rate: null })); }} error={errors.interest_rate} />
-                          <ValidatedInput label="Original Loan Amount" required type="number" placeholder="350000" value={formData.original_loan_amount} onChange={(val) => { setFormData(p => ({ ...p, original_loan_amount: val })); setErrors(p => ({ ...p, original_loan_amount: null })); }} error={errors.original_loan_amount} />
-                          <ValidatedInput label="Monthly Payment (Optional)" type="number" placeholder="2500" value={formData.monthly_payment} onChange={(val) => setFormData(p => ({ ...p, monthly_payment: val }))} info="Providing your expected monthly payment enables enhanced portfolio analytics and forecasting." tooltipPosition="left" />
+                          <ValidatedInput label="Original Loan Amount" required type="number" placeholder={formData.category === 'AUTO_LOAN' ? '35000' : '350000'} value={formData.original_loan_amount} onChange={(val) => { setFormData(p => ({ ...p, original_loan_amount: val })); setErrors(p => ({ ...p, original_loan_amount: null })); }} error={errors.original_loan_amount} />
+                          <ValidatedInput label="Minimum Required Payment" type="number" placeholder={formData.category === 'AUTO_LOAN' ? '550' : '2500'} value={formData.monthly_payment} onChange={(val) => setFormData(p => ({ ...p, monthly_payment: val }))} info="Enter the minimum payment your lender requires (found on your statement). This is used for debt paydown projections on the Analysis page." tooltipPosition="left" />
                         </>
                       )}
 
                       {formData.category === 'CREDIT_CARD' && (
                         <>
                           <ValidatedInput label="APR %" required type="number" placeholder="19.99" value={formData.interest_rate_apr} onChange={(val) => { setFormData(p => ({ ...p, interest_rate_apr: val })); setErrors(p => ({ ...p, interest_rate_apr: null })); }} error={errors.interest_rate_apr} />
-                          <ValidatedInput label="Monthly Payment (Optional)" type="number" placeholder="150" value={formData.monthly_payment} onChange={(val) => setFormData(p => ({ ...p, monthly_payment: val }))} info="Providing your expected monthly payment enables enhanced portfolio analytics and forecasting." tooltipPosition="right" />
+                          <ValidatedInput label="Minimum Required Payment" type="number" placeholder="150" value={formData.monthly_payment} onChange={(val) => setFormData(p => ({ ...p, monthly_payment: val }))} info="Enter the minimum payment your lender requires (found on your statement). This is used for debt paydown projections on the Analysis page." tooltipPosition="right" />
                         </>
                       )}
 

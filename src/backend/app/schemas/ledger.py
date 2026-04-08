@@ -50,6 +50,13 @@ class CreditCardAttributes(BaseModel):
     monthly_payment: Optional[float] = None
     date_purchased: Optional[str] = None
 
+class AutoLoanAttributes(BaseModel):
+    type: Literal[LedgerItemType.AUTO_LOAN] = LedgerItemType.AUTO_LOAN
+    interest_rate: float
+    original_loan_amount: float
+    monthly_payment: Optional[float] = None
+    date_purchased: Optional[str] = None
+
 class CustomAttributes(BaseModel):
     type: Literal[LedgerItemType.CUSTOM_ASSET, LedgerItemType.CUSTOM_LIABILITY] = LedgerItemType.CUSTOM_ASSET
     metadata: Dict[str, Any] = Field(default_factory=dict, description="Arbitrary custom attributes.")
@@ -63,6 +70,7 @@ LedgerAttributesUnion = Union[
     CryptoAttributes,
     MortgageAttributes,
     CreditCardAttributes,
+    AutoLoanAttributes,
     CustomAttributes
 ]
 

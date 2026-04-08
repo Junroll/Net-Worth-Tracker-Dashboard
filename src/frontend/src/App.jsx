@@ -7,6 +7,7 @@ import Crypto from "./Crypto";
 import Goals from "./Goals";
 import Settings from "./Settings";
 import SettingsCustomizations from "./SettingsCustomizations";
+import Analysis from "./Analysis";
 import { AnimatePresence } from "framer-motion";
 import { useMemo } from "react";
 import Aurora from "./components/ui/Aurora";
@@ -75,6 +76,7 @@ function AppContent() {
               <Route path="/holdings" element={<Holdings />} />
               <Route path="/holdings/equities" element={<Equities />} />
               <Route path="/holdings/crypto" element={<Crypto />} />
+              <Route path="/analytics" element={<Analysis />} />
               <Route path="/goals" element={<Goals />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/settings/customizations" element={<SettingsCustomizations />} />
