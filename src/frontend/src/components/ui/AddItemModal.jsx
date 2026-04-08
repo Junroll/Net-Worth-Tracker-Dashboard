@@ -249,10 +249,12 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
         await addLedgerItem(payload);
       }
       onSuccess?.();
-      onClose();
+      // Allow the Stepper's success animation to play before closing
+      setTimeout(onClose, 1500);
     } catch (err) {
       console.error(err);
       setErrors({ api: err.response?.data?.detail?.[0]?.msg || err.response?.data?.detail || `Failed to ${isEditing ? 'update' : 'add'} item.` });
+      throw err; // Notify stepper of failure
     } finally {
       setIsSubmitting(false);
     }
@@ -284,6 +286,11 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
             </button>
 
             <div>
+              {errors.api && (
+                <div className="mx-8 mt-6 p-3 bg-red-500/10 border border-red-500/50 rounded-lg text-red-400 text-sm text-center">
+                  {errors.api}
+                </div>
+              )}
               <Stepper
                 initialStep={1}
                 onValidateStep={validateStep}
@@ -304,11 +311,6 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
                   );
                 }}
               >
-                {errors.api && (
-                  <div className="mx-8 mt-6 p-3 bg-red-500/10 border border-red-500/50 rounded-lg text-red-400 text-sm text-center">
-                    {errors.api}
-                  </div>
-                )}
                 {/* Step 1: Base Type */}
                 <Step>
                   <div className="py-6">
@@ -384,15 +386,20 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
                         <div className="col-span-1 md:col-span-2 relative">
                           <div className="absolute left-4 top-[37px] text-slate-400 font-bold">$</div>
                           <ValidatedInput
-                            label="Current Value"
+                            label={['CASH_CHECKING', 'CASH_SAVINGS'].includes(formData.category) ? (isEditing ? 'Current Balance' : 'Initial Balance') : 'Current Value'}
                             required
                             type="number"
                             placeholder="0.00"
                             className="w-full bg-slate-900 border rounded-xl px-4 py-3 pl-8 text-white placeholder-slate-500 focus:outline-none focus:ring-2 transition-all shadow-inner border-slate-700/50 focus:border-indigo-500 focus:ring-indigo-500/20 disabled:opacity-50"
                             value={formData.value}
-                            disabled={formData.category === 'EQUITY' || formData.category === 'CRYPTO'}
+                            disabled={formData.category === 'EQUITY' || formData.category === 'CRYPTO' || (isEditing && ['CASH_CHECKING', 'CASH_SAVINGS'].includes(formData.category))}
                             onChange={(val) => { setFormData(prev => ({ ...prev, value: val })); setErrors(prev => ({ ...prev, value: null })); }}
                             error={errors.value}
+                            info={isEditing && ['CASH_CHECKING', 'CASH_SAVINGS'].includes(formData.category) 
+                              ? "To adjust the balance of a bank account, please use the 'Deposit / Withdraw' tools on the main Holdings dashboard." 
+                              : ['CASH_CHECKING', 'CASH_SAVINGS'].includes(formData.category) 
+                                ? "Enter your starting balance. You can enter your first ever deposit to recreate your full history, or simply enter your current balance now to track future changes."
+                                : null}
                           />
                         </div>
                       ) : (

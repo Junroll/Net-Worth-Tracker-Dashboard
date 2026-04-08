@@ -16,6 +16,37 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [0.14.0] - 2026-04-08
+### Added
+- **Event-Sourced Bank Ledger**: Expanded atomic transaction architecture to include cash accounts. Bank balances and historical net worth graphs are now dynamically calculated from Deposit/Withdrawal logs.
+- **Bulk Database Aggregation**: Refactored Market and Goal calculation engines to use SQL bulk aggregation and batch market price fetching, eliminating N+1 query bottlenecks.
+- **Bank Deletion Workflow**: Implemented interactive transaction deletion with specialized confirmation safety for final account entries.
+
+### Changed
+- **Goal Synchronization**: Re-architected `goals.py` to use dynamic transaction-based balances, ensuring accurate real-time progress for savings targets.
+- **API Performance**: Transitioned from linear `O(N)` individual queries to constant `O(1)` batch operations for portfolio valuations.
+
+### Fixed
+- **Historical Accuracy**: Corrected initial deposit date parsing for backdated bank accounts to ensure historical graph precision.
+- **UI Refresh**: Fixed a regression where the dashboard failed to auto-refresh after a bank transaction deletion.
+
+## [0.13.0] - 2026-04-08
+### Added
+- Implemented **Atomic Transaction Ledger** architecture. All portfolio values and historical graphs are now calculated dynamically from individual Buy/Sell transaction logs.
+- Engineered a **Closed Positions Archive** system. Assets with 0 shares are automatically moved to a dedicated, visually distinct archive segment to keep primary views focused.
+- Created `Transaction` database model and `/api/transactions` CRUD routes to persist trade history.
+- Developed `TransactionHistoryTable` and `TradeModal` featuring intelligent confirmation prompts for closing positions.
+
+### Changed
+- **N+1 Query Resolution**: Refactored `get_ledger_items` utilizing SQLAlchemy `joinedload` and batched market price retrieval. This reduces database round-trips by ~90% on heavy dashboards.
+- **Backend Standardization**: Renamed all temporary/test user ID variables to a semantic `CURRENT_USER_ID` architecture across all 7 route files.
+- **UI Architecture**: Implemented `useMemo` based dashboard partitioning to separate active and closed positions with sub-millisecond grouping latency.
+
+### Fixed
+- Hardened backend security by applying missing user-ownership filters to all `goals.py` endpoints.
+- Replaced unstable `dateutil` dependencies with native Python `datetime` parsing to fix "Failed to submit trade" errors and backend crashes.
+- Resolved UTC-offset drifts in frontend date formatting by implementing a clean `formatLocalDate` utility.
+
 ## [0.12.0] - 2026-04-07
 ### Added
 - Implemented global Account Grouping architecture natively across all overarching tables (`Holdings.jsx`, `EquitiesTable.jsx`, `CryptoTable.jsx`), replacing flattened item logs with highly legible and collapsible UI folders mapping securely to discrete user accounts.

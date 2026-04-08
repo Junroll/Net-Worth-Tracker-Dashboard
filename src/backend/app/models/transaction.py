@@ -7,6 +7,8 @@ from app.database import Base
 class TradeType(str, enum.Enum):
     BUY = "BUY"
     SELL = "SELL"
+    DEPOSIT = "DEPOSIT"
+    WITHDRAW = "WITHDRAW"
 
 class Transaction(Base):
     __tablename__ = "transactions"

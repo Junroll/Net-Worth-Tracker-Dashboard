@@ -75,36 +75,65 @@ def create_ledger_item(item: LedgerItemCreate, background_tasks: BackgroundTasks
                 db.add(initial_tx)
                 db.commit()
             except Exception as e:
-                print(f"Failed to create initial transaction for {item.name}: {e}")
+                print(f"Failed to create initial transaction for {db_item.name}: {e}")
 
-        ticker_str = attributes_dict["ticker"]
-        
-        # Super-fast synchronous tick fetch to provide exact immediate PnL
+        # If we have a ticker, perform immediate sync and seed background fetch
+        if "ticker" in attributes_dict:
+            ticker_str = attributes_dict["ticker"]
+            
+            # Super-fast synchronous tick fetch to provide exact immediate PnL
+            try:
+                import yfinance as yf
+                import pytz
+                from datetime import datetime
+                
+                yf_ticker = f"{ticker_str}-USD" if category == "CRYPTO" else ticker_str
+                t = yf.Ticker(yf_ticker)
+                live_price = float(t.fast_info.last_price)
+                
+                HistoryModel = EquityHistory if category == "EQUITY" else CryptoHistory
+                history_record = HistoryModel(
+                    ticker=ticker_str,
+                    date=datetime.now(pytz.utc).date(),
+                    close_price=live_price
+                )
+                db.merge(history_record)
+                db.commit()
+            except Exception as e:
+                print(f"Failed synchronous live fetch for {ticker_str}: {e}")
+                
+            # Start heavy 15-year background download
+            if category == "EQUITY":
+                background_tasks.add_task(background_fetch_ticker, ticker_str)
+            else:
+                background_tasks.add_task(background_fetch_crypto_ticker, ticker_str)
+
+    # Auto-create initial transaction for CASH types if starting balance exists
+    elif category in (LedgerItemType.CASH_CHECKING, LedgerItemType.CASH_SAVINGS) and db_item.value > 0:
         try:
-            import yfinance as yf
-            import pytz
-            from datetime import datetime
+            from app.models.transaction import Transaction, TradeType
+            import dateutil.parser
             
-            yf_ticker = f"{ticker_str}-USD" if category == "CRYPTO" else ticker_str
-            t = yf.Ticker(yf_ticker)
-            live_price = float(t.fast_info.last_price)
-            
-            HistoryModel = EquityHistory if category == "EQUITY" else CryptoHistory
-            history_record = HistoryModel(
-                ticker=ticker_str,
-                date=datetime.now(pytz.utc).date(),
-                close_price=live_price
+            # Use the provided 'date_purchased' if available, fallback to creation time
+            item_date = db_item.created_at
+            if "date_purchased" in attributes_dict and attributes_dict["date_purchased"]:
+                try:
+                    # Parse ISO string or simple YYYY-MM-DD
+                    item_date = dateutil.parser.isoparse(attributes_dict["date_purchased"])
+                except Exception:
+                    pass
+
+            initial_tx = Transaction(
+                ledger_item_id=db_item.id,
+                trade_type=TradeType.DEPOSIT,
+                shares=float(db_item.value),  # 'shares' represents the cash amount
+                price=1.0,                    # price is always 1.0 for cash
+                date=item_date.replace(tzinfo=None) # Ensure naive for consistency with DB schema
             )
-            db.merge(history_record)
+            db.add(initial_tx)
             db.commit()
         except Exception as e:
-            print(f"Failed synchronous live fetch for {ticker_str}: {e}")
-            
-        # Start heavy 15-year background download
-        if category == "EQUITY":
-            background_tasks.add_task(background_fetch_ticker, ticker_str)
-        else:
-            background_tasks.add_task(background_fetch_crypto_ticker, ticker_str)
+            print(f"Failed to create initial transaction for cash item: {e}")
         
     return db_item
 
@@ -170,6 +199,20 @@ def get_ledger_items(skip: int = 0, limit: int = 100, db: Session = Depends(get_
             cur_price = equity_prices.get(ticker) if item.category == LedgerItemType.EQUITY else crypto_prices.get(ticker)
             if cur_price is not None:
                 item.value = round(float(cur_price) * total_holdings, 2)
+        
+        # Override with dynamic bank balance from transactions
+        elif item.category in (LedgerItemType.CASH_CHECKING, LedgerItemType.CASH_SAVINGS):
+            txs = item.transactions
+            total_balance = 0.0
+            for tx in txs:
+                if tx.trade_type == TradeType.DEPOSIT:
+                    total_balance += tx.shares
+                elif tx.trade_type == TradeType.WITHDRAW:
+                    total_balance -= tx.shares
+                # Optional: Handle BUY/SELL logic if people use them on cash items? 
+                # For consistency, we mainly expect DEPOSIT/WITHDRAW.
+            
+            item.value = round(total_balance, 2)
                 
     return items
 

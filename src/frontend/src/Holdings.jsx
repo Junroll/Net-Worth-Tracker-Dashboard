@@ -1,4 +1,4 @@
-import { useMarketData, deleteLedgerItem, getTotalEquityHistory, getTotalCryptoHistory } from "./lib/api";
+import { useMarketData, deleteLedgerItem, deleteTransaction, getTotalEquityHistory, getTotalCryptoHistory, getTotalCashHistory } from "./lib/api";
 import { WealthDistributionChart } from "./components/WealthDistributionChart";
 import { EquityGraph } from "./components/EquityGraph";
 import { motion } from "framer-motion";
@@ -6,11 +6,15 @@ import { useState, useEffect } from "react";
 import { Plus, ChevronDown, ChevronRight, Folder, Edit2, Trash2, ArrowRightLeft } from "lucide-react";
 import { AddItemModal } from "./components/ui/AddItemModal";
 import { TradeModal } from "./components/ui/TradeModal";
+import { BankTradeModal } from "./components/ui/BankTradeModal";
 import { ConfirmModal } from "./components/ui/ConfirmModal";
 import { useSettings } from "./lib/SettingsContext";
 import { useAccounts, deleteAccount } from "./lib/api";
 import React from 'react';
 import { formatLocalDate } from "./lib/utils";
+import { getTransactions } from "./lib/api";
+import { AnimatePresence } from "motion/react";
+import { Loader2 } from "lucide-react";
 
 export default function Holdings() {
   const { settings } = useSettings();
@@ -18,6 +22,7 @@ export default function Holdings() {
   const { accounts, refreshAccounts } = useAccounts();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isTradeModalOpen, setIsTradeModalOpen] = useState(false);
+  const [isBankTradeModalOpen, setIsBankTradeModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [selectedRow, setSelectedRow] = useState(null);
@@ -28,21 +33,83 @@ export default function Holdings() {
   const [historyData, setHistoryData] = useState([]);
   const [filterType, setFilterType] = useState('All');
   const [filterCategory, setFilterCategory] = useState('All');
+  const [expandedTransactions, setExpandedTransactions] = useState({}); // { itemId: boolean }
+  const [transactionToDelete, setTransactionToDelete] = useState(null);
+  const [isTxDeleteModalOpen, setIsTxDeleteModalOpen] = useState(false);
+  const [txListLengthForDelete, setTxListLengthForDelete] = useState(0);
 
   const timeFrames = ['1M', '6M', 'YTD', '1Y', '5Y', '15Y'];
+
+  const toggleTransactionExpand = (id, e) => {
+    e.stopPropagation();
+    setExpandedTransactions(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const useLedger = () => {
+    // Helper to fetch transactions for a specific item
+    const [transactions, setTransactions] = useState({});
+    const [loading, setLoading] = useState({});
+
+    const fetchTransactionsForItem = async (id, force = false) => {
+      if (!force && transactions[id]) return; // Already loaded
+      setLoading(prev => ({ ...prev, [id]: true }));
+      try {
+        const res = await getTransactions(id);
+        setTransactions(prev => ({ ...prev, [id]: res }));
+      } catch (err) {
+        console.error("Failed to fetch transactions:", err);
+      } finally {
+        setLoading(prev => ({ ...prev, [id]: false }));
+      }
+    };
+
+    return { transactions, loading, fetchTransactionsForItem };
+  };
+
+  const { transactions, loading: txLoading, fetchTransactionsForItem } = useLedger();
+
+  const handleTransactionSuccess = (itemId = null) => {
+    refresh(); // Refresh overall market data/totals
+    if (itemId) fetchTransactionsForItem(itemId, true); // Refresh the specific expanded ledger (pass true to force)
+  };
+
+  const triggerDeleteTransaction = (tx, listLength) => {
+    setTransactionToDelete(tx);
+    setTxListLengthForDelete(listLength);
+    setIsTxDeleteModalOpen(true);
+  };
+
+  const confirmDeleteTransaction = async () => {
+    if (!transactionToDelete) return;
+    setIsDeleting(true);
+    try {
+      await deleteTransaction(transactionToDelete.id);
+      handleTransactionSuccess(transactionToDelete.ledger_item_id);
+    } catch (err) {
+      console.error("Failed to delete transaction:", err);
+    } finally {
+      setIsDeleting(false);
+      setIsTxDeleteModalOpen(false);
+      setTransactionToDelete(null);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
     setHistoryData(null);
     if (!data || !data.items) return;
 
-    Promise.all([getTotalEquityHistory(timeFrame), getTotalCryptoHistory(timeFrame)]).then(([resEq, resCr]) => {
-      if (!cancelled && resEq.history && resCr.history) {
+    Promise.all([
+      getTotalEquityHistory(timeFrame), 
+      getTotalCryptoHistory(timeFrame),
+      getTotalCashHistory(timeFrame)
+    ]).then(([resEq, resCr, resCash]) => {
+      if (!cancelled && resEq.history && resCr.history && resCash?.history) {
         const now = new Date();
         const nowTime = now.getTime();
 
         const events = [];
-        data.items.filter(i => i.category !== 'EQUITY' && i.category !== 'CRYPTO').forEach(item => {
+        data.items.filter(i => !['EQUITY', 'CRYPTO', 'CASH_CHECKING', 'CASH_SAVINGS'].includes(i.category)).forEach(item => {
           // Baseline static items to Epoch zero unless manually backdated
           const purchasedTime = item.attributes?.date_purchased 
             ? new Date(item.attributes.date_purchased).getTime() 
@@ -64,16 +131,20 @@ export default function Holdings() {
         events.sort((a, b) => a.time - b.time);
 
         const allDates = Array.from(new Set([
-          ...(resEq.history || []).map(h => h.date),
-          ...(resCr.history || []).map(h => h.date)
+          ...(resEq.history || []).map(h => h.date), 
+          ...(resCr.history || []).map(h => h.date),
+          ...(resCash.history || []).map(h => h.date)
         ])).sort();
 
         let eqIdx = 0;
         let crIdx = 0;
+        let caIdx = 0;
         const eqHist = resEq.history || [];
         const crHist = resCr.history || [];
+        const caHist = resCash.history || [];
         let lastEq = 0;
         let lastCr = 0;
+        let lastCa = 0;
 
         const mergedHistory = allDates.map(dateStr => {
             while (eqIdx < eqHist.length && eqHist[eqIdx].date <= dateStr) {
@@ -84,9 +155,13 @@ export default function Holdings() {
                 lastCr = crHist[crIdx].close;
                 crIdx++;
             }
+            while (caIdx < caHist.length && caHist[caIdx].date <= dateStr) {
+              lastCa = caHist[caIdx].close;
+              caIdx++;
+            }
             return {
                 date: dateStr,
-                close: lastEq + lastCr
+                close: lastEq + lastCr + lastCa
             };
         });
 
@@ -323,6 +398,14 @@ export default function Holdings() {
                   <ArrowRightLeft className="h-5 w-5" /> Trade
                 </button>
               )}
+              {(selectedItemData?.category === 'CASH_CHECKING' || selectedItemData?.category === 'CASH_SAVINGS') && (
+                <button
+                  onClick={() => setIsBankTradeModalOpen(true)}
+                  className="p-3 rounded-xl border transition-all flex items-center gap-2 h-[50px] bg-sky-500/20 hover:bg-sky-500/40 text-sky-300 border-sky-500/30"
+                >
+                  <ArrowRightLeft className="h-5 w-5" /> Deposit / Withdraw
+                </button>
+              )}
             </div>
             {(!selectedRow && !selectedAccountRow) && (
               <p className="text-xs text-slate-500 text-center mt-1 w-full">Select an entry or account to update or delete.</p>
@@ -373,53 +456,118 @@ export default function Holdings() {
                   <td className="p-4"></td>
                 </tr>
                 {expandedAccounts[group.account.id] && group.items.map(item => (
-                  <tr
-                    key={item.id}
-                    onClick={() => { setSelectedRow(item.id === selectedRow ? null : item.id); setSelectedAccountRow(null); }}
-                    className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${selectedRow === item.id ? 'bg-indigo-500/20' : 'hover:bg-white/5'}`}
-                  >
-                    <td className="p-4 pl-14 flex items-center gap-2">
-                       <div className="w-1.5 h-1.5 rounded-full bg-slate-600"></div>
-                       {item.name}
-                    </td>
-                    <td className="p-4">
-                      <span className={`px-2 py-1 rounded text-xs ${item.is_liability ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
-                        {item.is_liability ? 'Liability' : 'Asset'}
-                      </span>
-                    </td>
-                    <td className="p-4 text-slate-400 capitalize">{item.category?.replace(/_/g, ' ').toLowerCase() || 'N/A'}</td>
-                    <td className="p-4 font-mono">{formatCurrency(item.current_value)}</td>
-                    <td className="p-4 text-slate-500">
-                      {item.attributes?.date_purchased ? formatLocalDate(item.attributes.date_purchased) : (item.created_at ? formatLocalDate(item.created_at) : 'N/A')}
-                    </td>
-                  </tr>
+                  <React.Fragment key={item.id}>
+                    <tr
+                      key={item.id}
+                      onClick={(e) => { 
+                        setSelectedRow(item.id === selectedRow ? null : item.id); 
+                        setSelectedAccountRow(null);
+                        if (item.id !== selectedRow) {
+                          toggleTransactionExpand(item.id, e);
+                          fetchTransactionsForItem(item.id);
+                        }
+                      }}
+                      className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${selectedRow === item.id ? 'bg-indigo-500/20' : 'hover:bg-white/5'}`}
+                    >
+                      <td className="p-4 pl-14 flex items-center gap-3">
+                        <button className="p-1 hover:bg-white/10 rounded transition-colors">
+                          {expandedTransactions[item.id] ? <ChevronDown className="w-4 h-4 text-slate-300" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+                        </button>
+                        <div className="w-1.5 h-1.5 rounded-full bg-slate-600"></div>
+                        {item.name}
+                      </td>
+                      <td className="p-4">
+                        <span className={`px-2 py-1 rounded text-xs ${item.is_liability ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                          {item.is_liability ? 'Liability' : 'Asset'}
+                        </span>
+                      </td>
+                      <td className="p-4 text-slate-400 capitalize">{item.category?.replace(/_/g, ' ').toLowerCase() || 'N/A'}</td>
+                      <td className="p-4 font-mono">{formatCurrency(item.current_value)}</td>
+                      <td className="p-4 text-slate-500">
+                        {item.attributes?.date_purchased ? formatLocalDate(item.attributes.date_purchased) : (item.created_at ? formatLocalDate(item.created_at) : 'N/A')}
+                      </td>
+                    </tr>
+                    <AnimatePresence>
+                      {expandedTransactions[item.id] && (
+                        <tr>
+                          <td colSpan="5" className="p-0 bg-[#0a0515]/30">
+                            <motion.div
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: 'auto', opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              className="overflow-hidden"
+                            >
+                              <TransactionDetailList 
+                                transactions={transactions[item.id] || []} 
+                                isLoading={txLoading[item.id]} 
+                                category={item.category}
+                              />
+                            </motion.div>
+                          </td>
+                        </tr>
+                      )}
+                    </AnimatePresence>
+                  </React.Fragment>
                 ))}
               </React.Fragment>
             ))}
 
             {ungroupedItems.map((item) => (
-              <tr
-                key={item.id}
-                onClick={() => { setSelectedRow(item.id === selectedRow ? null : item.id); setSelectedAccountRow(null); }}
-                className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${selectedRow === item.id ? 'bg-indigo-500/20' : 'hover:bg-white/5'}`}
-              >
-                <td className="p-4 flex items-center gap-2">
-                  {item.name}
-                  {Object.keys(groupedItems).length > 0 && item.category === 'EQUITY' && (
-                    <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded border border-slate-700">Ungrouped</span>
+              <React.Fragment key={item.id}>
+                <tr
+                  key={item.id}
+                  onClick={(e) => { 
+                    setSelectedRow(item.id === selectedRow ? null : item.id); 
+                    setSelectedAccountRow(null);
+                    if (item.id !== selectedRow) {
+                      toggleTransactionExpand(item.id, e);
+                      fetchTransactionsForItem(item.id);
+                    }
+                  }}
+                  className={`border-b border-[#392e4e]/50 cursor-pointer transition-colors ${selectedRow === item.id ? 'bg-indigo-500/20' : 'hover:bg-white/5'}`}
+                >
+                  <td className="p-4 flex items-center gap-3">
+                    <button className="p-1 hover:bg-white/10 rounded transition-colors">
+                      {expandedTransactions[item.id] ? <ChevronDown className="w-4 h-4 text-slate-300" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+                    </button>
+                    {item.name}
+                    {Object.keys(groupedItems).length > 0 && item.category === 'EQUITY' && (
+                      <span className="text-[10px] bg-slate-800 text-slate-400 px-1.5 py-0.5 rounded border border-slate-700">Ungrouped</span>
+                    )}
+                  </td>
+                  <td className="p-4">
+                    <span className={`px-2 py-1 rounded text-xs ${item.is_liability ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                      {item.is_liability ? 'Liability' : 'Asset'}
+                    </span>
+                  </td>
+                  <td className="p-4 text-slate-400 capitalize">{item.category?.replace(/_/g, ' ').toLowerCase() || 'N/A'}</td>
+                  <td className="p-4 font-mono">{formatCurrency(item.current_value)}</td>
+                  <td className="p-4 text-slate-500">
+                    {item.attributes?.date_purchased ? formatLocalDate(item.attributes.date_purchased) : (item.created_at ? formatLocalDate(item.created_at) : 'N/A')}
+                  </td>
+                </tr>
+                <AnimatePresence>
+                  {expandedTransactions[item.id] && (
+                    <tr>
+                      <td colSpan="5" className="p-0 bg-[#0a0515]/30">
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          className="overflow-hidden"
+                        >
+                          <TransactionDetailList 
+                            transactions={transactions[item.id] || []} 
+                            isLoading={txLoading[item.id]} 
+                            category={item.category}
+                            onDelete={triggerDeleteTransaction}
+                          />
+                        </motion.div>
+                      </td>
+                    </tr>
                   )}
-                </td>
-                <td className="p-4">
-                  <span className={`px-2 py-1 rounded text-xs ${item.is_liability ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
-                    {item.is_liability ? 'Liability' : 'Asset'}
-                  </span>
-                </td>
-                <td className="p-4 text-slate-400 capitalize">{item.category?.replace(/_/g, ' ').toLowerCase() || 'N/A'}</td>
-                <td className="p-4 font-mono">{formatCurrency(item.current_value)}</td>
-                <td className="p-4 text-slate-500">
-                  {item.attributes?.date_purchased ? formatLocalDate(item.attributes.date_purchased) : (item.created_at ? formatLocalDate(item.created_at) : 'N/A')}
-                </td>
-              </tr>
+                </AnimatePresence>
+              </React.Fragment>
             ))}
             
             {closedItems.length > 0 && (
@@ -483,9 +631,16 @@ export default function Holdings() {
       <TradeModal 
           isOpen={isTradeModalOpen} 
           onClose={() => setIsTradeModalOpen(false)} 
-          onSuccess={refresh}
+          onSuccess={() => handleTransactionSuccess(selectedRow)}
           initialData={selectedItemData} 
           showShortcutMessage={true}
+      />
+
+      <BankTradeModal
+        isOpen={isBankTradeModalOpen}
+        onClose={() => setIsBankTradeModalOpen(false)}
+        onSuccess={() => handleTransactionSuccess(selectedRow)}
+        initialData={selectedItemData}
       />
 
       <ConfirmModal
@@ -502,6 +657,145 @@ export default function Holdings() {
         isDeleting={isDeleting}
       />
 
+      <ConfirmModal
+        isOpen={isTxDeleteModalOpen}
+        onClose={() => { setIsTxDeleteModalOpen(false); setTransactionToDelete(null); }}
+        onConfirm={confirmDeleteTransaction}
+        title="Delete Transaction"
+        message={
+          txListLengthForDelete === 1
+            ? "This is the only transaction for this item. Deleting it will effectively zero out the balance and historical records for this account. Are you sure?"
+            : "Are you sure you want to delete this transaction? This will recalculate the account balance and update the historical graph."
+        }
+        confirmText="Delete"
+        isDeleting={isDeleting}
+      />
+
     </motion.div>
+  );
+}
+function TransactionDetailList({ transactions, isLoading, category, onDelete }) {
+  const formatCurrency = (val) =>
+    new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+    }).format(val || 0);
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-10 space-y-3 font-outfit">
+        <Loader2 className="w-8 h-8 text-indigo-500 animate-spin opacity-50" />
+        <p className="text-xs text-slate-500 font-medium animate-pulse">Synchronizing ledger...</p>
+      </div>
+    );
+  }
+
+  if (!transactions || transactions.length === 0) {
+    return (
+      <div className="py-10 text-center text-slate-500 text-sm italic font-outfit">
+        No transaction history found for this item.
+      </div>
+    );
+  }
+
+  const isCash = category?.startsWith("CASH_");
+
+  // Calculate running balance
+  const processedTransactions = [...transactions]
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || a.id - b.id)
+    .reduce((acc, tx) => {
+      const isPositive = ["DEPOSIT", "BUY"].includes(tx.trade_type);
+      const amount = tx.shares * tx.price;
+      const lastBalance = acc.length > 0 ? acc[acc.length - 1].runningBalance : 0;
+      const newBalance = isPositive ? lastBalance + amount : lastBalance - amount;
+      
+      acc.push({ ...tx, runningBalance: newBalance });
+      return acc;
+    }, [])
+    .reverse();
+
+  return (
+    <div className="px-14 py-6 border-l-2 border-indigo-500/20 ml-6 my-2 bg-slate-900/15 rounded-r-2xl overflow-hidden relative font-outfit">
+      <div className="absolute top-0 right-0 p-8 opacity-5 pointer-events-none">
+        <ArrowRightLeft className="w-24 h-24 text-indigo-500" />
+      </div>
+
+      <div className="flex items-center justify-between mb-5">
+        <div className="flex items-center gap-3">
+          <div className="bg-indigo-500/20 p-1.5 rounded-lg">
+             <ArrowRightLeft className="w-4 h-4 text-indigo-400" />
+          </div>
+          <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em]">Transaction Ledger</h3>
+        </div>
+        <span className="text-[9px] font-mono bg-slate-800/50 text-slate-500 px-2 py-1 rounded border border-slate-700/50 uppercase tracking-tighter">
+          {transactions.length} Verified Entries
+        </span>
+      </div>
+      
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead className="text-slate-500 border-b border-[#392e4e]/50">
+            <tr>
+              <th className="pb-3 font-semibold text-left uppercase tracking-tighter opacity-70">Date</th>
+              <th className="pb-3 font-semibold text-left uppercase tracking-tighter opacity-70">Action</th>
+              <th className="pb-3 font-semibold text-right uppercase tracking-tighter opacity-70">{isCash ? "Amount" : "Shares"}</th>
+              {!isCash && (
+                <th className="pb-3 font-semibold text-right uppercase tracking-tighter opacity-70">Price</th>
+              )}
+              <th className="pb-3 font-semibold text-right uppercase tracking-tighter opacity-70">Total Value</th>
+              <th className="pb-3 font-semibold text-center uppercase tracking-tighter opacity-70 w-10"></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#392e4e]/20">
+            {processedTransactions.map((tx) => {
+              const isPositive = ["DEPOSIT", "BUY"].includes(tx.trade_type);
+              const actionColor = isCash
+                ? isPositive
+                  ? "text-sky-400 bg-sky-500/5"
+                  : "text-rose-400 bg-rose-500/5"
+                : isPositive
+                ? "text-emerald-400 bg-emerald-500/5"
+                : "text-rose-400 bg-rose-500/5";
+
+              return (
+                <tr key={tx.id} className="group hover:bg-white/5 transition-colors">
+                  <td className="py-3 text-slate-400 font-mono tracking-tighter">
+                    {formatLocalDate(tx.date)}
+                  </td>
+                  <td className="py-3">
+                    <span className={`px-2 py-0.5 rounded-full font-bold uppercase tracking-tighter text-[9px] border border-current opacity-80 ${actionColor}`}>
+                        {tx.trade_type?.replace("_", " ")}
+                    </span>
+                  </td>
+                  <td className="py-3 text-right text-slate-300 font-mono font-medium tracking-tighter">
+                    {isPositive ? "+" : "-"}{isCash ? formatCurrency(tx.shares) : Number(tx.shares).toLocaleString()}
+                  </td>
+                  {!isCash && (
+                    <td className="py-3 text-right text-slate-400 font-mono tracking-tighter">
+                      {formatCurrency(tx.price)}
+                    </td>
+                  )}
+                  <td className="py-3 text-right font-bold text-slate-100 font-mono tracking-tighter">
+                    {formatCurrency(tx.runningBalance)}
+                  </td>
+                  <td className="py-3 text-center">
+                    <button 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDelete(tx, processedTransactions.length);
+                      }} 
+                      className="text-slate-500 hover:text-rose-400 transition-colors p-1" 
+                      title="Delete Transaction"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }

@@ -120,8 +120,8 @@ export function TradeModal({ isOpen, onClose, onSuccess, initialData, showShortc
               )}
 
                <div className="flex bg-slate-800 rounded-lg p-1.5 gap-2">
-                 <button type="button" onClick={() => setFormData({ ...formData, trade_type: 'BUY', shares: '', price: '' })} className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors ${formData.trade_type === 'BUY' ? 'bg-emerald-500/20 text-emerald-400' : 'text-slate-400 hover:bg-slate-700/50'}`}>Buy</button>
-                 <button type="button" onClick={() => setFormData({ ...formData, trade_type: 'SELL', shares: '', price: '' })} className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors ${formData.trade_type === 'SELL' ? 'bg-rose-500/20 text-rose-400' : 'text-slate-400 hover:bg-slate-700/50'}`}>Sell</button>
+                 <button type="button" onClick={() => setFormData({ ...formData, trade_type: 'BUY', shares: '', price: '' })} className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors ${formData.trade_type === 'BUY' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'text-slate-400 hover:bg-slate-700/50'}`}>Buy</button>
+                 <button type="button" onClick={() => setFormData({ ...formData, trade_type: 'SELL', shares: '', price: '' })} className={`flex-1 py-2 px-4 rounded-md text-sm font-medium transition-colors ${formData.trade_type === 'SELL' ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30' : 'text-slate-400 hover:bg-slate-700/50'}`}>Sell</button>
                </div>
 
               <ValidatedInput label="Quantity" required type="number" min="0.000001" placeholder="10.5" value={formData.shares} onChange={(val) => setFormData(p => ({ ...p, shares: val }))} error={errors.shares} />
@@ -133,7 +133,7 @@ export function TradeModal({ isOpen, onClose, onSuccess, initialData, showShortc
 
               <ValidatedInput label="Trade Date" required type="date" value={formData.date} onChange={(val) => setFormData(p => ({ ...p, date: val }))} error={errors.date} />
 
-              <button type="submit" disabled={isSubmitting} className="w-full mt-6 py-3 px-4 bg-indigo-500 hover:bg-indigo-600 text-white font-medium rounded-xl transition-colors flex items-center justify-center">
+              <button type="submit" disabled={isSubmitting} className={`w-full mt-6 py-3 px-4 font-medium rounded-xl transition-all flex items-center justify-center border shadow-lg ${isSubmitting ? 'bg-slate-700 text-slate-500 border-transparent cursor-not-allowed' : formData.trade_type === 'BUY' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/40 active:scale-[0.98]' : 'bg-rose-500/20 text-rose-300 border-rose-500/30 hover:bg-rose-500/40 active:scale-[0.98]'}`}>
                 {isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : formData.trade_type === 'BUY' ? 'Log Purchase' : 'Log Sale'}
               </button>
             </form>

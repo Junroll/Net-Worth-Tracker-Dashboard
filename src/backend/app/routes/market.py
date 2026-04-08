@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, case
 from sqlalchemy.orm import Session
-from sqlalchemy import func
 from datetime import datetime, timedelta
 import pytz
 from ..database import get_db
@@ -23,26 +23,70 @@ def get_portfolio_value(db: Session = Depends(get_db)):
     total_value = 0.0
     item_breakdown = []
 
+    # --- BULK DATA FETCHING ---
+    item_ids = [i.id for i in items]
+    
+    # 1. Bulk Transactions Aggregation
+    from app.models.transaction import Transaction, TradeType
+    # Calculate balance for each item in one go
+    # For CASH: sum(DEPOSIT - WITHDRAW)
+    # For EQUITY/CRYPTO: sum(BUY - SELL)
+    # Actually, the logic is consistent: BUY/DEPOSIT are positive, SELL/WITHDRAW are negative.
+    tx_sums = db.query(
+        Transaction.ledger_item_id,
+        func.sum(case(
+            (Transaction.trade_type.in_([TradeType.BUY, TradeType.DEPOSIT]), Transaction.shares),
+            (Transaction.trade_type.in_([TradeType.SELL, TradeType.WITHDRAW]), -Transaction.shares),
+            else_=0
+        )).label("total_holdings")
+    ).filter(Transaction.ledger_item_id.in_(item_ids)).group_by(Transaction.ledger_item_id).all()
+    
+    holdings_map = {row.ledger_item_id: float(row.total_holdings) for row in tx_sums}
+
+    # 2. Bulk Latest Prices
+    # Collect all tickers
+    equity_tickers = [i.attributes.get("ticker") for i in items if i.category == LedgerItemType.EQUITY and i.attributes and i.attributes.get("ticker")]
+    crypto_tickers = [i.attributes.get("ticker") for i in items if i.category == LedgerItemType.CRYPTO and i.attributes and i.attributes.get("ticker")]
+
+    def get_latest_prices(Model, tickers):
+        if not tickers: return {}
+        # Subquery to find latest date per ticker
+        latest_dates = db.query(
+            Model.ticker, 
+            func.max(Model.date).label("max_date")
+        ).filter(Model.ticker.in_(tickers)).group_by(Model.ticker).subquery()
+        
+        # Join with prices
+        prices = db.query(Model.ticker, Model.close_price).join(
+            latest_dates, 
+            (Model.ticker == latest_dates.c.ticker) & (Model.date == latest_dates.c.max_date)
+        ).all()
+        return {p.ticker: float(p.close_price) for p in prices}
+
+    equity_prices = get_latest_prices(EquityHistory, equity_tickers)
+    crypto_prices = get_latest_prices(CryptoHistory, crypto_tickers)
+
+    # --- ASSEMBLY ---
     for item in items:
         current_value = item.value
         
-        # If it's a stock or crypto, calculate current value
+        # If it's a stock or crypto, calculate current value using pre-fetched data
         if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO) and item.attributes and item.attributes.get("ticker"):
             ticker = item.attributes.get("ticker")
+            price = equity_prices.get(ticker) if item.category == LedgerItemType.EQUITY else crypto_prices.get(ticker)
             
-            # Fetch from EquityHistory or CryptoHistory
-            HistoryModel = EquityHistory if item.category == LedgerItemType.EQUITY else CryptoHistory
-            latest_history = db.query(HistoryModel).filter(HistoryModel.ticker == ticker).order_by(HistoryModel.date.desc()).first()
-            if latest_history:
-                from app.models.transaction import Transaction, TradeType
-                txs = db.query(Transaction).filter(Transaction.ledger_item_id == item.id).all()
-                total_holdings = sum([tx.shares if tx.trade_type == TradeType.BUY else -tx.shares for tx in txs])
+            if price is not None:
+                total_holdings = holdings_map.get(item.id, 0.0)
                 
                 # Fallback to snapshotted holdings if no transactions exist yet
-                if total_holdings == 0 and not txs:
+                if total_holdings == 0 and item.id not in holdings_map:
                     total_holdings = float(item.attributes.get("holdings", 1.0))
                     
-                current_value = round(float(latest_history.close_price) * total_holdings, 2)
+                current_value = round(price * total_holdings, 2)
+        
+        # If it's a bank account, calculate balance from pre-fetched transaction sums
+        elif item.category in (LedgerItemType.CASH_CHECKING, LedgerItemType.CASH_SAVINGS):
+             current_value = round(holdings_map.get(item.id, 0.0), 2)
 
         
         if item.is_liability:
@@ -398,3 +442,66 @@ def get_investments_history(timeframe: str = Query("1M"), db: Session = Depends(
             "last_updated": last_updated
         },
     }
+
+@router.get("/cash/total-history")
+def get_total_cash_history(timeframe: str = Query("1M"), db: Session = Depends(get_db)):
+    """
+    Computes an aggregated historical timeline for all CASH accounts based on transactions.
+    """
+    items = db.query(LedgerItem).filter(
+        LedgerItem.user_id == CURRENT_USER_ID,
+        LedgerItem.category.in_([LedgerItemType.CASH_CHECKING, LedgerItemType.CASH_SAVINGS])
+    ).all()
+    
+    if not items:
+        return {"history": []}
+
+    from app.models.transaction import Transaction, TradeType
+    item_ids = [item.id for item in items]
+    txs = db.query(Transaction).filter(
+        Transaction.ledger_item_id.in_(item_ids)
+    ).order_by(Transaction.date.asc()).all()
+
+    # Determine timeline boundaries consistent with equities
+    eastern = pytz.timezone('US/Eastern')
+    now = datetime.now(eastern)
+    
+    if timeframe == "15Y" or timeframe not in TIMEFRAME_DAYS:
+        start_date = datetime(2010, 1, 1, tzinfo=eastern)
+    elif timeframe == "YTD":
+        start_date = now.replace(month=1, day=1, hour=0, minute=0, second=0)
+    else:
+        start_date = now - timedelta(days=TIMEFRAME_DAYS[timeframe] or 30)
+
+    # Build unique dates set for the timeline
+    unique_dates = set()
+    # Ensure start and end are represented
+    unique_dates.add(start_date.date())
+    unique_dates.add(now.date())
+    
+    for tx in txs:
+        tx_date = tx.date.date() if hasattr(tx.date, 'date') else tx.date
+        if tx_date >= start_date.date():
+            unique_dates.add(tx_date)
+    
+    sorted_dates = sorted(list(unique_dates))
+    history = []
+    
+    # Pre-calculate balances to avoid O(N*M) complexity if possible, 
+    # but for typical transaction counts, simple sum is safe.
+    for d in sorted_dates:
+        balance = 0.0
+        for tx in txs:
+            tx_dt = tx.date.date() if hasattr(tx.date, 'date') else tx.date
+            if tx_dt <= d:
+                if tx.trade_type == TradeType.DEPOSIT:
+                    balance += tx.shares
+                elif tx.trade_type == TradeType.WITHDRAW:
+                    balance -= tx.shares
+        
+        history.append({
+            "date": d.isoformat(),
+            "close": round(balance, 2)
+        })
+        
+    return {"history": history}
