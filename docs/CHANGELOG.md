@@ -11,10 +11,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
-*(Note: During the `0.x.x` rapid deployment phase, MINOR increments represent significant development milestones, while PATCH increments represent iterative daily changes).*
-
 ## [Unreleased]
 **No unreleased changes**
+
+## [1.0.0] - 2026-04-09
+### Added
+- **AI Financial Advisor**: Integrated a comprehensive AI-driven chat feature (`/chat`) into the dashboard.
+- **Local LLM Streaming**: Built a native SSE (Server-Sent Events) streaming architecture to connect with local Ollama instances (gemma4), enabling real-time conversational analysis.
+- **Intelligent Tool-Calling**: Empowered the AI to interact directly with the portfolio. It can now add buy/sell transactions, update account balances, and recalculate interest rates based on conversation context.
+- **Dynamic AI Summary Widget**: Added a "Sparkles" AI Analysis card to the primary dashboard that generates and caches concise 1-sentence financial summaries.
+- **Debt Payoff Calculation Service**: Developed a new backend service (`calc.py`) to handle high-performance debt payoff simulations specifically for AI tool invocations.
+- **Chat Persistence**: Implemented a full Chat Session and Message SQLite model allowing users to maintain multiple interactive conversation histories.
+- **Markdown Rendering**: Integrated `react-markdown` and `remark-gfm` for professional AI response formatting, including tables and stylized text.
+
+### Changed
+- **Unified API Client**: Exported and standardized the frontend `api.js` client to support authenticated and streaming requests globally.
+- **Dashboard Layout**: Optimized the Magic Bento grid to accommodate the new AI insights layer.
 
 ## [0.15.0] - 2026-04-08
 ### Added

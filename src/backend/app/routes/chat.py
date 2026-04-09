@@ -1,0 +1,484 @@
+import json
+import logging
+from typing import Optional
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from sqlalchemy.orm import Session
+import httpx
+
+from app.database import get_db
+from app.models.chat import ChatSession, ChatMessage, ChatRole
+from app.schemas.chat import ChatSessionResponse, ChatMessageResponse, ChatSessionCreate, ChatCompletionRequest
+from app.routes.ledger import get_ledger_context_for_llm, update_ledger_item
+from app.models.ledger import LedgerItem
+from app.schemas.ledger import LedgerItemUpdate
+from app.models.transaction import Transaction, TradeType
+from app.routes.transactions import create_transaction, delete_transaction
+from app.schemas.transaction import TransactionCreate
+from app.services.calc import calculate_debt_paydown
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+
+OLLAMA_URL = "http://host.docker.internal:11434"
+# Assuming the user has a fixed ID for development as per ledger.py handling
+CURRENT_USER_ID = 1
+
+def list_sessions(db: Session):
+    return db.query(ChatSession).filter(ChatSession.user_id == CURRENT_USER_ID).order_by(ChatSession.updated_at.desc()).all()
+
+@router.get("/sessions", response_model=list[ChatSessionResponse])
+def get_sessions(db: Session = Depends(get_db)):
+    return list_sessions(db)
+
+@router.post("/sessions", response_model=ChatSessionResponse)
+def create_session(session: ChatSessionCreate, db: Session = Depends(get_db)):
+    db_session = ChatSession(user_id=CURRENT_USER_ID, title=session.title)
+    db.add(db_session)
+    db.commit()
+    db.refresh(db_session)
+    return db_session
+
+@router.delete("/sessions/{session_id}")
+def delete_session(session_id: int, db: Session = Depends(get_db)):
+    session = db.query(ChatSession).filter(ChatSession.id == session_id, ChatSession.user_id == CURRENT_USER_ID).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    db.delete(session)
+    db.commit()
+    return {"status": "success", "message": "Session deleted"}
+
+@router.get("/sessions/{session_id}/messages", response_model=list[ChatMessageResponse])
+def get_session_messages(session_id: int, db: Session = Depends(get_db)):
+    messages = db.query(ChatMessage).filter(
+        ChatMessage.session_id == session_id,
+        ChatMessage.session.has(user_id=CURRENT_USER_ID)
+    ).order_by(ChatMessage.created_at.asc()).all()
+    if not messages:
+        # Check if session exists
+        session = db.query(ChatSession).filter(ChatSession.id == session_id, ChatSession.user_id == CURRENT_USER_ID).first()
+        if not session:
+            raise HTTPException(status_code=404, detail="Session not found")
+    return messages
+
+async def proxy_ollama_stream(payload: dict, db: Session, session_id: int):
+    # Establish connection to Ollama generator
+    async with httpx.AsyncClient(timeout=120.0) as client:
+        async with client.stream("POST", f"{OLLAMA_URL}/api/chat", json=payload) as response:
+            full_response = []
+            async for chunk in response.aiter_lines():
+                if chunk:
+                    yield f"data: {chunk}\n\n"
+                    try:
+                        chunk_data = json.loads(chunk)
+                        if "message" in chunk_data and "content" in chunk_data["message"]:
+                            full_response.append(chunk_data["message"]["content"])
+                    except BaseException:
+                        pass
+            
+            # Streaming done, save response
+            text = "".join(full_response)
+            db_msg = ChatMessage(session_id=session_id, role=ChatRole.ASSISTANT, content=text)
+            db.add(db_msg)
+            db.commit()
+
+
+def get_available_tools():
+    # Simple registry of tools.
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": "get_detailed_net_worth",
+                "description": "Get detailed net worth breakdown, including specific assets and liabilities.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "calculate_debt_payoff",
+                "description": "Project the optimal timeline to pay off debts using either SNOWBALL or AVALANCHE strategy.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "strategy": {
+                            "type": "string",
+                            "enum": ["SNOWBALL", "AVALANCHE"],
+                            "description": "The math strategy to utilize."
+                        },
+                        "extra_monthly_payment": {
+                            "type": "number",
+                            "description": "Additional money per month to put towards the debt."
+                        }
+                    },
+                    "required": ["strategy"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "add_transaction",
+                "description": "Adds a new transaction record (buy, sell, deposit, withdraw) to a specific ledger item/account. Use this to add money or subtract money.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "asset_name": {
+                            "type": "string",
+                            "description": "A fuzzy name of the asset/account."
+                        },
+                        "trade_type": {
+                            "type": "string",
+                            "enum": ["BUY", "SELL", "DEPOSIT", "WITHDRAW"],
+                            "description": "The type of trade."
+                        },
+                        "amount_or_shares": {
+                            "type": "number",
+                            "description": "The monetary dollar amount (if cash/deposit) or number of shares (if equity/crypto)."
+                        },
+                        "price": {
+                            "type": "number",
+                            "description": "The price per share. If dealing with cash deposits, simply supply 1.0."
+                        }
+                    },
+                    "required": ["asset_name", "trade_type", "amount_or_shares", "price"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "delete_transaction",
+                "description": "Deletes a transaction record by its ID. (NOTE: Manual UI does not support 'updating' a transaction. It only supports creating and deleting.)",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "integer",
+                            "description": "The ID of the transaction to delete."
+                        }
+                    },
+                    "required": ["id"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "update_account",
+                "description": "Updates an account balance or information.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "asset_name": {
+                            "type": "string",
+                            "description": "A fuzzy name of the asset/account to update."
+                        },
+                        "value": {
+                            "type": "number",
+                            "description": "The new account balance/value."
+                        }
+                    },
+                    "required": ["asset_name", "value"]
+                }
+            }
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "change_interest_rate",
+                "description": "Changes the interest rate for a specific account/liability.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "asset_name": {
+                            "type": "string",
+                            "description": "A fuzzy name of the liability or account to update."
+                        },
+                        "rate": {
+                            "type": "number",
+                            "description": "The new interest rate."
+                        }
+                    },
+                    "required": ["asset_name", "rate"]
+                }
+            }
+        }
+    ]
+
+def execute_tool(name: str, arguments: dict, db: Session):
+    if name == "get_detailed_net_worth":
+        return get_ledger_context_for_llm(db)
+    
+    elif name == "calculate_debt_payoff":
+        strategy = arguments.get("strategy", "SNOWBALL")
+        extra_payment = arguments.get("extra_monthly_payment", 0)
+        items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID, LedgerItem.is_liability == 1).all()
+        liabilities = []
+        for i in items:
+            liabilities.append({
+                "id": i.id,
+                "name": i.name,
+                "value": i.value,
+                "attributes": i.attributes or {}
+            })
+        calc_result = calculate_debt_paydown(liabilities, strategy, extra_payment)
+        return calc_result.get("summary", {})
+        
+    elif name == "add_transaction":
+        asset_name = arguments.get("asset_name")
+        trade_type = arguments.get("trade_type", "DEPOSIT").upper()
+        shares = arguments.get("amount_or_shares", 0)
+        price = arguments.get("price", 1.0)
+        
+        item = db.query(LedgerItem).filter(
+            LedgerItem.user_id == CURRENT_USER_ID,
+            LedgerItem.name.ilike(f"%{asset_name}%")
+        ).first()
+        
+        if not item:
+            return {"status": "error", "message": f"Asset '{asset_name}' not found."}
+            
+        new_trx_data = TransactionCreate(
+            ledger_item_id=item.id,
+            trade_type=trade_type if hasattr(TradeType, trade_type) else "BUY",
+            shares=float(shares),
+            price=float(price),
+            date=datetime.utcnow()
+        )
+        
+        try:
+            create_transaction(new_trx_data, db=db)
+            return {"status": "success", "message": f"Transaction added to {item.name}"}
+        except Exception as e:
+            return {"status": "error", "message": str(e)}
+
+    elif name == "delete_transaction":
+        trx_id = arguments.get("id")
+        try:
+            delete_transaction(trx_id, db=db)
+            return {"status": "success", "message": "Transaction deleted"}
+        except Exception as e:
+            return {"status": "error", "message": str(e)}
+
+    elif name == "update_account":
+        asset_name = arguments.get("asset_name")
+        value = arguments.get("value")
+        item = db.query(LedgerItem).filter(
+            LedgerItem.user_id == CURRENT_USER_ID,
+            LedgerItem.name.ilike(f"%{asset_name}%")
+        ).first()
+        if item:
+            item.value = value
+            db.commit()
+            return {"status": "success", "message": f"Account '{item.name}' updated to {value}"}
+        return {"status": "error", "message": "Item not found"}
+
+    elif name == "change_interest_rate":
+        asset_name = arguments.get("asset_name")
+        rate = arguments.get("rate")
+        item = db.query(LedgerItem).filter(
+            LedgerItem.user_id == CURRENT_USER_ID,
+            LedgerItem.name.ilike(f"%{asset_name}%")
+        ).first()
+        if item:
+            from sqlalchemy.orm.attributes import flag_modified
+            attrs = dict(item.attributes or {})
+            if "apy" in attrs:
+                attrs["apy"] = float(rate)
+            elif "interest_rate_apr" in attrs:
+                attrs["interest_rate_apr"] = float(rate)
+            else:
+                attrs["interest_rate"] = float(rate)
+            item.attributes = attrs
+            flag_modified(item, "attributes")
+            db.add(item)
+            db.commit()
+            return {"status": "success", "message": f"Interest rate for '{item.name}' updated to {rate}%"}
+        return {"status": "error", "message": "Item not found"}
+
+    return {"error": f"Tool '{name}' not found"}
+
+@router.post("/completions/stream")
+async def chat_completion(request: ChatCompletionRequest, db: Session = Depends(get_db)):
+    if not request.session_id:
+        db_session = ChatSession(user_id=CURRENT_USER_ID, title=request.message[:30])
+        db.add(db_session)
+        db.commit()
+        db.refresh(db_session)
+        session_id = db_session.id
+    else:
+        session_id = request.session_id
+
+    # Validate session
+    session = db.query(ChatSession).filter(ChatSession.id == session_id, ChatSession.user_id == CURRENT_USER_ID).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+        
+    # Save user message
+    user_msg = ChatMessage(session_id=session_id, role=ChatRole.USER, content=request.message)
+    db.add(user_msg)
+    db.commit()
+    
+    # Get recent messages
+    messages = db.query(ChatMessage).filter(ChatMessage.session_id == session_id).order_by(ChatMessage.created_at.asc()).all()
+    chat_history = [{"role": msg.role.value, "content": msg.content} for msg in messages][-10:]
+
+    async def generator():
+        base_context = get_ledger_context_for_llm(db)
+        system_msg = {
+            "role": "system",
+            "content": f"You are a strict financial tracker with tool access. Financial context: {json.dumps(base_context)}.\n"
+                       "CRITICAL INSTRUCTIONS:\n"
+                       "1. If the user states they got a deposit, made a purchase, paid a bill, withdrew money, or otherwise changed a balance, you MUST use the `add_transaction` tool.\n"
+                       "2. DO NOT merely do the math in your head and reply. You must execute the `add_transaction` tool.\n"
+                       "3. If they ask to update an interest rate, use the `change_interest_rate` tool."
+        }
+        
+        layer_1_history = [system_msg] + chat_history
+
+        # Layer 1: gemma4 (Check for tools)
+        tools = get_available_tools()
+        
+        layer_1_payload = {
+            "model": "gemma4:e2b",
+            "messages": layer_1_history,
+            "tools": tools,
+            "stream": False
+        }
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            try:
+                r = await client.post(f"{OLLAMA_URL}/api/chat", json=layer_1_payload)
+                r.raise_for_status()
+                layer_1_res = r.json()
+            except BaseException as e:
+                logger.error(f"Error calling gemma4 tool layer: {e}")
+                layer_1_res = {} # Fallback
+
+        tool_calls = layer_1_res.get("message", {}).get("tool_calls", [])
+        
+        layer_2_messages = list(chat_history)
+        if tool_calls:
+            # Record the assistant's tool call invocation first
+            db_ast_msg = ChatMessage(session_id=session_id, role=ChatRole.ASSISTANT, content=None, tool_calls=tool_calls)
+            db.add(db_ast_msg)
+            
+            tool_results_text = "The system executed the following tools:\n"
+            for tc in tool_calls:
+                tool_name = tc["function"]["name"]
+                tool_args = tc["function"].get("arguments", {})
+                
+                # YIELD EVENT TO UI
+                yield f"data: {json.dumps({'type': 'tool_start', 'tool_name': tool_name})}\n\n"
+
+                try:
+                    tool_output = execute_tool(tool_name, tool_args, db)
+                except Exception as e:
+                    tool_output = {"error": str(e)}
+                    
+                tool_results_text += f"- Tool {tool_name} returned: {json.dumps(tool_output)}\n"
+                
+                # Record tool response in DB with name embedded
+                stored_content = json.dumps({"tool_name": tool_name, "result": tool_output})
+                db_tool_msg = ChatMessage(session_id=session_id, role=ChatRole.TOOL, content=stored_content)
+                db.add(db_tool_msg)
+            db.commit()
+            
+            # Guide the generation model with the tool context
+            # Recalculate context since tools might have updated DB
+            db.expire_all()
+            updated_context = get_ledger_context_for_llm(db)
+            layer_2_messages.insert(0, {
+                "role": "system",
+                "content": f"You are a helpful financial assistant. Here is your financial context: {json.dumps(updated_context)}.\n"
+                           f"{tool_results_text}\n"
+                           "If any tool returned an error, apologize and explain what failed clearly to the user. Do not pretend it succeeded."
+            })
+
+        # Apply base context if no context-building tool was called
+        if not tool_calls:
+            layer_2_messages.insert(0, {
+                "role": "system",
+                "content": f"You are a helpful financial assistant. Here is the current financial context: {json.dumps(base_context)}"
+            })
+
+        # Layer 2: gemma4 (Generate response)
+        layer_2_payload = {
+            "model": "gemma4:e2b",
+            "messages": layer_2_messages,
+            "stream": True
+        }
+
+        async with httpx.AsyncClient(timeout=120.0) as client:
+            async with client.stream("POST", f"{OLLAMA_URL}/api/chat", json=layer_2_payload) as response:
+                full_response = []
+                async for chunk in response.aiter_lines():
+                    if chunk:
+                        yield f"data: {chunk}\n\n"
+                        try:
+                            chunk_data = json.loads(chunk)
+                            if "message" in chunk_data and "content" in chunk_data["message"]:
+                                full_response.append(chunk_data["message"]["content"])
+                        except BaseException:
+                            pass
+                
+                # Streaming done, save response
+                text = "".join(full_response)
+                db_msg = ChatMessage(session_id=session_id, role=ChatRole.ASSISTANT, content=text)
+                db.add(db_msg)
+                db.commit()
+
+    return StreamingResponse(generator(), media_type="text/event-stream")
+
+@router.get("/summary")
+async def get_dashboard_summary(force: bool = False, db: Session = Depends(get_db)):
+    global _dashboard_summary_cache
+    now = datetime.utcnow()
+    
+    # Return cached summary if it's less than 1 hour old and we aren't forcing a refresh
+    if not force and getattr(router, "_dashboard_summary_cache", None):
+        cache = router._dashboard_summary_cache
+        if cache["timestamp"] and (now - cache["timestamp"]) < timedelta(hours=1):
+            return {"summary": cache["summary"]}
+    else:
+        router._dashboard_summary_cache = {"summary": None, "timestamp": None}
+
+    db.expire_all()
+    base_context = get_ledger_context_for_llm(db)
+    payload = {
+        "model": "gemma4:e2b",
+        "messages": [
+            {
+                "role": "system",
+                "content": f"Provide exactly one sentence summarizing this financial state context: {json.dumps(base_context)}"
+                "There should be no markdown formatting, no newlines, and it should be concise and human-friendly."
+            },
+            {
+                "role": "user",
+                "content": "Give me my financial 1-sentence summary for today."
+            }
+        ],
+        "stream": False
+    }
+    
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        try:
+            r = await client.post(f"{OLLAMA_URL}/api/chat", json=payload)
+            r.raise_for_status()
+            res = r.json()
+            content = res.get("message", {}).get("content", "Financial summary unavailable.")
+            
+            router._dashboard_summary_cache["summary"] = content
+            router._dashboard_summary_cache["timestamp"] = now
+            return {"summary": content}
+        except BaseException as e:
+            return {"summary": "Unable to connect to AI for summary."}

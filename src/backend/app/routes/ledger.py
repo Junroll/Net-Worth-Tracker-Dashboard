@@ -330,14 +330,32 @@ def get_ledger_context_for_llm(db: Session = Depends(get_db)):
     context = {
         "statement_date": "CURRENT_TIMESTAMP", # Can be replaced dynamically later
         "financial_summary": {
-            "total_assets": sum([item.value for item in items if item.is_liability == 0]),
-            "total_liabilities": sum([item.value for item in items if item.is_liability == 1])
+            # Let's compute totals AFTER the loop updates the values
+            "total_assets": 0,
+            "total_liabilities": 0
         },
         "assets": [],
         "liabilities": []
     }
     
     for item in items:
+        # Override cash value with dynamic bank balance from transactions, same as /
+        if item.category in (LedgerItemType.CASH_CHECKING.value, LedgerItemType.CASH_SAVINGS.value, LedgerItemType.CASH_CHECKING, LedgerItemType.CASH_SAVINGS):
+            from app.models.transaction import Transaction, TradeType
+            txs = db.query(Transaction).filter(Transaction.ledger_item_id == item.id).all()
+            total_balance = 0.0
+            for tx in txs:
+                if tx.trade_type in (TradeType.DEPOSIT.value, TradeType.DEPOSIT):
+                    total_balance += tx.shares
+                elif tx.trade_type in (TradeType.WITHDRAW.value, TradeType.WITHDRAW):
+                    total_balance -= tx.shares
+            item.value = round(total_balance, 2)
+
+        if item.is_liability == 1:
+            context["financial_summary"]["total_liabilities"] += item.value
+        else:
+            context["financial_summary"]["total_assets"] += item.value
+
         verbose_item = {
             "name": item.name,
             "category": item.category.value,

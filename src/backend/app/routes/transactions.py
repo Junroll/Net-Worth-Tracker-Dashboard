@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List
 
 from app.database import get_db
-from app.models.ledger import LedgerItem
+from app.models.ledger import LedgerItem, LedgerItemType
 from app.models.transaction import Transaction, TradeType
 from app.schemas.transaction import TransactionCreate, TransactionResponse
 
@@ -30,6 +30,24 @@ def create_transaction(item: TransactionCreate, db: Session = Depends(get_db)):
         date=naive_date
     )
     db.add(db_transaction)
+
+    # Update the ledger item value appropriately for cash items
+    if db_ledger_item.category not in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
+        if item.trade_type in (TradeType.DEPOSIT, TradeType.BUY):
+             db_ledger_item.value += item.shares
+        elif item.trade_type in (TradeType.WITHDRAW, TradeType.SELL):
+             db_ledger_item.value -= item.shares
+    elif db_ledger_item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
+        if db_ledger_item.attributes is None:
+            db_ledger_item.attributes = {}
+        current_holdings = float(db_ledger_item.attributes.get("holdings", 0.0))
+        if item.trade_type in (TradeType.BUY, TradeType.DEPOSIT):
+             db_ledger_item.attributes["holdings"] = current_holdings + item.shares
+        elif item.trade_type in (TradeType.SELL, TradeType.WITHDRAW):
+             db_ledger_item.attributes["holdings"] = current_holdings - item.shares
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(db_ledger_item, "attributes")
+
     db.commit()
     db.refresh(db_transaction)
     return db_transaction
@@ -58,17 +76,35 @@ def delete_transaction(transaction_id: int, db: Session = Depends(get_db)):
     ledger_id = db_transaction.ledger_item_id
     tx_count = db.query(Transaction).filter(Transaction.ledger_item_id == ledger_id).count()
 
+    db_ledger_item = db.query(LedgerItem).filter(
+        LedgerItem.id == ledger_id,
+        LedgerItem.user_id == CURRENT_USER_ID
+    ).first()
+
     if tx_count <= 1:
         # If this is the last transaction, delete the parent holding entirely.
         # This prevents "empty" assets from cluttering the ledger with zero trades.
         # Explicitly check user_id again for defense-in-depth.
-        db_ledger_item = db.query(LedgerItem).filter(
-            LedgerItem.id == ledger_id,
-            LedgerItem.user_id == CURRENT_USER_ID
-        ).first()
         if db_ledger_item:
             db.delete(db_ledger_item)
     else:
+        # Revert the ledger item value
+        if db_ledger_item:
+            if db_ledger_item.category not in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
+                if db_transaction.trade_type in (TradeType.DEPOSIT, TradeType.BUY):
+                     db_ledger_item.value -= db_transaction.shares
+                elif db_transaction.trade_type in (TradeType.WITHDRAW, TradeType.SELL):
+                     db_ledger_item.value += db_transaction.shares
+            elif db_ledger_item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
+                if db_ledger_item.attributes:
+                    current_holdings = float(db_ledger_item.attributes.get("holdings", 0.0))
+                    if db_transaction.trade_type in (TradeType.BUY, TradeType.DEPOSIT):
+                         db_ledger_item.attributes["holdings"] = current_holdings - db_transaction.shares
+                    elif db_transaction.trade_type in (TradeType.SELL, TradeType.WITHDRAW):
+                         db_ledger_item.attributes["holdings"] = current_holdings + db_transaction.shares
+                    from sqlalchemy.orm.attributes import flag_modified
+                    flag_modified(db_ledger_item, "attributes")
+
         db.delete(db_transaction)
         
     db.commit()

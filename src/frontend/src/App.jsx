@@ -4,6 +4,7 @@ import Dashboard from "./Dashboard";
 import Holdings from "./Holdings";
 import Equities from "./Equities";
 import Crypto from "./Crypto";
+import Chat from "./Chat";
 import Goals from "./Goals";
 import Settings from "./Settings";
 import SettingsCustomizations from "./SettingsCustomizations";
@@ -30,7 +31,7 @@ function AppContent() {
             { label: 'Crypto', href: '/holdings/crypto' },
           ]
         },
-        { label: 'Analytics', href: '/analytics' },
+        { label: 'Chat', href: '/chat' },
         { label: 'Goals', href: '/goals' },
         { label: 'Settings', href: '/settings' }
       ];
@@ -40,6 +41,7 @@ function AppContent() {
       { label: 'Dashboard', href: '/' },
       { label: 'Holdings', href: '/holdings' },
       { label: 'Analytics', href: '/analytics' },
+      { label: 'Chat', href: '/chat' },
       { label: 'Goals', href: '/goals' },
       { label: 'Settings', href: '/settings' }
     ];
@@ -77,6 +79,7 @@ function AppContent() {
               <Route path="/holdings/equities" element={<Equities />} />
               <Route path="/holdings/crypto" element={<Crypto />} />
               <Route path="/analytics" element={<Analysis />} />
+              <Route path="/chat" element={<Chat />} />
               <Route path="/goals" element={<Goals />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/settings/customizations" element={<SettingsCustomizations />} />

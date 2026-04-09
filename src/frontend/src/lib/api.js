@@ -141,3 +141,10 @@ export const useAccounts = () => {
 
     return { accounts, loading, refreshAccounts: fetchAccounts };
 };
+
+export const deleteChatSession = async (id) => {
+    const res = await api.delete(`/chat/sessions/${id}`);
+    return res.data;
+};
+
+export default api;

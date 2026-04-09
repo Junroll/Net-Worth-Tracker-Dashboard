@@ -1,6 +1,7 @@
 import MagicBento from "./components/ui/MagicBento";
-import { PieChart as PieIcon, LineChart, TrendingUp, PiggyBank, Briefcase, Lock, Unlock, Target } from "lucide-react";
+import { PieChart as PieIcon, LineChart, TrendingUp, PiggyBank, Briefcase, Lock, Unlock, Target, Sparkles, RefreshCcw } from "lucide-react";
 import { useMarketData, getTotalEquityHistory, getTotalCryptoHistory, getGoals } from "./lib/api";
+import api from "./lib/api";
 import { WealthDistributionChart } from "./components/WealthDistributionChart";
 import { EquityGraph } from "./components/EquityGraph";
 import { HeroNetWorth } from "./components/ui/HeroNetWorth";
@@ -54,7 +55,32 @@ function Dashboard() {
   const [historyData, setHistoryData] = useState([]);
   const [historyCryptoData, setHistoryCryptoData] = useState([]);
   const [goals, setGoals] = useState([]);
+  const [aiSummary, setAiSummary] = useState("Loading AI analysis...");
+  const [isRefreshingAi, setIsRefreshingAi] = useState(false);
   const timeFrames = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', '15Y'];
+
+  const fetchAiSummary = (force = false) => {
+    setIsRefreshingAi(true);
+    let url = "/chat/summary";
+    if (force) url += "?force=true";
+    api.get(url).then(res => {
+      if (res.data.summary) setAiSummary(res.data.summary);
+    }).catch(err => {
+      setAiSummary("AI summary unavailable.");
+    }).finally(() => {
+      setIsRefreshingAi(false);
+    });
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    api.get("/chat/summary").then(res => {
+      if (!cancelled && res.data.summary) setAiSummary(res.data.summary);
+    }).catch(err => {
+      if (!cancelled) setAiSummary("AI summary unavailable.");
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -174,18 +200,30 @@ function Dashboard() {
       onClick: () => navigate("/holdings/equities")
     },
     {
-      title: "Net Worth Trend (Mock)",
-      description: "Track your savings rate over time.",
+      title: "AI Analysis",
+      description: "AI-generated summary of your financial context.",
       header: (
-        <div className="relative flex flex-1 w-full h-full min-h-[6rem] rounded-xl overflow-hidden p-[2px]">
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 aspect-square w-[250%] bg-[conic-gradient(from_0deg,transparent_75%,rgba(168,85,247,0.9)_100%)] animate-[spin_9s_linear_infinite] z-0 pointer-events-none" />
-          <div className="absolute inset-[2px] rounded-[10px] bg-[#060010] z-10 pointer-events-none" />
-          <div className="absolute inset-[2px] rounded-[10px] bg-gradient-to-br from-rose-500/20 to-orange-500/20 z-20 pointer-events-none" />
-          <div className="absolute inset-0 rounded-xl border border-purple-500/40 shadow-[inset_0_0_20px_rgba(168,85,247,0.8)] animate-pulse z-30 pointer-events-none" />
+        <div className="relative w-full h-full min-h-[6rem] rounded-xl bg-gradient-to-br from-indigo-500/10 to-purple-500/10 flex flex-col p-4 shadow-inner border border-indigo-500/20 group">
+          <div className="flex-1 flex items-center text-indigo-100 text-sm italic" onClick={() => navigate("/chat")}>
+            {aiSummary ? `"${aiSummary}"` : "Loading AI analysis..."}
+          </div>
+          <div className="flex justify-between items-center mt-3 pt-2 border-t border-indigo-500/10">
+            <span className="text-[10px] text-slate-500/70">
+              Analysis may be inaccurate or delayed.
+            </span>
+            <button 
+              onClick={(e) => { e.stopPropagation(); fetchAiSummary(true); }}
+              disabled={isRefreshingAi}
+              className={`p-1.5 rounded-lg hover:bg-indigo-500/20 transition-colors text-indigo-400 group-hover:opacity-100 opacity-0 ${isRefreshingAi ? 'animate-spin opacity-100' : ''}`}
+              title="Refresh AI Analysis"
+            >
+              <RefreshCcw className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       ),
-      icon: <TrendingUp className="h-4 w-4 text-rose-400" />,
-      className: "md:col-span-1",
+      icon: <Sparkles className="h-4 w-4 text-purple-400" />,
+      className: "md:col-span-1 cursor-pointer",
     },
     {
       title: "Cryptocurrencies",
@@ -288,7 +326,7 @@ function Dashboard() {
       icon: <Target className="h-4 w-4 text-indigo-400" />,
       className: "md:col-span-2",
       onClick: () => navigate("/goals")
-    },
+    }
   ];
 
   return (

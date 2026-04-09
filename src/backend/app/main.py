@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import engine, Base
-from .routes import market, ledger, crypto
+from .routes import market, ledger, crypto, chat
 from .models.user import User
 from .models.ledger import LedgerItem
 from .models.equity import EquityHistory
@@ -9,6 +9,7 @@ from .models.crypto import CryptoHistory
 from .models.goal import Goal
 from .models.account import Account
 from .models.transaction import Transaction
+from .models.chat import ChatSession, ChatMessage
 from scripts.seed import seed_db
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -54,7 +55,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from .routes import market, ledger, crypto, goals, account, transactions
+from .routes import market, ledger, crypto, goals, account, transactions, chat
 
 app.include_router(market.router, prefix="/api/market", tags=["market"])
 app.include_router(crypto.router, prefix="/api/market/crypto", tags=["crypto"])
@@ -62,6 +63,7 @@ app.include_router(ledger.router, prefix="/api/ledger", tags=["ledger"])
 app.include_router(goals.router, prefix="/api/goals", tags=["goals"])
 app.include_router(account.router, prefix="/api/accounts", tags=["accounts"])
 app.include_router(transactions.router, prefix="/api/transactions", tags=["transactions"])
+app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 
 @app.get("/api/health")
 def health_check():
