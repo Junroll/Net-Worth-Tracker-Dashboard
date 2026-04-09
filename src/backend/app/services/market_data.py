@@ -304,6 +304,18 @@ def run_heartbeat():
                     
             if records:
                 db.bulk_save_objects(records)
+                
+                # ALSO SYNC TO LEDGER ITEMS for denormalized O(1) performance
+                for record in records:
+                    items_to_update = db.query(LedgerItem).filter(
+                        LedgerItem.category == LedgerItemType.EQUITY
+                    ).all()
+                    for item in items_to_update:
+                        if item.attributes and item.attributes.get("ticker") == record.ticker:
+                            item.current_price = record.close_price
+                            holdings = float(item.attributes.get("holdings", 0.0))
+                            item.value = round(holdings * record.close_price, 2)
+                
                 db.commit()
                 
         except Exception as e:

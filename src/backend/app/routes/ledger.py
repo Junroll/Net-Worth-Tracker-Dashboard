@@ -309,48 +309,72 @@ def delete_ledger_item(item_id: int, db: Session = Depends(get_db)):
     db.commit()
     return None
 
-@router.get("/llm-context", response_model=Dict[str, Any])
-def get_ledger_context_for_llm(db: Session = Depends(get_db)):
+@router.post("/sync")
+def sync_ledger_totals(db: Session = Depends(get_db)):
     """
-    FUTURE-PROOFING: A structured, verbose readout of all financial state.
-    This aggregates all items, structured cleanly for an LLM to ingest natively
-    as a prompt context without parsing generic SQL rows.
+    HEALING FUNCTION: Recalculates 'value' and 'holdings' for all ledger items 
+    based on the ground-truth transaction history and latest history prices.
     """
+    from app.models.transaction import Transaction, TradeType
     items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
     
     for item in items:
-        if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO) and item.attributes and item.attributes.get("ticker"):
+        # 1. Fetch all transactions for this item
+        txs = db.query(Transaction).filter(Transaction.ledger_item_id == item.id).all()
+        
+        # 2. Recalculate Holdings (for Equity/Crypto) or Balance (for Cash)
+        total_shares = 0.0
+        for tx in txs:
+            if tx.trade_type in (TradeType.BUY, TradeType.DEPOSIT):
+                total_shares += tx.shares
+            elif tx.trade_type in (TradeType.SELL, TradeType.WITHDRAW):
+                total_shares -= tx.shares
+        
+        # 3. Handle Equity/Crypto logic
+        if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
+            if item.attributes is None:
+                item.attributes = {}
+            item.attributes["holdings"] = total_shares
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(item, "attributes")
+            
+            # Sync price if possible
             ticker = item.attributes.get("ticker")
-            HistoryModel = EquityHistory if item.category == LedgerItemType.EQUITY else CryptoHistory
-            latest_history = db.query(HistoryModel).filter(HistoryModel.ticker == ticker).order_by(HistoryModel.date.desc()).first()
-            if latest_history:
-                holdings = float(item.attributes.get("holdings", 1.0))
-                item.value = round(latest_history.close_price * holdings, 2)
-                
+            if ticker:
+                HistoryModel = EquityHistory if item.category == LedgerItemType.EQUITY else CryptoHistory
+                latest = db.query(HistoryModel).filter(HistoryModel.ticker == ticker).order_by(HistoryModel.date.desc()).first()
+                if latest:
+                    item.current_price = latest.close_price
+            
+            item.value = round(total_shares * (item.current_price or 1.0), 2)
+        else:
+            # 4. Handle Cash/Fixed Assets
+            item.current_price = 1.0
+            item.value = round(total_shares, 2)
+            
+    db.commit()
+    return {"status": "success", "message": f"Synced {len(items)} ledger items with transaction history."}
+
+@router.get("/llm-context", response_model=Dict[str, Any])
+def get_ledger_context_for_llm(db: Session = Depends(get_db)):
+    """
+    HIGH PERFORMANCE: Returns a structured readout of all financial state.
+    Utilizes denormalized 'value' and 'current_price' columns for O(1) context generation.
+    """
+    items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
+    
     context = {
-        "statement_date": "CURRENT_TIMESTAMP", # Can be replaced dynamically later
+        "statement_date": datetime.utcnow().isoformat(),
         "financial_summary": {
-            # Let's compute totals AFTER the loop updates the values
             "total_assets": 0,
-            "total_liabilities": 0
+            "total_liabilities": 0,
+            "net_worth": 0
         },
         "assets": [],
         "liabilities": []
     }
     
     for item in items:
-        # Override cash value with dynamic bank balance from transactions, same as /
-        if item.category in (LedgerItemType.CASH_CHECKING.value, LedgerItemType.CASH_SAVINGS.value, LedgerItemType.CASH_CHECKING, LedgerItemType.CASH_SAVINGS):
-            from app.models.transaction import Transaction, TradeType
-            txs = db.query(Transaction).filter(Transaction.ledger_item_id == item.id).all()
-            total_balance = 0.0
-            for tx in txs:
-                if tx.trade_type in (TradeType.DEPOSIT.value, TradeType.DEPOSIT):
-                    total_balance += tx.shares
-                elif tx.trade_type in (TradeType.WITHDRAW.value, TradeType.WITHDRAW):
-                    total_balance -= tx.shares
-            item.value = round(total_balance, 2)
-
         if item.is_liability == 1:
             context["financial_summary"]["total_liabilities"] += item.value
         else:
@@ -359,16 +383,17 @@ def get_ledger_context_for_llm(db: Session = Depends(get_db)):
         verbose_item = {
             "name": item.name,
             "category": item.category.value,
-            "value": item.value,
+            "current_price": item.current_price,
+            "total_value": item.value,
             "details": item.attributes
         }
+        
         if item.is_liability == 1:
             context["liabilities"].append(verbose_item)
         else:
             context["assets"].append(verbose_item)
             
-    # Calculate net worth inside summary
-    context["financial_summary"]["net_worth"] = context["financial_summary"]["total_assets"] - context["financial_summary"]["total_liabilities"]
+    context["financial_summary"]["net_worth"] = round(context["financial_summary"]["total_assets"] - context["financial_summary"]["total_liabilities"], 2)
 
     return context
 

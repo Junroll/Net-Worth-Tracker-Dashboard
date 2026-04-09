@@ -14,6 +14,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [1.0.1] - 2026-04-09
+### Added
+- **Denormalized Ledger Engine**: Implemented real-time `current_price` and `value` persistence on `LedgerItem` records, enabling `O(1)` valuation reads for the primary dashboard.
+- **AI Response Caching**: Integrated `cachetools` to cache LLM-generated summaries and responses, significantly reducing latency and compute overhead.
+- **Performance-Optimized Heartbeats**: Upgraded background market and crypto heartbeats to directly synchronize live prices into the denormalized ledger schema.
+- **AI Financial Advisor**: Refined system prompt to improve tool calling reliability and accuracy, while maintaining informative assistant responses.
+
+### Changed
+- **Transaction-Ledger Sync**: Updated transaction CRUD logic to atomically push updates to denormalized ledger items, maintaining data consistency.
+- **Version Lifecycle**: Bumped backend to `v1.0.1` to reflect major performance architecture improvements.
+
 ## [1.0.0] - 2026-04-09
 ### Added
 - **AI Financial Advisor**: Integrated a comprehensive AI-driven chat feature (`/chat`) into the dashboard.

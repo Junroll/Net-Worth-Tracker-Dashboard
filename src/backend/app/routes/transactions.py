@@ -22,31 +22,53 @@ def create_transaction(item: TransactionCreate, db: Session = Depends(get_db)):
     # if it comes in with a timezone (e.g. from Pydantic parsing 'Z')
     naive_date = item.date.replace(tzinfo=None) if item.date.tzinfo else item.date
 
+    # Normalize trade type case from potentially lazy clients/LLMs
+    normalized_trade_type = item.trade_type.upper() if isinstance(item.trade_type, str) else item.trade_type
+
     db_transaction = Transaction(
         ledger_item_id=item.ledger_item_id,
-        trade_type=item.trade_type,
+        trade_type=normalized_trade_type,
         shares=item.shares,
         price=item.price,
         date=naive_date
     )
     db.add(db_transaction)
 
-    # Update the ledger item value appropriately for cash items
-    if db_ledger_item.category not in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
-        if item.trade_type in (TradeType.DEPOSIT, TradeType.BUY):
-             db_ledger_item.value += item.shares
-        elif item.trade_type in (TradeType.WITHDRAW, TradeType.SELL):
-             db_ledger_item.value -= item.shares
-    elif db_ledger_item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
+    # Update the ledger item totals
+    if db_ledger_item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
         if db_ledger_item.attributes is None:
             db_ledger_item.attributes = {}
+        
+        # 1. Update Holdings
         current_holdings = float(db_ledger_item.attributes.get("holdings", 0.0))
-        if item.trade_type in (TradeType.BUY, TradeType.DEPOSIT):
-             db_ledger_item.attributes["holdings"] = current_holdings + item.shares
-        elif item.trade_type in (TradeType.SELL, TradeType.WITHDRAW):
-             db_ledger_item.attributes["holdings"] = current_holdings - item.shares
+        if normalized_trade_type in (TradeType.BUY, TradeType.DEPOSIT):
+             new_holdings = current_holdings + item.shares
+        elif normalized_trade_type in (TradeType.SELL, TradeType.WITHDRAW):
+             new_holdings = current_holdings - item.shares
+        else:
+             new_holdings = current_holdings
+             
+        db_ledger_item.attributes["holdings"] = new_holdings
+        
+        # 2. Update Total Value using CURRENT market price (denormalized in DB)
+        # If price is 1.0 (default), we might want to use the transaction price as a fallback if it's the first buy
+        effective_price = db_ledger_item.current_price
+        if effective_price <= 1.0001 and item.price > 1.0:
+            effective_price = item.price
+            db_ledger_item.current_price = effective_price
+            
+        db_ledger_item.value = round(new_holdings * effective_price, 2)
+        
         from sqlalchemy.orm.attributes import flag_modified
         flag_modified(db_ledger_item, "attributes")
+    else:
+        # Cash / Fixed Assets
+        if normalized_trade_type in (TradeType.DEPOSIT, TradeType.BUY):
+             db_ledger_item.value += item.shares
+        elif normalized_trade_type in (TradeType.WITHDRAW, TradeType.SELL):
+             db_ledger_item.value -= item.shares
+        
+        db_ledger_item.current_price = 1.0 # Always 1.0 for non-market items
 
     db.commit()
     db.refresh(db_transaction)
@@ -83,28 +105,35 @@ def delete_transaction(transaction_id: int, db: Session = Depends(get_db)):
 
     if tx_count <= 1:
         # If this is the last transaction, delete the parent holding entirely.
-        # This prevents "empty" assets from cluttering the ledger with zero trades.
-        # Explicitly check user_id again for defense-in-depth.
         if db_ledger_item:
             db.delete(db_ledger_item)
     else:
-        # Revert the ledger item value
+        # Revert the ledger item totals
         if db_ledger_item:
-            if db_ledger_item.category not in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
+            if db_ledger_item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
+                if db_ledger_item.attributes:
+                    current_holdings = float(db_ledger_item.attributes.get("holdings", 0.0))
+                    # Revert: If it was a BUY, subtract it. If it was a SELL, add it back.
+                    if db_transaction.trade_type in (TradeType.BUY, TradeType.DEPOSIT):
+                         new_holdings = current_holdings - db_transaction.shares
+                    elif db_transaction.trade_type in (TradeType.SELL, TradeType.WITHDRAW):
+                         new_holdings = current_holdings + db_transaction.shares
+                    else:
+                         new_holdings = current_holdings
+                         
+                    db_ledger_item.attributes["holdings"] = new_holdings
+                    # Recalculate value based on new holdings and existing price
+                    db_ledger_item.value = round(new_holdings * (db_ledger_item.current_price or 1.0), 2)
+                    
+                    from sqlalchemy.orm.attributes import flag_modified
+                    flag_modified(db_ledger_item, "attributes")
+            else:
+                # Cash / Fixed Assets
                 if db_transaction.trade_type in (TradeType.DEPOSIT, TradeType.BUY):
                      db_ledger_item.value -= db_transaction.shares
                 elif db_transaction.trade_type in (TradeType.WITHDRAW, TradeType.SELL):
                      db_ledger_item.value += db_transaction.shares
-            elif db_ledger_item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
-                if db_ledger_item.attributes:
-                    current_holdings = float(db_ledger_item.attributes.get("holdings", 0.0))
-                    if db_transaction.trade_type in (TradeType.BUY, TradeType.DEPOSIT):
-                         db_ledger_item.attributes["holdings"] = current_holdings - db_transaction.shares
-                    elif db_transaction.trade_type in (TradeType.SELL, TradeType.WITHDRAW):
-                         db_ledger_item.attributes["holdings"] = current_holdings + db_transaction.shares
-                    from sqlalchemy.orm.attributes import flag_modified
-                    flag_modified(db_ledger_item, "attributes")
-
+                
         db.delete(db_transaction)
         
     db.commit()

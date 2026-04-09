@@ -12,7 +12,7 @@ from app.database import get_db
 from app.models.chat import ChatSession, ChatMessage, ChatRole
 from app.schemas.chat import ChatSessionResponse, ChatMessageResponse, ChatSessionCreate, ChatCompletionRequest
 from app.routes.ledger import get_ledger_context_for_llm, update_ledger_item
-from app.models.ledger import LedgerItem
+from app.models.ledger import LedgerItem, LedgerItemType
 from app.schemas.ledger import LedgerItemUpdate
 from app.models.transaction import Transaction, TradeType
 from app.routes.transactions import create_transaction, delete_transaction
@@ -140,16 +140,24 @@ def get_available_tools():
                             "enum": ["BUY", "SELL", "DEPOSIT", "WITHDRAW"],
                             "description": "The type of trade."
                         },
-                        "amount_or_shares": {
+                        "shares": {
                             "type": "number",
-                            "description": "The monetary dollar amount (if cash/deposit) or number of shares (if equity/crypto)."
+                            "description": "The number of shares (for equity/crypto) or exact dollar amount (for cash deposits)."
+                        },
+                        "total_value": {
+                            "type": "number",
+                            "description": "The total dollar value of the transaction (e.g. '$1000 of BTC')."
                         },
                         "price": {
                             "type": "number",
-                            "description": "The price per share. If dealing with cash deposits, simply supply 1.0."
+                            "description": "The price per share/unit. Required for equity/crypto if total_value is used."
+                        },
+                        "date": {
+                            "type": "string",
+                            "description": "The date of the transaction (ISO format YYYY-MM-DD). If not provided, it defaults to today."
                         }
                     },
-                    "required": ["asset_name", "trade_type", "amount_or_shares", "price"]
+                    "required": ["asset_name", "trade_type"]
                 }
             }
         },
@@ -236,8 +244,10 @@ def execute_tool(name: str, arguments: dict, db: Session):
     elif name == "add_transaction":
         asset_name = arguments.get("asset_name")
         trade_type = arguments.get("trade_type", "DEPOSIT").upper()
-        shares = arguments.get("amount_or_shares", 0)
-        price = arguments.get("price", 1.0)
+        shares = arguments.get("shares")
+        total_value = arguments.get("total_value")
+        price = arguments.get("price")
+        date_str = arguments.get("date")
         
         item = db.query(LedgerItem).filter(
             LedgerItem.user_id == CURRENT_USER_ID,
@@ -246,18 +256,64 @@ def execute_tool(name: str, arguments: dict, db: Session):
         
         if not item:
             return {"status": "error", "message": f"Asset '{asset_name}' not found."}
+
+        # Logic to handle flexible input
+        final_shares = 0.0
+        final_price = 1.0
+
+        is_market_asset = item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO)
+        
+        if total_value is not None and price is not None:
+             if price <= 0:
+                 return {"status": "error", "message": "Price must be greater than 0 to calculate shares from total value."}
+             final_shares = float(total_value) / float(price)
+             final_price = float(price)
+        elif shares is not None:
+             final_shares = float(shares)
+             final_price = float(price) if price is not None else 1.0
+        else:
+             return {"status": "error", "message": "Insufficient information. Please provide either 'shares' (quantity) or 'total_value' (dollar amount) along with 'price' if it is a market asset (equity/crypto)."}
+
+        if is_market_asset and (final_price <= 1.0001):
+             # Try to get current price if available, but usually we want explicit purchase price
+             if item.current_price and item.current_price > 1.0:
+                 final_price = item.current_price
+             else:
+                 return {"status": "error", "message": f"A purchase price is required for {item.name}. Please ask the user for the price."}
             
+        # Handle date parsing
+        trx_date = datetime.utcnow()
+        if date_str:
+            try:
+                # Basic YYYY-MM-DD support
+                if len(date_str) == 10:
+                    trx_date = datetime.fromisoformat(date_str)
+                else:
+                    # Fallback for full ISO
+                    trx_date = datetime.fromisoformat(date_str.replace('Z', '+00:00'))
+            except Exception:
+                pass
+
         new_trx_data = TransactionCreate(
             ledger_item_id=item.id,
             trade_type=trade_type if hasattr(TradeType, trade_type) else "BUY",
-            shares=float(shares),
-            price=float(price),
-            date=datetime.utcnow()
+            shares=float(final_shares),
+            price=float(final_price),
+            date=trx_date
         )
         
         try:
             create_transaction(new_trx_data, db=db)
-            return {"status": "success", "message": f"Transaction added to {item.name}"}
+            return {
+                "status": "success", 
+                "message": f"Successfully processed {trade_type} of {final_shares} units of {item.name} at ${final_price:.2f}.",
+                "details": {
+                    "asset": item.name,
+                    "quantity": final_shares,
+                    "price": final_price,
+                    "type": trade_type
+                }
+            }
         except Exception as e:
             return {"status": "error", "message": str(e)}
 
@@ -336,11 +392,14 @@ async def chat_completion(request: ChatCompletionRequest, db: Session = Depends(
         base_context = get_ledger_context_for_llm(db)
         system_msg = {
             "role": "system",
-            "content": f"You are a strict financial tracker with tool access. Financial context: {json.dumps(base_context)}.\n"
-                       "CRITICAL INSTRUCTIONS:\n"
-                       "1. If the user states they got a deposit, made a purchase, paid a bill, withdrew money, or otherwise changed a balance, you MUST use the `add_transaction` tool.\n"
-                       "2. DO NOT merely do the math in your head and reply. You must execute the `add_transaction` tool.\n"
-                       "3. If they ask to update an interest rate, use the `change_interest_rate` tool."
+            "content": "You are a specialized tool-calling agent for a financial portfolio. Your task is to extract transaction details and call the appropriate tools.\n"
+                       "CRITICAL RULES:\n"
+                       "1. You MUST call the `add_transaction` tool if the user implies a balance change (buy, sell, deposit, withdraw, etc). DO NOT process transactions via text alone.\n"
+                       "2. If the user says 'all' (e.g., 'sold all my BTC'), look up their holdings in the FINANCIAL CONTEXT below to find the exact quantity for the `shares` parameter.\n"
+                       "3. If critical information is missing for a transaction, DO NOT call the tool. Ask the user for details.\n"
+                       "4. If the user asks for an 'overview', 'summary', or 'how much' they have, you MUST call `get_detailed_net_worth` to ensured you have the absolute latest ground-truth data.\n"
+                       "5. NEVER assume or reuse details from previous messages unless specifically instructed.\n"
+                       f"FINANCIAL CONTEXT: {json.dumps(base_context)}"
         }
         
         layer_1_history = [system_msg] + chat_history
@@ -399,9 +458,13 @@ async def chat_completion(request: ChatCompletionRequest, db: Session = Depends(
             updated_context = get_ledger_context_for_llm(db)
             layer_2_messages.insert(0, {
                 "role": "system",
-                "content": f"You are a helpful financial assistant. Here is your financial context: {json.dumps(updated_context)}.\n"
+                "content": f"You are a helpful financial assistant.\n"
+                           f"IMPORTANT: The financial context below reflects the state **AFTER** the successful execution of your tools: {json.dumps(updated_context)}.\n"
                            f"{tool_results_text}\n"
-                           "If any tool returned an error, apologize and explain what failed clearly to the user. Do not pretend it succeeded."
+                           "STRICT RULE: NEVER tell the user a transaction has been processed, added, or updated unless you see a SUCCESS message from a tool in the context above.\n"
+                           "INSTRUCTION FOR TRANSACTIONS: Provide a visually rich summary using a Markdown table (Asset, Action, Quantity, Price, Total Value). Use **bolding** for currency.\n"
+                           "INSTRUCTION FOR OVERVIEWS: If the user is asking for an overview or summary of their holdings, you MUST provide a comprehensive Markdown table with columns for Asset, Holdings, Current Price, and Total Value. Do NOT be vague; report the exact numbers from the context. Use a professional and analytical tone.\n"
+                           "Do not use latex tokens when generating your response."
             })
 
         # Apply base context if no context-building tool was called
@@ -409,6 +472,11 @@ async def chat_completion(request: ChatCompletionRequest, db: Session = Depends(
             layer_2_messages.insert(0, {
                 "role": "system",
                 "content": f"You are a helpful financial assistant. Here is the current financial context: {json.dumps(base_context)}"
+            })
+            # APPEND strict instruction at the end to prevent hallucinations
+            layer_2_messages.append({
+                "role": "system",
+                "content": "STRICT REMINDER: NO financial tools were called for this turn. You have NOT updated accounts or processed any transactions. If the user asked for a change, you MUST explain that you couldn't process it and ask for the missing details (shares, price, etc). DO NOT pretend the transaction succeeded."
             })
 
         # Layer 2: gemma4 (Generate response)

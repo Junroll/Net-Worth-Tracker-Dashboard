@@ -28,7 +28,8 @@ class LedgerItem(Base):
     user_id = Column(Integer, ForeignKey("users.id"))
     name = Column(String, index=True)
     category = Column(Enum(LedgerItemType), nullable=False)
-    value = Column(Float, nullable=False, default=0.0) # Always absolute value.
+    value = Column(Float, nullable=False, default=0.0) # Total value (holdings * price or balance)
+    current_price = Column(Float, nullable=False, default=1.0) # Price per unit (e.g. BTC price)
     is_liability = Column(Integer, nullable=False, default=0) # 0 for Asset, 1 for Liability (boolean storage)
     
     # Store dynamic attributes based on category (e.g. interest_rate, ticker, etc.)
