@@ -227,7 +227,9 @@ export default function Analysis() {
 
   // Compute sum of miminum payments and derive extra
   const sumMinimums = useMemo(() =>
-    liabilities.reduce((s, item) => s + (parseFloat(item.attributes?.monthly_payment) || 0), 0),
+    liabilities
+      .filter(item => (item.value || item.current_value || 0) > 0)
+      .reduce((s, item) => s + (parseFloat(item.attributes?.monthly_payment) || 0), 0),
     [liabilities]
   );
   const totalDebtBudget = budgetOverride !== null ? budgetOverride : sumMinimums;
@@ -775,9 +777,12 @@ function StrategyComparison({ liabilities, extraPayment }) {
           )}
         </div>
       )}
-      {same && extraPayment === 0 && (
+      {same && (
         <p className="text-[11px] text-amber-400/70 mt-3 text-center">
-          Both strategies produce identical results when there is no surplus above minimums. Increase your debt budget to see how they differ.
+          {extraPayment === 0
+            ? "Both strategies produce identical results when there is no surplus above minimums. Increase your debt budget to see how they differ."
+            : "Both strategies currently produce the same outcome because your priority targets are identical (e.g., your highest-interest debt is also your smallest balance)."
+          }
         </p>
       )}
     </div>

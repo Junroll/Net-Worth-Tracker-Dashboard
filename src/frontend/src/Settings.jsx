@@ -67,8 +67,32 @@ export default function Settings() {
           </div>
 
           <div className="p-6">
-            {/* Toggle: Allow Duplicates */}
+            {/* Toggle: Enable AI Features */}
             <div className="flex items-center justify-between p-4 rounded-xl hover:bg-white/5 transition-colors group">
+              <div>
+                <h3 className="text-white font-medium mb-1">Enable AI Features</h3>
+                <p className="text-sm text-slate-400 max-w-lg">
+                  Enable or disable AI-powered dashboard summaries and the financial chat assistant.
+                </p>
+              </div>
+              <button
+                onClick={() => updateSetting('enableAI', !settings.enableAI)}
+                className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 ${settings.enableAI ? 'bg-indigo-500' : 'bg-slate-700'
+                  }`}
+                role="switch"
+                aria-checked={settings.enableAI}
+              >
+                <span className="sr-only">Enable AI Features</span>
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.enableAI ? 'translate-x-7' : 'translate-x-0'
+                    }`}
+                />
+              </button>
+            </div>
+
+            {/* Toggle: Allow Duplicates */}
+            <div className="flex items-center justify-between p-4 rounded-xl hover:bg-white/5 transition-colors group border-t border-[#392e4e]/30">
               <div>
                 <h3 className="text-white font-medium mb-1">Allow Duplicate Line Items</h3>
                 <p className="text-sm text-slate-400 max-w-lg">

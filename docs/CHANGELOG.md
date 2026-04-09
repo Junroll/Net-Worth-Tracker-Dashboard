@@ -14,6 +14,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [1.0.2] - 2026-04-09
+### Added
+- **AI Toggle Control**: Introduced a master "Enable AI Features" toggle in Settings, allowing users to globally enable or disable the AI Financial Advisor and Dashboard Analysis widget.
+- **Enhanced AI Summary Widget**: Added a manual refresh button and a "Generated at" timestamp to the Dashboard's AI Analysis card for better visibility into data freshness.
+- **Conditional Dashboard Rendering**: Implemented dynamic filtering in the Magic Bento grid to hide and re-flow widgets based on active AI settings.
+
+### Changed
+- **Debt Paydown Baseline**: Fixed the debt paydown baseline projection to consistently use the 'AVALANCHE' strategy for more accurate interest-savings comparisons.
+- **Dashboard Refinement**: Minor styling adjustments to Magic Bento item headers to accommodate new interactive controls.
+
 ## [1.0.1] - 2026-04-09
 ### Added
 - **Denormalized Ledger Engine**: Implemented real-time `current_price` and `value` persistence on `LedgerItem` records, enabling `O(1)` valuation reads for the primary dashboard.

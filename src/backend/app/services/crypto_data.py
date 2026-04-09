@@ -311,15 +311,18 @@ def run_crypto_heartbeat():
                 db.bulk_save_objects(records)
                 
                 # ALSO SYNC TO LEDGER ITEMS for denormalized O(1) performance
-                for record in records:
-                    items_to_update = db.query(LedgerItem).filter(
-                        LedgerItem.category == LedgerItemType.CRYPTO
-                    ).all()
-                    for item in items_to_update:
-                        if item.attributes and item.attributes.get("ticker", "").upper() == record.ticker.upper():
-                            item.current_price = record.close_price
-                            holdings = float(item.attributes.get("holdings", 0.0))
-                            item.value = round(holdings * record.close_price, 2)
+                ticker_price_map = {r.ticker.upper(): r.close_price for r in records}
+                items_to_update = db.query(LedgerItem).filter(
+                    LedgerItem.category == LedgerItemType.CRYPTO
+                ).all()
+                
+                for item in items_to_update:
+                    ticker = item.attributes.get("ticker", "").upper() if item.attributes else None
+                    if ticker and ticker in ticker_price_map:
+                        new_price = ticker_price_map[ticker]
+                        item.current_price = new_price
+                        holdings = float(item.attributes.get("holdings", 0.0))
+                        item.value = round(holdings * new_price, 2)
                 
                 db.commit()
                 

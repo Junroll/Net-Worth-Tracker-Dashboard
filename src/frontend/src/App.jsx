@@ -1,4 +1,4 @@
-import { Routes, Route, useLocation } from "react-router-dom";
+import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import PillNav from "./components/ui/PillNav";
 import Dashboard from "./Dashboard";
 import Holdings from "./Holdings";
@@ -16,28 +16,25 @@ import { SettingsProvider, useSettings } from "./lib/SettingsContext";
 
 function AppContent() {
   const location = useLocation();
-  const { activeUI } = useSettings();
+  const { activeUI, settings } = useSettings();
 
   const isHoldingsSection = location.pathname.startsWith('/holdings');
 
-  const navItems = useMemo(() => {
-    if (isHoldingsSection) {
-      return [
-        { label: 'Dashboard', href: '/' },
-        {
-          grouped: [
-            { label: 'Holdings', href: '/holdings' },
-            { label: 'Equities', href: '/holdings/equities' },
-            { label: 'Crypto', href: '/holdings/crypto' },
-          ]
-        },
-        { label: 'Chat', href: '/chat' },
-        { label: 'Goals', href: '/goals' },
-        { label: 'Settings', href: '/settings' }
-      ];
-    }
-
-    return [
+  const navItems = (() => {
+    const baseItems = isHoldingsSection ? [
+      { label: 'Dashboard', href: '/' },
+      {
+        grouped: [
+          { label: 'Holdings', href: '/holdings' },
+          { label: 'Equities', href: '/holdings/equities' },
+          { label: 'Crypto', href: '/holdings/crypto' },
+        ]
+      },
+      { label: 'Analytics', href: '/analytics' },
+      { label: 'Chat', href: '/chat' },
+      { label: 'Goals', href: '/goals' },
+      { label: 'Settings', href: '/settings' }
+    ] : [
       { label: 'Dashboard', href: '/' },
       { label: 'Holdings', href: '/holdings' },
       { label: 'Analytics', href: '/analytics' },
@@ -45,7 +42,18 @@ function AppContent() {
       { label: 'Goals', href: '/goals' },
       { label: 'Settings', href: '/settings' }
     ];
-  }, [isHoldingsSection]);
+
+    if (settings.enableAI === false) {
+      return baseItems.map(item => {
+        if (item.grouped) {
+          return { ...item, grouped: item.grouped.filter(g => !g.href?.includes('/chat') && !g.label?.toLowerCase().includes('chat')) };
+        }
+        return item;
+      }).filter(item => !item.href?.includes('/chat') && !item.label?.toLowerCase().includes('chat'));
+    }
+
+    return baseItems;
+  })();
 
   return (
       <div className="min-h-screen bg-[var(--color-primary)] text-white p-4 md:p-8 relative overflow-x-hidden">
@@ -79,7 +87,7 @@ function AppContent() {
               <Route path="/holdings/equities" element={<Equities />} />
               <Route path="/holdings/crypto" element={<Crypto />} />
               <Route path="/analytics" element={<Analysis />} />
-              <Route path="/chat" element={<Chat />} />
+              <Route path="/chat" element={settings.enableAI ? <Chat /> : <Navigate to="/" replace />} />
               <Route path="/goals" element={<Goals />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/settings/customizations" element={<SettingsCustomizations />} />

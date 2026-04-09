@@ -440,9 +440,9 @@ const RenderContent = ({ item }) => (
             {item.header}
         </div>
         <div className="group-hover/bento:translate-x-2 transition duration-200 mt-4 relative z-10 flex-shrink-0">
-            <div className="flex items-center gap-2 mb-2">
+            <div className="flex items-center gap-2 mb-2 w-full">
                 {item.icon}
-                <div className="font-sans font-bold text-neutral-200">
+                <div className="font-sans font-bold text-neutral-200 flex-1">
                     {item.title}
                 </div>
             </div>

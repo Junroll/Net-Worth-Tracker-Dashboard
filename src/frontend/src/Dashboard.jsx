@@ -7,7 +7,7 @@ import { EquityGraph } from "./components/EquityGraph";
 import { HeroNetWorth } from "./components/ui/HeroNetWorth";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useScheduledPolling } from "./lib/hooks";
 import { useSettings } from "./lib/SettingsContext";
 
@@ -47,7 +47,7 @@ const CompactGoalCard = ({ goal }) => {
 
 function Dashboard() {
   const navigate = useNavigate();
-  const { activeUI } = useSettings();
+  const { activeUI, settings } = useSettings();
   const { data, distribution, loading } = useMarketData();
   const [equityTimeFrame, setEquityTimeFrame] = useState('1M');
   const [cryptoTimeFrame, setCryptoTimeFrame] = useState('1M');
@@ -57,6 +57,7 @@ function Dashboard() {
   const [goals, setGoals] = useState([]);
   const [aiSummary, setAiSummary] = useState("Loading AI analysis...");
   const [isRefreshingAi, setIsRefreshingAi] = useState(false);
+  const [lastGeneratedAt, setLastGeneratedAt] = useState(null);
   const timeFrames = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', '15Y'];
 
   const fetchAiSummary = (force = false) => {
@@ -64,7 +65,10 @@ function Dashboard() {
     let url = "/chat/summary";
     if (force) url += "?force=true";
     api.get(url).then(res => {
-      if (res.data.summary) setAiSummary(res.data.summary);
+      if (res.data.summary) {
+        setAiSummary(res.data.summary);
+        setLastGeneratedAt(res.data.generated_at ? new Date(res.data.generated_at) : new Date());
+      }
     }).catch(err => {
       setAiSummary("AI summary unavailable.");
     }).finally(() => {
@@ -75,7 +79,10 @@ function Dashboard() {
   useEffect(() => {
     let cancelled = false;
     api.get("/chat/summary").then(res => {
-      if (!cancelled && res.data.summary) setAiSummary(res.data.summary);
+      if (!cancelled && res.data.summary) {
+        setAiSummary(res.data.summary);
+        setLastGeneratedAt(res.data.generated_at ? new Date(res.data.generated_at) : new Date());
+      }
     }).catch(err => {
       if (!cancelled) setAiSummary("AI summary unavailable.");
     });
@@ -135,6 +142,7 @@ function Dashboard() {
 
   const items = [
     {
+      id: "wealth-distribution",
       title: "Wealth Distribution",
       description: "A comprehensive breakdown of your assets.",
       header: (
@@ -147,6 +155,7 @@ function Dashboard() {
       onClick: () => navigate("/holdings")
     },
     {
+      id: "equities",
       title: "Equities",
       description: (
         <div className="flex justify-between items-end w-full">
@@ -200,32 +209,42 @@ function Dashboard() {
       onClick: () => navigate("/holdings/equities")
     },
     {
-      title: "AI Analysis",
+      id: "ai-analysis",
+      title: (
+        <div className="flex justify-between items-center w-full relative">
+          <span>AI Analysis</span>
+          <button
+            onClick={(e) => { e.stopPropagation(); fetchAiSummary(true); }}
+            disabled={isRefreshingAi}
+            className={`absolute right-5 top-5 transition-all duration-300 z-50 ${isRefreshingAi ? 'animate-spin text-indigo-400' : 'text-slate-500 hover:text-indigo-400'}`}
+            title="Refresh AI Analysis"
+          >
+            <RefreshCcw className="w-4 h-4" />
+          </button>
+        </div>
+      ),
       description: "AI-generated summary of your financial context.",
       header: (
         <div className="relative w-full h-full min-h-[6rem] rounded-xl bg-gradient-to-br from-indigo-500/10 to-purple-500/10 flex flex-col p-4 shadow-inner border border-indigo-500/20 group">
-          <div className="flex-1 flex items-center text-indigo-100 text-sm italic" onClick={() => navigate("/chat")}>
+          <div className="flex-1 flex items-center text-indigo-100 text-sm italic cursor-pointer">
             {aiSummary ? `"${aiSummary}"` : "Loading AI analysis..."}
           </div>
-          <div className="flex justify-between items-center mt-3 pt-2 border-t border-indigo-500/10">
+          <div className="absolute bottom-3 left-4 right-4 flex justify-between items-center pointer-events-none">
             <span className="text-[10px] text-slate-500/70">
               Analysis may be inaccurate or delayed.
             </span>
-            <button 
-              onClick={(e) => { e.stopPropagation(); fetchAiSummary(true); }}
-              disabled={isRefreshingAi}
-              className={`p-1.5 rounded-lg hover:bg-indigo-500/20 transition-colors text-indigo-400 group-hover:opacity-100 opacity-0 ${isRefreshingAi ? 'animate-spin opacity-100' : ''}`}
-              title="Refresh AI Analysis"
-            >
-              <RefreshCcw className="w-3.5 h-3.5" />
-            </button>
+            <span className="text-[10px] text-slate-500/70">
+              Generated at: {lastGeneratedAt ? lastGeneratedAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '--:-- --'}
+            </span>
           </div>
         </div>
       ),
       icon: <Sparkles className="h-4 w-4 text-purple-400" />,
       className: "md:col-span-1 cursor-pointer",
+      onClick: () => navigate("/chat")
     },
     {
+      id: "crypto",
       title: "Cryptocurrencies",
       description: (
         <div className="flex justify-between items-end w-full">
@@ -279,6 +298,7 @@ function Dashboard() {
       onClick: () => navigate("/holdings/crypto")
     },
     {
+      id: "at-a-glance",
       title: "At a Glance",
       description: "A quick summary of your current standing.",
       header: (
@@ -307,6 +327,7 @@ function Dashboard() {
       className: "md:col-span-1",
     },
     {
+      id: "active-goals",
       title: "Active Goals",
       description: "Summary of your top goals.",
       header: (
@@ -329,6 +350,18 @@ function Dashboard() {
     }
   ];
 
+  const finalItems = useMemo(() => {
+    return settings.enableAI !== false
+      ? items.filter(item => item.id !== 'ai-analysis' || settings.enableAI)
+      : [
+        items.find(i => i.id === 'wealth-distribution'),
+        items.find(i => i.id === 'equities'),
+        items.find(i => i.id === 'at-a-glance'),
+        items.find(i => i.id === 'crypto'),
+        items.find(i => i.id === 'active-goals')
+      ].filter(Boolean);
+  }, [items, settings.enableAI]);
+
   return (
     <>
       <HeroNetWorth amount={data.total_net_worth} loading={loading} />
@@ -344,7 +377,7 @@ function Dashboard() {
 
       <div className="relative z-10 pb-20">
         <MagicBento
-          items={items}
+          items={finalItems}
           textAutoHide={true}
           enableStars={activeUI.magicBento.enableStars}
           enableSpotlight={activeUI.magicBento.enableSpotlight}

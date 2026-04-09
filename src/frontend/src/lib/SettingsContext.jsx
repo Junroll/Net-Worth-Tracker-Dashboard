@@ -73,6 +73,7 @@ export function SettingsProvider({ children }) {
         }
         return {
             allowDuplicates: parsed?.allowDuplicates ?? true,
+            enableAI: parsed?.enableAI ?? true,
             theme: parsed?.theme || 'dark', // 'light', 'dark', 'oled-dark'
             ui: parsed?.ui || baseDefaults
         };

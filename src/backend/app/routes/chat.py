@@ -2,6 +2,7 @@ import json
 import logging
 from typing import Optional
 from datetime import datetime, timedelta
+from cachetools import TTLCache
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -25,6 +26,8 @@ logger = logging.getLogger(__name__)
 OLLAMA_URL = "http://host.docker.internal:11434"
 # Assuming the user has a fixed ID for development as per ledger.py handling
 CURRENT_USER_ID = 1
+
+_dashboard_summary_cache = TTLCache(maxsize=1, ttl=3600)
 
 def list_sessions(db: Session):
     return db.query(ChatSession).filter(ChatSession.user_id == CURRENT_USER_ID).order_by(ChatSession.updated_at.desc()).all()
@@ -510,15 +513,15 @@ async def chat_completion(request: ChatCompletionRequest, db: Session = Depends(
 @router.get("/summary")
 async def get_dashboard_summary(force: bool = False, db: Session = Depends(get_db)):
     global _dashboard_summary_cache
-    now = datetime.utcnow()
     
-    # Return cached summary if it's less than 1 hour old and we aren't forcing a refresh
-    if not force and getattr(router, "_dashboard_summary_cache", None):
-        cache = router._dashboard_summary_cache
-        if cache["timestamp"] and (now - cache["timestamp"]) < timedelta(hours=1):
-            return {"summary": cache["summary"]}
-    else:
-        router._dashboard_summary_cache = {"summary": None, "timestamp": None}
+    # Return cached summary if it exists and we aren't forcing a refresh
+    if not force and "data" in _dashboard_summary_cache:
+        cache = _dashboard_summary_cache["data"]
+        return {"summary": cache["summary"], "generated_at": cache["generated_at"]}
+    
+    # Reset cache if forcing
+    if force:
+        _dashboard_summary_cache.clear()
 
     db.expire_all()
     base_context = get_ledger_context_for_llm(db)
@@ -545,8 +548,8 @@ async def get_dashboard_summary(force: bool = False, db: Session = Depends(get_d
             res = r.json()
             content = res.get("message", {}).get("content", "Financial summary unavailable.")
             
-            router._dashboard_summary_cache["summary"] = content
-            router._dashboard_summary_cache["timestamp"] = now
-            return {"summary": content}
+            generated_at = datetime.utcnow().isoformat() + "Z"
+            _dashboard_summary_cache["data"] = {"summary": content, "generated_at": generated_at}
+            return {"summary": content, "generated_at": generated_at}
         except BaseException as e:
             return {"summary": "Unable to connect to AI for summary."}

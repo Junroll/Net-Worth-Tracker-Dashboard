@@ -40,7 +40,7 @@ export function calculateDebtPaydown(liabilities, strategy, extraPayment) {
   }
 
   // Run baseline (no extra payment) and actual scenario
-  const baseline = _runPaydown(liabilities, strategy, 0);
+  const baseline = _runPaydown(liabilities, 'AVALANCHE', 0);
   const actual = _runPaydown(liabilities, strategy, extraPayment);
 
   return {
