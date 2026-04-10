@@ -1,8 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Trash2, MessageSquare, Send, Plus, Sparkles, Bot } from 'lucide-react';
+import { Trash2, MessageSquare, Send, Plus, Sparkles, Bot, Pencil, Check, X } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
 import api, { deleteChatSession } from './lib/api';
 
 export default function Chat() {
@@ -10,6 +13,8 @@ export default function Chat() {
   const [activeSessionId, setActiveSessionId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [inputStr, setInputStr] = useState("");
+  const [editingSessionId, setEditingSessionId] = useState(null);
+  const [editTitle, setEditTitle] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const bottomRef = useRef(null);
 
@@ -67,6 +72,27 @@ export default function Chat() {
     }
   };
 
+  const handleRenameSession = async (e, id) => {
+    e.stopPropagation();
+    if (!editTitle.trim()) {
+      setEditingSessionId(null);
+      return;
+    }
+    try {
+      const res = await api.patch(`/chat/sessions/${id}`, { title: editTitle });
+      setSessions(sessions.map(s => s.id === id ? res.data : s));
+      setEditingSessionId(null);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const startEditing = (e, sess) => {
+    e.stopPropagation();
+    setEditingSessionId(sess.id);
+    setEditTitle(sess.title);
+  };
+
   const submitMessage = async (e) => {
     e.preventDefault();
     if (!inputStr.trim() || isStreaming) return;
@@ -77,6 +103,12 @@ export default function Chat() {
     setIsStreaming(true);
 
     try {
+      // Reset height of textarea if it was auto-expanded
+      if (e.target && e.target.querySelector('textarea')) {
+        const ta = e.target.querySelector('textarea');
+        ta.style.height = 'auto';
+      }
+
       // Connect to the SSE endpoint
       const res = await fetch(`http://localhost:8000/api/chat/completions/stream`, {
         method: "POST",
@@ -193,18 +225,60 @@ export default function Chat() {
                   onClick={() => loadSession(sess.id)}
                   className={`group w-full flex items-center justify-between px-4 py-3 rounded-xl text-sm transition-all cursor-pointer border ${sess.id === activeSessionId ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-100' : 'bg-transparent border-transparent text-slate-400 hover:bg-slate-800/50 hover:text-slate-200 hover:border-slate-700'}`}
                 >
-                  <div className="flex items-center gap-3 truncate">
+                  <div className="flex items-center gap-3 truncate flex-1">
                     <MessageSquare className={`w-4 h-4 shrink-0 ${sess.id === activeSessionId ? 'text-indigo-400' : 'text-slate-500'}`} />
-                    <span className="truncate">{sess.title}</span>
+                    {editingSessionId === sess.id ? (
+                      <input
+                        autoFocus
+                        className="bg-slate-900 border border-indigo-500/50 rounded px-2 py-1 w-full text-white focus:outline-none"
+                        value={editTitle}
+                        onChange={(e) => setEditTitle(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleRenameSession(e, sess.id);
+                          if (e.key === 'Escape') setEditingSessionId(null);
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    ) : (
+                      <span className="truncate">{sess.title}</span>
+                    )}
                   </div>
                   
-                  <button 
-                    onClick={(e) => handleDeleteSession(e, sess.id)}
-                    className={`p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all hover:bg-rose-500/20 hover:text-rose-400 ${sess.id === activeSessionId ? 'text-indigo-300 hover:bg-indigo-400/20 hover:text-indigo-200' : 'text-slate-500'}`}
-                    title="Delete Chat"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    {editingSessionId === sess.id ? (
+                      <>
+                        <button 
+                          onClick={(e) => handleRenameSession(e, sess.id)}
+                          className="p-1 rounded hover:bg-green-500/20 text-green-400"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); setEditingSessionId(null); }}
+                          className="p-1 rounded hover:bg-rose-500/20 text-rose-400"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button 
+                          onClick={(e) => startEditing(e, sess)}
+                          className={`p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all hover:bg-indigo-500/20 hover:text-indigo-400 ${sess.id === activeSessionId ? 'text-indigo-300' : 'text-slate-500'}`}
+                          title="Rename Chat"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button 
+                          onClick={(e) => handleDeleteSession(e, sess.id)}
+                          className={`p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-all hover:bg-rose-500/20 hover:text-rose-400 ${sess.id === activeSessionId ? 'text-indigo-300' : 'text-slate-500'}`}
+                          title="Delete Chat"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </motion.div>
               ))}
             </AnimatePresence>
@@ -224,7 +298,7 @@ export default function Chat() {
                <Bot className="w-6 h-6 text-indigo-400" />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-white tracking-tight">Financial Advisor</h2>
+              <h2 className="text-xl font-bold text-white tracking-tight">Financial Assistant</h2>
               <div className="flex items-center gap-2">
                 <p className="text-xs text-indigo-300 font-medium tracking-wide uppercase">gemma4 Powered</p>
                 <div className="w-1 h-1 rounded-full bg-slate-600"></div>
@@ -276,7 +350,11 @@ export default function Chat() {
                         {msg.role === 'user' ? (
                           <div className="whitespace-pre-wrap">{msg.content}</div>
                         ) : (
-                          <ReactMarkdown className="prose prose-invert prose-indigo max-w-none prose-sm sm:prose-base" remarkPlugins={[remarkGfm]}>
+                          <ReactMarkdown 
+                            className="prose prose-invert prose-indigo max-w-none prose-sm sm:prose-base" 
+                            remarkPlugins={[remarkGfm, remarkMath]}
+                            rehypePlugins={[rehypeKatex]}
+                          >
                             {msg.content}
                           </ReactMarkdown>
                         )}
@@ -315,20 +393,34 @@ export default function Chat() {
               ))}
             </div>
 
-            <form className="relative flex items-center" onSubmit={submitMessage}>
-              <input 
-                placeholder="Message the Financial Advisor..." 
-                value={inputStr}
-                onChange={e => setInputStr(e.target.value)}
-                className="w-full bg-[#1e152f]/60 border border-[#392e4e] text-slate-200 p-4 pr-14 rounded-2xl focus:outline-none focus:border-indigo-500/50 focus:bg-[#1e152f] transition-all shadow-inner placeholder:text-slate-500"
-              />
-              <button 
-                type="submit" 
-                disabled={isStreaming || !inputStr.trim()}
-                className="absolute right-2 p-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed group"
-              >
-                <Send className="w-5 h-5 group-hover:scale-110 transition-transform" />
-              </button>
+            <form className="relative flex items-end gap-2" onSubmit={submitMessage}>
+              <div className="relative flex-1">
+                <textarea 
+                  placeholder="Message the Financial Assistant..." 
+                  value={inputStr}
+                  rows={1}
+                  onChange={e => {
+                    setInputStr(e.target.value);
+                    // Single line of JS for basic auto-expansion
+                    e.target.style.height = 'auto';
+                    e.target.style.height = e.target.scrollHeight + 'px';
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      submitMessage(e);
+                    }
+                  }}
+                  className="w-full bg-[#1e152f]/60 border border-[#392e4e] text-slate-200 p-4 pr-14 rounded-2xl focus:outline-none focus:border-indigo-500/50 focus:bg-[#1e152f] transition-all shadow-inner placeholder:text-slate-500 resize-none max-h-48 custom-scrollbar"
+                />
+                <button 
+                  type="submit" 
+                  disabled={isStreaming || !inputStr.trim()}
+                  className="absolute right-3 bottom-3 p-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed group"
+                >
+                  <Send className="w-5 h-5 group-hover:scale-110 transition-transform" />
+                </button>
+              </div>
             </form>
           </div>
 

@@ -309,48 +309,63 @@ def delete_ledger_item(item_id: int, db: Session = Depends(get_db)):
     db.commit()
     return None
 
+def reconcile_ledger_item(item: LedgerItem, db: Session):
+    """
+    HEALING LOGIC: Recalculates 'value' and 'current_price' for a specific ledger item
+    based on the ground-truth transaction history and latest history prices.
+    Returns the updated item.
+    """
+    from app.models.transaction import Transaction, TradeType
+    
+    # 1. Fetch all transactions for this item
+    txs = db.query(Transaction).filter(Transaction.ledger_item_id == item.id).all()
+    
+    # 2. Recalculate Holdings (for Equity/Crypto) or Balance (for Cash)
+    total_shares = 0.0
+    for tx in txs:
+        if tx.trade_type in (TradeType.BUY, TradeType.DEPOSIT):
+            total_shares += tx.shares
+        elif tx.trade_type in (TradeType.SELL, TradeType.WITHDRAW):
+            total_shares -= tx.shares
+    
+    # 3. Handle Equity/Crypto logic
+    if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
+        if item.attributes is None:
+            item.attributes = {}
+        
+        # Sync ticker-based price if possible
+        ticker = item.attributes.get("ticker")
+        if ticker:
+            HistoryModel = EquityHistory if item.category == LedgerItemType.EQUITY else CryptoHistory
+            latest = db.query(HistoryModel).filter(HistoryModel.ticker == ticker).order_by(HistoryModel.date.desc()).first()
+            if latest:
+                item.current_price = latest.close_price
+            elif not item.current_price or item.current_price == 1.0:
+                # Fallback to purchase price if no history exists yet
+                item.current_price = item.attributes.get("purchase_price", 1.0)
+        
+        item.attributes["holdings"] = total_shares
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(item, "attributes")
+        
+        item.value = round(total_shares * (item.current_price or 1.0), 2)
+    else:
+        # 4. Handle Cash/Fixed Assets
+        item.current_price = 1.0
+        item.value = round(total_shares, 2)
+    
+    return item
+
 @router.post("/sync")
 def sync_ledger_totals(db: Session = Depends(get_db)):
     """
-    HEALING FUNCTION: Recalculates 'value' and 'holdings' for all ledger items 
+    HEALING FUNCTION: Recalculates 'value' and 'current_price' for all ledger items 
     based on the ground-truth transaction history and latest history prices.
     """
-    from app.models.transaction import Transaction, TradeType
     items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
     
     for item in items:
-        # 1. Fetch all transactions for this item
-        txs = db.query(Transaction).filter(Transaction.ledger_item_id == item.id).all()
-        
-        # 2. Recalculate Holdings (for Equity/Crypto) or Balance (for Cash)
-        total_shares = 0.0
-        for tx in txs:
-            if tx.trade_type in (TradeType.BUY, TradeType.DEPOSIT):
-                total_shares += tx.shares
-            elif tx.trade_type in (TradeType.SELL, TradeType.WITHDRAW):
-                total_shares -= tx.shares
-        
-        # 3. Handle Equity/Crypto logic
-        if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
-            if item.attributes is None:
-                item.attributes = {}
-            item.attributes["holdings"] = total_shares
-            from sqlalchemy.orm.attributes import flag_modified
-            flag_modified(item, "attributes")
-            
-            # Sync price if possible
-            ticker = item.attributes.get("ticker")
-            if ticker:
-                HistoryModel = EquityHistory if item.category == LedgerItemType.EQUITY else CryptoHistory
-                latest = db.query(HistoryModel).filter(HistoryModel.ticker == ticker).order_by(HistoryModel.date.desc()).first()
-                if latest:
-                    item.current_price = latest.close_price
-            
-            item.value = round(total_shares * (item.current_price or 1.0), 2)
-        else:
-            # 4. Handle Cash/Fixed Assets
-            item.current_price = 1.0
-            item.value = round(total_shares, 2)
+        reconcile_ledger_item(item, db)
             
     db.commit()
     return {"status": "success", "message": f"Synced {len(items)} ledger items with transaction history."}
@@ -359,9 +374,14 @@ def sync_ledger_totals(db: Session = Depends(get_db)):
 def get_ledger_context_for_llm(db: Session = Depends(get_db)):
     """
     HIGH PERFORMANCE: Returns a structured readout of all financial state.
-    Utilizes denormalized 'value' and 'current_price' columns for O(1) context generation.
+    Triggers an auto-sync to ensure denormalized columns are accurate before generation.
     """
     items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
+    
+    # Ensure context is accurate by syncing denormalized values
+    for item in items:
+        reconcile_ledger_item(item, db)
+    db.commit()
     
     context = {
         "statement_date": datetime.utcnow().isoformat(),

@@ -24,6 +24,9 @@ class ChatSessionBase(BaseModel):
 class ChatSessionCreate(ChatSessionBase):
     pass
 
+class ChatSessionUpdate(BaseModel):
+    title: str
+
 class ChatSessionResponse(ChatSessionBase):
     id: int
     user_id: int

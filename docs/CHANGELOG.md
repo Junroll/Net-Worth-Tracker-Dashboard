@@ -14,9 +14,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [1.0.3] - 2026-04-10
+### Added
+- **LaTeX Math Rendering**: Integrated `remark-math` and `rehype-katex` for high-fidelity mathematical notation (e.g., $\text{VOO}$) within chat bubbles.
+- **Chat Session Renaming**: Implemented inline sidebar editing with a new `Pencil` icon and `PATCH /api/chat/sessions/{id}` backend support.
+- **Multi-line Chat Input**: upgraded the chat input to an auto-expanding `<textarea>` with `Shift+Enter` support for professional formatting.
+- **Ground-Truth Reconciliation**: Engineered a new "healing" sync logic in the backend that resolves denormalized asset discrepancies before returning context to the AI.
+- **Auto-Syncing LLM Context**: Updated the chat engine to automatically trigger a ledger sync before AI generations to ensure absolute data consistency.
+
+### Changed
+- **Branding Transformation**: Globally migrated from "AI Financial Advisor" to **"AI Financial Assistant"** across the UI and system prompts.
+- **Internal Caching & Sync**: Optimized background heartbeats to trigger reconciliation immediately upon historical data gap-fills.
+- **Git Hygiene**: Added `test_networth.db` to the project's `.gitignore`.
+
 ## [1.0.2] - 2026-04-09
 ### Added
-- **AI Toggle Control**: Introduced a master "Enable AI Features" toggle in Settings, allowing users to globally enable or disable the AI Financial Advisor and Dashboard Analysis widget.
+- **AI Toggle Control**: Introduced a master "Enable AI Features" toggle in Settings, allowing users to globally enable or disable the AI Financial Assistant and Dashboard Analysis widget.
 - **Enhanced AI Summary Widget**: Added a manual refresh button and a "Generated at" timestamp to the Dashboard's AI Analysis card for better visibility into data freshness.
 - **Conditional Dashboard Rendering**: Implemented dynamic filtering in the Magic Bento grid to hide and re-flow widgets based on active AI settings.
 
@@ -29,7 +42,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Denormalized Ledger Engine**: Implemented real-time `current_price` and `value` persistence on `LedgerItem` records, enabling `O(1)` valuation reads for the primary dashboard.
 - **AI Response Caching**: Integrated `cachetools` to cache LLM-generated summaries and responses, significantly reducing latency and compute overhead.
 - **Performance-Optimized Heartbeats**: Upgraded background market and crypto heartbeats to directly synchronize live prices into the denormalized ledger schema.
-- **AI Financial Advisor**: Refined system prompt to improve tool calling reliability and accuracy, while maintaining informative assistant responses.
+- **AI Financial Assistant**: Refined system prompt to improve tool calling reliability and accuracy, while maintaining informative assistant responses.
 
 ### Changed
 - **Transaction-Ledger Sync**: Updated transaction CRUD logic to atomically push updates to denormalized ledger items, maintaining data consistency.
@@ -37,7 +50,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [1.0.0] - 2026-04-09
 ### Added
-- **AI Financial Advisor**: Integrated a comprehensive AI-driven chat feature (`/chat`) into the dashboard.
+- **AI Financial Assistant**: Integrated a comprehensive AI-driven chat feature (`/chat`) into the dashboard.
 - **Local LLM Streaming**: Built a native SSE (Server-Sent Events) streaming architecture to connect with local Ollama instances (gemma4), enabling real-time conversational analysis.
 - **Intelligent Tool-Calling**: Empowered the AI to interact directly with the portfolio. It can now add buy/sell transactions, update account balances, and recalculate interest rates based on conversation context.
 - **Dynamic AI Summary Widget**: Added a "Sparkles" AI Analysis card to the primary dashboard that generates and caches concise 1-sentence financial summaries.

@@ -21,6 +21,7 @@ node_modules/
 
 # Project caches and databases
 mynetworth.db
+test_networth.db
 networth.db
 .cache/
 

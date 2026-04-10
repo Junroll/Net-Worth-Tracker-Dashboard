@@ -11,7 +11,7 @@ import httpx
 
 from app.database import get_db
 from app.models.chat import ChatSession, ChatMessage, ChatRole
-from app.schemas.chat import ChatSessionResponse, ChatMessageResponse, ChatSessionCreate, ChatCompletionRequest
+from app.schemas.chat import ChatSessionResponse, ChatMessageResponse, ChatSessionCreate, ChatSessionUpdate, ChatCompletionRequest
 from app.routes.ledger import get_ledger_context_for_llm, update_ledger_item
 from app.models.ledger import LedgerItem, LedgerItemType
 from app.schemas.ledger import LedgerItemUpdate
@@ -24,6 +24,7 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 OLLAMA_URL = "http://host.docker.internal:11434"
+MODEL = "gemma4:e2b"
 # Assuming the user has a fixed ID for development as per ledger.py handling
 CURRENT_USER_ID = 1
 
@@ -53,6 +54,17 @@ def delete_session(session_id: int, db: Session = Depends(get_db)):
     db.delete(session)
     db.commit()
     return {"status": "success", "message": "Session deleted"}
+
+@router.patch("/sessions/{session_id}", response_model=ChatSessionResponse)
+def update_session(session_id: int, update_data: ChatSessionUpdate, db: Session = Depends(get_db)):
+    session = db.query(ChatSession).filter(ChatSession.id == session_id, ChatSession.user_id == CURRENT_USER_ID).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    session.title = update_data.title
+    db.commit()
+    db.refresh(session)
+    return session
 
 @router.get("/sessions/{session_id}/messages", response_model=list[ChatMessageResponse])
 def get_session_messages(session_id: int, db: Session = Depends(get_db)):
@@ -411,7 +423,7 @@ async def chat_completion(request: ChatCompletionRequest, db: Session = Depends(
         tools = get_available_tools()
         
         layer_1_payload = {
-            "model": "gemma4:e2b",
+            "model": MODEL,
             "messages": layer_1_history,
             "tools": tools,
             "stream": False
@@ -467,7 +479,7 @@ async def chat_completion(request: ChatCompletionRequest, db: Session = Depends(
                            "STRICT RULE: NEVER tell the user a transaction has been processed, added, or updated unless you see a SUCCESS message from a tool in the context above.\n"
                            "INSTRUCTION FOR TRANSACTIONS: Provide a visually rich summary using a Markdown table (Asset, Action, Quantity, Price, Total Value). Use **bolding** for currency.\n"
                            "INSTRUCTION FOR OVERVIEWS: If the user is asking for an overview or summary of their holdings, you MUST provide a comprehensive Markdown table with columns for Asset, Holdings, Current Price, and Total Value. Do NOT be vague; report the exact numbers from the context. Use a professional and analytical tone.\n"
-                           "Do not use latex tokens when generating your response."
+                           "Use clear mathematical notation (LaTeX) for asset names (e.g. $\\text{VOO}$) and formulas when helpful."
             })
 
         # Apply base context if no context-building tool was called
@@ -484,7 +496,7 @@ async def chat_completion(request: ChatCompletionRequest, db: Session = Depends(
 
         # Layer 2: gemma4 (Generate response)
         layer_2_payload = {
-            "model": "gemma4:e2b",
+            "model": MODEL,
             "messages": layer_2_messages,
             "stream": True
         }
@@ -526,7 +538,7 @@ async def get_dashboard_summary(force: bool = False, db: Session = Depends(get_d
     db.expire_all()
     base_context = get_ledger_context_for_llm(db)
     payload = {
-        "model": "gemma4:e2b",
+        "model": MODEL,
         "messages": [
             {
                 "role": "system",
