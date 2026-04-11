@@ -74,6 +74,8 @@ export function SettingsProvider({ children }) {
         return {
             allowDuplicates: parsed?.allowDuplicates ?? true,
             enableAI: parsed?.enableAI ?? true,
+            enableLatex: parsed?.enableLatex ?? true,
+            layoutMode: parsed?.layoutMode || 'dashboard', // 'dashboard' or 'command-center'
             theme: parsed?.theme || 'dark', // 'light', 'dark', 'oled-dark'
             ui: parsed?.ui || baseDefaults
         };

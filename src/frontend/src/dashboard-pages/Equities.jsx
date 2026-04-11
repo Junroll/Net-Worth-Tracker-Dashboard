@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { getCryptoHistory, useAccounts } from './lib/api';
-import { useScheduledPolling } from './lib/hooks';
-import { DetailedEquityGraph } from './components/DetailedEquityGraph';
-import { CryptoTable } from './components/CryptoTable';
+import { getEquitiesHistory, useAccounts } from '../shared/lib/api';
+import { useScheduledPolling } from '../shared/lib/hooks';
+import { DetailedEquityGraph } from '../shared/components/DetailedEquityGraph';
+import { EquitiesTable } from '../shared/components/EquitiesTable';
 import { TrendingUp, TrendingDown, BarChart3 } from 'lucide-react';
 
 const formatCurrency = (v) =>
@@ -11,7 +11,7 @@ const formatCurrency = (v) =>
 
 const TIME_FRAMES = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', '15Y'];
 
-export default function Crypto() {
+export default function Equities() {
     const [data, setData] = useState(null);
     const [loading, setLoading] = useState(true);
     const [focusedTicker, setFocusedTicker] = useState(null);
@@ -22,11 +22,11 @@ export default function Crypto() {
 
     const refreshData = async () => {
         try {
-            const result = await getCryptoHistory(timeFrame);
+            const result = await getEquitiesHistory(timeFrame);
             setData(result);
             setRefreshTrigger(prev => prev + 1);
         } catch (err) {
-            console.error("Failed to fetch crypto history", err);
+            console.error("Failed to fetch equities history", err);
         }
     };
 
@@ -36,10 +36,10 @@ export default function Crypto() {
         const fetchInitial = async () => {
             setLoading(true);
             try {
-                const result = await getCryptoHistory(timeFrame);
+                const result = await getEquitiesHistory(timeFrame);
                 if (!cancelled) setData(result);
             } catch (err) {
-                console.error("Failed to fetch crypto history", err);
+                console.error("Failed to fetch equities history", err);
             } finally {
                 if (!cancelled) setLoading(false);
             }
@@ -143,7 +143,7 @@ export default function Crypto() {
                     </div>
                 </div>
                 <div className="h-[350px]">
-                    <DetailedEquityGraph holdings={holdings} focusedTicker={focusedTicker} isDynamicSort={isDynamicSort} timeFrame={timeFrame} isEquity={false} />
+                    <DetailedEquityGraph holdings={holdings} focusedTicker={focusedTicker} isDynamicSort={isDynamicSort} timeFrame={timeFrame} isEquity={true} />
                 </div>
 
                 <div className="flex justify-between items-center mt-3 px-2 text-xs text-slate-500">
@@ -152,7 +152,7 @@ export default function Crypto() {
                             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
                             <span className="relative inline-flex rounded-full h-2 w-2 bg-indigo-500"></span>
                         </span>
-                        Data refreshes every 5 mins
+                        Data refreshes every 5 mins (during market hours)
                     </div>
                     {summary.last_updated && (
                         <div className="opacity-80 hover:opacity-100 transition-opacity">
@@ -165,7 +165,7 @@ export default function Crypto() {
             {/* Table */}
             <div>
                 <h2 className="text-lg font-semibold mb-4 px-1">Holdings</h2>
-                <CryptoTable
+                <EquitiesTable
                     holdings={holdings}
                     accounts={accounts}
                     focusedTicker={focusedTicker}

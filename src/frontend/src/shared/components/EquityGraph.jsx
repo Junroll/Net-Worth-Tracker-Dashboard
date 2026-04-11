@@ -96,7 +96,7 @@ export const EquityGraph = ({ historyData, data, timeFrame = '1M', showLiabiliti
 
     return (
         <div
-            className={`w-full h-full min-h-[12rem] pt-6 ${clickable ? 'cursor-pointer group' : ''}`}
+            className={`w-full h-full pt-6 ${clickable ? 'cursor-pointer group' : ''}`}
             onClick={clickable ? () => navigate('/holdings/equities') : undefined}
             title={clickable ? 'View detailed equities' : undefined}
         >

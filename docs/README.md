@@ -23,6 +23,9 @@ A comprehensive net worth tracking dashboard with interactive elements, real-tim
 - **Dashboard Goals Integration**: A compact, interactive widget natively nested within the Magic Bento grid that isolates and tracks your top active goals alongside live crypto and equity visualizations.
 - **Accurate Historical Boundaries**: Mathematical timezone constraints dynamically parse manually entered purchase dates natively across all global assets (including Cash, Real Estate, and Equities), securely mapping comprehensive historical line-graphs directly to accurate local temporal bounds.
 - **Detailed UI Customizations**: Configure your ideal digital aesthetic using 'Light' or 'OLED Dark' visual themes. Interactively tweak Magic Bento particle effects, spotlight intensity, and 3D tilt responsiveness straight from the application.
+- **Financial Command Center**: A unified, high-performance three-pane interface for total portfolio management. Features interactive performance charts, a dedicated analytical console for deep-dive AI conversations, and real-time management sidebars.
+- **Automated Alerts & Recurring Tasks**: Stay on top of your finances with a backend intelligence engine that monitors goal progress and surfaces critical alerts. Manage recurring financial obligations (Weekly, Monthly, Yearly) with an integrated scheduler that automatically tracks and advances due dates.
+- **Interactive Mini-Projections**: Rapidly simulate wealth trajectories with a compact, interactive projection tool. Tweak investment horizons and monthly contributions to see real-time impacts on your long-term growth.
 
 ## Getting Started
 

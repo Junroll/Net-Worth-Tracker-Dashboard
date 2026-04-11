@@ -7,6 +7,7 @@ from app.database import get_db, SessionLocal
 from app.models.ledger import LedgerItem, LedgerItemType
 from app.models.equity import EquityHistory
 from app.models.crypto import CryptoHistory
+from app.models.goal import Goal
 from sqlalchemy.orm import joinedload
 from app.schemas.ledger import LedgerItemCreate, LedgerItemResponse, LedgerItemUpdate
 from scripts.seed import seed_db
@@ -414,6 +415,51 @@ def get_ledger_context_for_llm(db: Session = Depends(get_db)):
             context["assets"].append(verbose_item)
             
     context["financial_summary"]["net_worth"] = round(context["financial_summary"]["total_assets"] - context["financial_summary"]["total_liabilities"], 2)
+
+    from app.routes.goals import calculate_progress
+    goals = db.query(Goal).filter(Goal.user_id == CURRENT_USER_ID).all()
+    
+    item_map = {i.id: i for i in items}
+    context["goals"] = []
+    active_summaries = []
+    
+    for goal in goals:
+        ledger_item = item_map.get(goal.linked_item_id) if goal.linked_item_id else None
+        item_val = ledger_item.value if ledger_item else None
+        
+        pct, rem = calculate_progress(
+            goal=goal,
+            ledger_item=ledger_item,
+            precalc_assets=context["financial_summary"]["total_assets"],
+            precalc_liabilities=context["financial_summary"]["total_liabilities"],
+            db=None,
+            current_val_override=item_val
+        )
+        
+        pct = round(pct, 2)
+        rem = round(rem, 2)
+        
+        context["goals"].append({
+            "title": goal.title,
+            "goal_type": goal.goal_type.value,
+            "target_amount": float(goal.target_amount),
+            "progress_percentage": pct,
+            "remaining_amount": rem,
+            "linked_item_name": ledger_item.name if ledger_item else None,
+            "term_length": goal.term_length.value
+        })
+        
+        if pct < 100.0:
+            active_summaries.append(f"'{goal.title}' ({pct}% complete)")
+            
+    if active_summaries:
+        summary_str = f"User has {len(active_summaries)} active goals: {', '.join(active_summaries)}"
+    elif goals:
+        summary_str = "User has achieved all their goals!"
+    else:
+        summary_str = "User has no active goals."
+        
+    context["financial_summary"]["goals_summary"] = summary_str
 
     return context
 

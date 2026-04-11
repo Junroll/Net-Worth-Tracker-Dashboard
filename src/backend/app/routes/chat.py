@@ -108,7 +108,7 @@ def get_available_tools():
             "type": "function",
             "function": {
                 "name": "get_detailed_net_worth",
-                "description": "Get detailed net worth breakdown, including specific assets and liabilities.",
+                "description": "Get detailed net worth breakdown, including specific assets, liabilities, and goals.",
                 "parameters": {
                     "type": "object",
                     "properties": {},
@@ -273,28 +273,38 @@ def execute_tool(name: str, arguments: dict, db: Session):
             return {"status": "error", "message": f"Asset '{asset_name}' not found."}
 
         # Logic to handle flexible input
-        final_shares = 0.0
-        final_price = 1.0
-
         is_market_asset = item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO)
         
-        if total_value is not None and price is not None:
-             if price <= 0:
-                 return {"status": "error", "message": "Price must be greater than 0 to calculate shares from total value."}
-             final_shares = float(total_value) / float(price)
-             final_price = float(price)
-        elif shares is not None:
-             final_shares = float(shares)
-             final_price = float(price) if price is not None else 1.0
+        # 1. Determine the effective price
+        final_price = 1.0
+        if price is not None:
+            final_price = float(price)
+        elif is_market_asset:
+            # Market assets MUST have a price provided to ensure accuracy.
+            # We only allow missing price if both total_value and shares are provided to derive it.
+            if total_value is not None and shares is not None and float(shares) != 0:
+                final_price = float(total_value) / float(shares)
+            else:
+                return {"status": "error", "message": f"A transaction price is required for market asset {item.name}. Please ask the user for the price to ensure accuracy."}
         else:
-             return {"status": "error", "message": "Insufficient information. Please provide either 'shares' (quantity) or 'total_value' (dollar amount) along with 'price' if it is a market asset (equity/crypto)."}
+            # Non-market assets (Cash, etc.) default to 1.0
+            final_price = 1.0
 
-        if is_market_asset and (final_price <= 1.0001):
-             # Try to get current price if available, but usually we want explicit purchase price
-             if item.current_price and item.current_price > 1.0:
-                 final_price = item.current_price
-             else:
-                 return {"status": "error", "message": f"A purchase price is required for {item.name}. Please ask the user for the price."}
+        # 2. Determine the shares/quantity
+        final_shares = 0.0
+        if shares is not None:
+            final_shares = float(shares)
+        elif total_value is not None:
+            if final_price <= 0:
+                return {"status": "error", "message": "Price must be greater than 0 to calculate shares from total value."}
+            final_shares = float(total_value) / final_price
+        else:
+            return {"status": "error", "message": "Insufficient information. Please provide either 'shares' (quantity) or 'total_value' (dollar amount)."}
+
+        # 3. Validation for market assets
+        if is_market_asset and (final_price <= 1.0001) and (item.category == LedgerItemType.CRYPTO or item.category == LedgerItemType.EQUITY):
+             # This is a safety check to ensure we aren't using a default 1.0 price for something that definitely needs one
+             return {"status": "error", "message": f"A valid market price is required for {item.name}. (Detected price: ${final_price})"}
             
         # Handle date parsing
         trx_date = datetime.utcnow()

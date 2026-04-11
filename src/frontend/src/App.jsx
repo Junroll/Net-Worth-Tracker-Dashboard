@@ -1,24 +1,26 @@
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
-import PillNav from "./components/ui/PillNav";
-import Dashboard from "./Dashboard";
-import Holdings from "./Holdings";
-import Equities from "./Equities";
-import Crypto from "./Crypto";
-import Chat from "./Chat";
-import Goals from "./Goals";
-import Settings from "./Settings";
-import SettingsCustomizations from "./SettingsCustomizations";
-import Analysis from "./Analysis";
+import PillNav from "./shared/components/ui/PillNav";
+import Dashboard from './dashboard-pages/Dashboard';
+import Holdings from './dashboard-pages/Holdings';
+import Equities from './dashboard-pages/Equities';
+import Crypto from './dashboard-pages/Crypto';
+import Chat from './dashboard-pages/Chat';
+import Goals from './dashboard-pages/Goals';
+import Settings from './dashboard-pages/Settings';
+import SettingsCustomizations from './dashboard-pages/SettingsCustomizations';
+import Analysis from './dashboard-pages/Analysis';
+import CommandCenter from './cc-panes/CommandCenter';
 import { AnimatePresence } from "framer-motion";
 import { useMemo } from "react";
-import Aurora from "./components/ui/Aurora";
-import { SettingsProvider, useSettings } from "./lib/SettingsContext";
+import Aurora from "./shared/components/ui/Aurora";
+import { SettingsProvider, useSettings } from "./shared/lib/SettingsContext";
 
 function AppContent() {
   const location = useLocation();
   const { activeUI, settings } = useSettings();
 
   const isHoldingsSection = location.pathname.startsWith('/holdings');
+  const isCommandCenter = settings.layoutMode === 'command-center' && location.pathname === '/';
 
   const navItems = (() => {
     const baseItems = isHoldingsSection ? [
@@ -67,22 +69,27 @@ function AppContent() {
         </div>
 
         <div className="relative z-10">
-          <div className="flex justify-center mb-2 z-[50] relative">
-            <PillNav
-              items={navItems}
-              activeHref={location.pathname}
-              baseColor="#060010"
-              pillColor="#1e1b4b"
-              hoveredPillTextColor="#a78bfa"
-              pillTextColor="#e2e8f0"
-              activePillBgColor="#4f46e5"
-              activePillTextColor="#ffffff"
-            />
-          </div>
+          {/* Hide PillNav when Command Center is active at root */}
+          {!isCommandCenter && (
+            <div className="flex justify-center mb-2 z-[50] relative">
+              <PillNav
+                items={navItems}
+                activeHref={location.pathname}
+                baseColor="#060010"
+                pillColor="#1e1b4b"
+                hoveredPillTextColor="#a78bfa"
+                pillTextColor="#e2e8f0"
+                activePillBgColor="#4f46e5"
+                activePillTextColor="#ffffff"
+              />
+            </div>
+          )}
 
           <AnimatePresence mode="wait">
             <Routes location={location} key={location.pathname}>
-              <Route path="/" element={<Dashboard />} />
+              <Route path="/" element={
+                settings.layoutMode === 'command-center' ? <CommandCenter /> : <Dashboard />
+              } />
               <Route path="/holdings" element={<Holdings />} />
               <Route path="/holdings/equities" element={<Equities />} />
               <Route path="/holdings/crypto" element={<Crypto />} />

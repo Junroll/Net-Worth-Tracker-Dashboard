@@ -41,6 +41,43 @@ export const deleteTransaction = async (id) => {
     return res.data;
 };
 
+// === Alerts API ===
+export const getAlerts = async (limit = 10) => {
+    const res = await api.get(`/alerts/?limit=${limit}`);
+    return res.data;
+};
+
+export const markAlertRead = async (id) => {
+    const res = await api.patch(`/alerts/${id}`);
+    return res.data;
+};
+
+export const dismissAlert = async (id) => {
+    const res = await api.delete(`/alerts/${id}`);
+    return res.data;
+};
+
+// === Tasks API ===
+export const getTasks = async (upcoming = true, limit = 10) => {
+    const res = await api.get(`/tasks/?upcoming=${upcoming}&limit=${limit}`);
+    return res.data;
+};
+
+export const createTask = async (payload) => {
+    const res = await api.post('/tasks/', payload);
+    return res.data;
+};
+
+export const updateTask = async (id, payload) => {
+    const res = await api.patch(`/tasks/${id}`, payload);
+    return res.data;
+};
+
+export const deleteTask = async (id) => {
+    const res = await api.delete(`/tasks/${id}`);
+    return res.data;
+};
+
 export const useMarketData = () => {
     const [data, setData] = useState({ total_net_worth: 0, items: [] });
     const [distribution, setDistribution] = useState([]);

@@ -1,15 +1,15 @@
-import MagicBento from "./components/ui/MagicBento";
+import MagicBento from "../shared/components/ui/MagicBento";
 import { PieChart as PieIcon, LineChart, TrendingUp, PiggyBank, Briefcase, Lock, Unlock, Target, Sparkles, RefreshCcw } from "lucide-react";
-import { useMarketData, getTotalEquityHistory, getTotalCryptoHistory, getGoals } from "./lib/api";
-import api from "./lib/api";
-import { WealthDistributionChart } from "./components/WealthDistributionChart";
-import { EquityGraph } from "./components/EquityGraph";
-import { HeroNetWorth } from "./components/ui/HeroNetWorth";
+import { useMarketData, getTotalEquityHistory, getTotalCryptoHistory, getGoals } from "../shared/lib/api";
+import api from "../shared/lib/api";
+import { WealthDistributionChart } from "../shared/components/WealthDistributionChart";
+import { EquityGraph } from "../shared/components/EquityGraph";
+import { HeroNetWorth } from "../shared/components/ui/HeroNetWorth";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useState, useEffect, useMemo } from "react";
-import { useScheduledPolling } from "./lib/hooks";
-import { useSettings } from "./lib/SettingsContext";
+import { useScheduledPolling } from "../shared/lib/hooks";
+import { useSettings } from "../shared/lib/SettingsContext";
 
 const CompactGoalCard = ({ goal }) => {
   return (

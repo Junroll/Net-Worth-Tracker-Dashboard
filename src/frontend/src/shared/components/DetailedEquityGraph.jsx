@@ -93,7 +93,7 @@ export const DetailedEquityGraph = ({ holdings = [], focusedTicker = null, isDyn
     const isCategoryScale = isEquity && timeFrame === '1W';
 
     return (
-        <div className="w-full h-full min-h-[18rem]">
+        <div className="w-full h-full">
             <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData} margin={{ top: 20, right: 30, left: 10, bottom: 5 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />

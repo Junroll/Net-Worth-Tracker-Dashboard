@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Target, Plus, Edit2, Trash2, ChevronDown } from 'lucide-react';
-import { CreateGoalModal } from './components/CreateGoalModal';
-import { ConfirmModal } from './components/ui/ConfirmModal';
+import { CreateGoalModal } from '../shared/components/CreateGoalModal';
+import { ConfirmModal } from '../shared/components/ui/ConfirmModal';
 
 const GoalCard = ({ goal, isSelected, onClick }) => {
   return (

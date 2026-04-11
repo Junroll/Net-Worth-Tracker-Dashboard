@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { useSettings } from './lib/SettingsContext';
+import { useSettings } from '../shared/lib/SettingsContext';
 import { ChevronLeft, RotateCcw, Palette } from 'lucide-react';
 import { Link } from 'react-router-dom';
 

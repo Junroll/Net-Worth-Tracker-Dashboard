@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Settings as SettingsIcon, AlertTriangle, Trash2, Database, ShieldAlert } from 'lucide-react';
+import { Settings as SettingsIcon, AlertTriangle, Trash2, Database, ShieldAlert, Layout } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useSettings } from './lib/SettingsContext';
-import { ConfirmModal } from './components/ui/ConfirmModal';
-import { deleteAllLedgerItems } from './lib/api';
+import { useSettings } from '../shared/lib/SettingsContext';
+import { ConfirmModal } from '../shared/components/ui/ConfirmModal';
+import { deleteAllLedgerItems } from '../shared/lib/api';
 
 export default function Settings() {
   const { settings, updateSetting } = useSettings();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isDuplicateWarningOpen, setIsDuplicateWarningOpen] = useState(false);
+  const [isAIGuardOpen, setIsAIGuardOpen] = useState(false);
 
   const handleToggleDuplicates = () => {
     if (settings.allowDuplicates) {
@@ -27,6 +28,22 @@ export default function Settings() {
     setIsDuplicateWarningOpen(false);
   };
 
+  const handleLayoutChange = (mode) => {
+    if (mode === 'command-center' && !settings.enableAI) {
+      // AI is off, user wants CC — show warning
+      setIsAIGuardOpen(true);
+      return;
+    }
+    updateSetting('layoutMode', mode);
+  };
+
+  const confirmAIGuard = () => {
+    // Enable both AI and CC mode
+    updateSetting('enableAI', true);
+    updateSetting('layoutMode', 'command-center');
+    setIsAIGuardOpen(false);
+  };
+
   const handleDeleteAll = async () => {
     setIsDeleting(true);
     try {
@@ -40,6 +57,8 @@ export default function Settings() {
       alert('Failed to clear ledger. Check console for details.');
     }
   };
+
+  const isCommandCenter = settings.layoutMode === 'command-center';
 
   return (
     <motion.div
@@ -74,10 +93,17 @@ export default function Settings() {
                 <p className="text-sm text-slate-400 max-w-lg">
                   Enable or disable AI-powered dashboard summaries and the financial chat assistant.
                 </p>
+                {isCommandCenter && (
+                  <p className="text-xs text-amber-400/80 mt-1">AI features are required for Command Center mode.</p>
+                )}
               </div>
               <button
-                onClick={() => updateSetting('enableAI', !settings.enableAI)}
-                className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 ${settings.enableAI ? 'bg-indigo-500' : 'bg-slate-700'
+                onClick={() => {
+                  if (isCommandCenter) return; // Greyed out
+                  updateSetting('enableAI', !settings.enableAI);
+                }}
+                disabled={isCommandCenter}
+                className={`relative inline-flex h-7 w-14 shrink-0 items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 ${isCommandCenter ? 'opacity-50 cursor-not-allowed bg-indigo-500' : settings.enableAI ? 'bg-indigo-500 cursor-pointer' : 'bg-slate-700 cursor-pointer'
                   }`}
                 role="switch"
                 aria-checked={settings.enableAI}
@@ -113,6 +139,62 @@ export default function Settings() {
                     }`}
                 />
               </button>
+            </div>
+
+            {/* Toggle: Enable LaTeX Math Formatting */}
+            <div className="flex items-center justify-between p-4 rounded-xl hover:bg-white/5 transition-colors group border-t border-[#392e4e]/30">
+              <div>
+                <h3 className="text-white font-medium mb-1">Enable LaTeX Math Formatting</h3>
+                <p className="text-sm text-slate-400 max-w-lg">
+                  Render mathematical formulas in AI responses using LaTeX formatting.
+                </p>
+                {!settings.enableLatex && (
+                  <p className="text-xs text-amber-400/80 mt-1">
+                    {"⚠ Responses may contain unrendered LaTeX tokens (e.g., `$\\text{...}$`, `\\frac{...}{...}`)."}
+                  </p>
+                )}
+              </div>
+              <button
+                onClick={() => updateSetting('enableLatex', !settings.enableLatex)}
+                className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/50 ${settings.enableLatex ? 'bg-indigo-500' : 'bg-slate-700'
+                  }`}
+                role="switch"
+                aria-checked={settings.enableLatex}
+              >
+                <span className="sr-only">Enable LaTeX Math Formatting</span>
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${settings.enableLatex ? 'translate-x-7' : 'translate-x-0'
+                    }`}
+                />
+              </button>
+            </div>
+
+            {/* Layout Mode Selector */}
+            <div className="flex items-center justify-between p-4 rounded-xl hover:bg-white/5 transition-colors group border-t border-[#392e4e]/30">
+              <div>
+                <h3 className="text-white font-medium mb-1 flex items-center gap-2">
+                  <Layout className="w-4 h-4 text-indigo-400" />
+                  Default Layout
+                </h3>
+                <p className="text-sm text-slate-400 max-w-lg">
+                  Choose between the classic Bento dashboard or the AI-powered Command Center view.
+                </p>
+              </div>
+              <div className="flex bg-slate-800 rounded-lg p-1 gap-1">
+                <button
+                  onClick={() => handleLayoutChange('dashboard')}
+                  className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${settings.layoutMode === 'dashboard' ? 'bg-indigo-500 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50'}`}
+                >
+                  Dashboard
+                </button>
+                <button
+                  onClick={() => handleLayoutChange('command-center')}
+                  className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${settings.layoutMode === 'command-center' ? 'bg-indigo-500 text-white shadow-sm' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-700/50'}`}
+                >
+                  Command Center
+                </button>
+              </div>
             </div>
           </div>
         </section>
@@ -194,6 +276,16 @@ export default function Settings() {
         title="Disable Duplicate Entries?"
         message="WARNING: The 'Accounts' grouping feature natively relies on duplicate line items being enabled in order to correctly hold identical tickers across discrete Accounts (e.g., VOO in a Personal Brokerage vs VOO in a ROTH IRA). Disabling this will prevent tracking the same equity in multiple accounts."
         confirmText="Disable"
+      />
+
+      <ConfirmModal
+        isOpen={isAIGuardOpen}
+        onClose={() => setIsAIGuardOpen(false)}
+        onConfirm={confirmAIGuard}
+        title="Enable AI Features?"
+        message="The Command Center requires AI features to be active (the center pane is an AI chat interface). Switching to Command Center mode will automatically enable AI features."
+        confirmText="Enable & Switch"
+        cancelText="Cancel"
       />
     </motion.div>
   );

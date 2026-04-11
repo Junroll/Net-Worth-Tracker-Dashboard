@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { TrendingUp, TrendingDown, AlertTriangle, Info, Calendar, DollarSign, Percent, Shield, Flame, Zap, ChevronDown } from 'lucide-react';
-import { useMarketData, getGoals } from './lib/api';
-import { calculateDebtPaydown, calculateWealthTrajectory, monthToLabel } from './lib/calculator';
+import { useMarketData, getGoals } from '../shared/lib/api';
+import { calculateDebtPaydown, calculateWealthTrajectory, monthToLabel } from '../shared/lib/calculator';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   ComposedChart, Line, ReferenceLine, Legend,

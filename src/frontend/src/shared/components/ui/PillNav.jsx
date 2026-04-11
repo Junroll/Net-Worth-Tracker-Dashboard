@@ -17,7 +17,8 @@ const PillNav = ({
   activePillBgColor = '#6366f1',
   activePillTextColor = '#ffffff',
   onMobileMenuClick,
-  initialLoadAnimation = true
+  initialLoadAnimation = true,
+  inline = false
 }) => {
   const resolvedPillTextColor = pillTextColor ?? baseColor;
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -233,9 +234,9 @@ const PillNav = ({
   };
 
   return (
-    <div className="absolute top-[1em] z-[50] w-full left-0 md:w-auto md:left-auto">
+    <div className={`z-[50] ${inline ? 'relative' : 'absolute top-[1em] w-full left-0 md:w-auto md:left-auto'}`}>
       <nav
-        className={`w-full md:w-max flex items-center justify-between md:justify-start box-border px-4 md:px-0 ${className}`}
+        className={`flex items-center justify-between md:justify-start box-border px-4 md:px-0 ${inline ? 'w-auto' : 'w-full md:w-max'} ${className}`}
         aria-label="Primary"
         style={cssVars}
       >

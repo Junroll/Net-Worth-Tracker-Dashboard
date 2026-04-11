@@ -14,6 +14,26 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [1.1.0] - 2026-04-11
+### Added
+- **Financial Command Center**: Orchestrated a sleek, three-pane layout for deep-dive portfolio oversight. Includes resizable 'cc-panes' for performance charts, an analytical console, and management toolsets.
+- **Automated Alert Engine**: Implemented a backend intelligence service (`alert_engine.py`) that monitors goal progress and portfolio events to surface real-time actionable alerts.
+- **Recurring Task Scheduler**: Built a task engine (`task_scheduler.py`) to manage recurring financial obligations (Weekly/Monthly/Quarterly/Yearly), featuring automated 'next-due' calculation and progress tracking.
+- **Interactive Mini-Projection**: Integrated a rapid-simulation wealth projection component in the sidebar with collapsible controls for deterministic growth modeling.
+- **HoldingsSelector Workflow**: Developed a specialized, reusable modal component for granular asset selection and multi-mode (select/delete) ledger interaction.
+- **Navigation Fluidity**: Added a `PillNav` reveal toggle in the Command Center header, allowing for clean navigation without sacrificing screen real estate.
+- **LaTeX Global Settings**: Added an `enableLatex` toggle in Settings to conditionally control KaTeX formatting across the chat and dashboard interfaces.
+
+### Changed
+- **AI Intelligence Hook**: Enhanced `get_ledger_context_for_llm` to include real-time progress summaries for all active financial goals, providing the AI with deep contextual awareness of user targets.
+- **Management UX**: Rewired the RightSidebar action buttons to be permanently accessible, providing faster access to trade and update flows.
+- **Performance Visualization**: Renamed "Trajectory" to "Performance" and updated the default timeframe to 1Y for more relevant historical comparison.
+
+### Refactored
+- **Architectural Cleanup**: Restructured the frontend codebase into `cc-panes/`, `dashboard-pages/`, and `shared/` directories to improve modularity and maintainability.
+- **State Consolidation**: Extracted all chat state and streaming logic into a dedicated `useChatSession` custom hook.
+- **Polling Efficiency**: Consolidatetd background evaluation of alerts and tasks into the primary market-data heartbeat cycle via `APScheduler`.
+
 ## [1.0.3] - 2026-04-10
 ### Added
 - **LaTeX Math Rendering**: Integrated `remark-math` and `rehype-katex` for high-fidelity mathematical notation (e.g., $\text{VOO}$) within chat bubbles.
