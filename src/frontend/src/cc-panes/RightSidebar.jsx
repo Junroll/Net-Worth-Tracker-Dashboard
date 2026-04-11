@@ -1,7 +1,7 @@
 import { ArrowRightLeft, Plus, Edit2, ArrowUpRight, ArrowDownLeft, Bell, CalendarClock, X, Trash2, List, CheckCircle2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useState, useEffect } from 'react';
-import { getAlerts, dismissAlert, getTasks, updateTask } from '../shared/lib/api';
+import { getAlerts, markAlertRead, getTasks, updateTask } from '../shared/lib/api';
 
 export default function RightSidebar({
   onOpenTrade,
@@ -40,7 +40,7 @@ export default function RightSidebar({
   }, []);
 
   const handleDismissAlert = async (id) => {
-    await dismissAlert(id);
+    await markAlertRead(id);
     loadAlerts();
   };
 
@@ -48,6 +48,8 @@ export default function RightSidebar({
      await updateTask(id, { completed: true });
      loadTasks();
   };
+
+  const unreadAlerts = alerts.filter(a => !a.read);
 
   return (
     <div className="flex flex-col gap-4 p-4 h-full overflow-y-auto custom-scrollbar">
@@ -155,20 +157,28 @@ export default function RightSidebar({
             <Bell className="w-3 h-3" />
             Recent Alerts
           </h3>
-          {alerts.length > 0 && <span className="text-[8px] bg-rose-500/20 text-rose-300 px-1.5 py-0.5 rounded-full">{alerts.length}</span>}
+          {unreadAlerts.length > 0 && <span className="text-[8px] bg-rose-500/20 text-rose-300 px-1.5 py-0.5 rounded-full">{unreadAlerts.length}</span>}
         </div>
         
-        {alerts.length === 0 ? (
+        {unreadAlerts.length === 0 ? (
           <div className="bg-slate-800/20 border border-[#392e4e]/30 rounded-xl p-4 flex flex-col items-center justify-center text-center">
             <Bell className="w-5 h-5 text-slate-600 mb-1.5" />
             <p className="text-[10px] text-slate-500">No new alerts.</p>
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-             {alerts.map(a => (
-                <div key={a.id} className="relative p-3 rounded-xl border bg-slate-800/40 border-slate-700/50">
+             {unreadAlerts.map(a => (
+                <div key={a.id} className={`relative p-3 rounded-xl border ${
+                  a.severity === 'critical' ? 'bg-rose-500/10 border-rose-500/30' :
+                  a.severity === 'warning' ? 'bg-amber-500/10 border-amber-500/30' :
+                  'bg-slate-800/40 border-slate-700/50'
+                }`}>
                   <button onClick={() => handleDismissAlert(a.id)} className="absolute top-2 right-2 text-slate-500 hover:text-slate-300"><X className="w-3 h-3" /></button>
-                  <p className="text-xs font-semibold text-slate-200 pr-5">{a.title}</p>
+                  <p className={`text-xs font-semibold pr-5 ${
+                    a.severity === 'critical' ? 'text-rose-300' :
+                    a.severity === 'warning' ? 'text-amber-300' :
+                    'text-slate-200'
+                  }`}>{a.title}</p>
                   <p className="text-[10px] text-slate-400 mt-1">{a.message}</p>
                 </div>
              ))}

@@ -221,6 +221,20 @@ export default function Settings() {
                 </svg>
               </div>
             </Link>
+
+            <Link to="/settings/alerts" className="flex items-center justify-between p-4 rounded-xl hover:bg-white/5 transition-colors group cursor-pointer border border-[#392e4e]/50 mt-4">
+              <div>
+                <h3 className="text-white font-medium mb-1 group-hover:text-indigo-400 transition-colors">Alerts Settings</h3>
+                <p className="text-sm text-slate-400 max-w-lg">
+                  Configure thresholds for balance changes and notification frequency.
+                </p>
+              </div>
+              <div className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-800 group-hover:bg-indigo-500/20 transition-colors">
+                <svg className="w-4 h-4 text-slate-400 group-hover:text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                </svg>
+              </div>
+            </Link>
           </div>
         </section>
 

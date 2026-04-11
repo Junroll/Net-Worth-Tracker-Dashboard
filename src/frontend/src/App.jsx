@@ -8,6 +8,7 @@ import Chat from './dashboard-pages/Chat';
 import Goals from './dashboard-pages/Goals';
 import Settings from './dashboard-pages/Settings';
 import SettingsCustomizations from './dashboard-pages/SettingsCustomizations';
+import SettingsAlerts from './dashboard-pages/SettingsAlerts';
 import Analysis from './dashboard-pages/Analysis';
 import CommandCenter from './cc-panes/CommandCenter';
 import { AnimatePresence } from "framer-motion";
@@ -98,6 +99,7 @@ function AppContent() {
               <Route path="/goals" element={<Goals />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/settings/customizations" element={<SettingsCustomizations />} />
+              <Route path="/settings/alerts" element={<SettingsAlerts />} />
             </Routes>
           </AnimatePresence>
         </div>

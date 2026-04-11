@@ -77,9 +77,55 @@ export function SettingsProvider({ children }) {
             enableLatex: parsed?.enableLatex ?? true,
             layoutMode: parsed?.layoutMode || 'dashboard', // 'dashboard' or 'command-center'
             theme: parsed?.theme || 'dark', // 'light', 'dark', 'oled-dark'
-            ui: parsed?.ui || baseDefaults
+            ui: parsed?.ui || baseDefaults,
+            // New Alert Settings
+            alert_balance_threshold: parsed?.alert_balance_threshold ?? 5.0,
+            alert_cooldown_hours: parsed?.alert_cooldown_hours ?? 24,
+            alert_evaluation_mode: parsed?.alert_evaluation_mode || 'close'
         };
     });
+
+    // Initial sync from Backend
+    useEffect(() => {
+        const syncWithBackend = async () => {
+            try {
+                const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/settings/`);
+                const remoteSettings = await response.json();
+                
+                if (Object.keys(remoteSettings).length === 0) {
+                    // DB is empty, push local storage
+                    await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/settings/`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ settings })
+                    });
+                } else {
+                    // Overwrite state with remote settings
+                    setSettings(prev => ({ ...prev, ...remoteSettings }));
+                }
+            } catch (e) {
+                console.error("Failed to sync settings with backend:", e);
+            }
+        };
+        syncWithBackend();
+    }, []);
+
+    // Debounced Backend Sync
+    useEffect(() => {
+        const timeout = setTimeout(async () => {
+            try {
+                await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/settings/`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ settings })
+                });
+            } catch (e) {
+                console.error("Failed to sync settings to backend:", e);
+            }
+        }, 1000); // 1s debounce
+
+        return () => clearTimeout(timeout);
+    }, [settings]);
 
     useEffect(() => {
         localStorage.setItem('networth_settings', JSON.stringify(settings));

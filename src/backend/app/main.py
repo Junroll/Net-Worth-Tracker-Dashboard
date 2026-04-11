@@ -12,6 +12,7 @@ from .models.transaction import Transaction
 from .models.chat import ChatSession, ChatMessage
 from .models.alert import Alert
 from .models.scheduled_task import ScheduledTask
+from .models.setting import UserSettings
 from scripts.seed import seed_db
 from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -67,7 +68,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from .routes import market, ledger, crypto, goals, account, transactions, chat, alerts, tasks
+from .routes import market, ledger, crypto, goals, account, transactions, chat, alerts, tasks, settings
 
 app.include_router(market.router, prefix="/api/market", tags=["market"])
 app.include_router(crypto.router, prefix="/api/market/crypto", tags=["crypto"])
@@ -78,6 +79,7 @@ app.include_router(transactions.router, prefix="/api/transactions", tags=["trans
 app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 app.include_router(alerts.router, prefix="/api/alerts", tags=["alerts"])
 app.include_router(tasks.router, prefix="/api/tasks", tags=["tasks"])
+app.include_router(settings.router, prefix="/api/settings", tags=["settings"])
 
 @app.get("/api/health")
 def health_check():

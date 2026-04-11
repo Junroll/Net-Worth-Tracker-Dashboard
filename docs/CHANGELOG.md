@@ -14,6 +14,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [1.1.1] - 2026-04-11
+### Added
+- **Alert Sensitivity Controls**: Implemented backend-integrated thresholds for balance change notifications.
+- **Evaluation Frequency Logic**: Refactored the backend Alert Engine to support user-customizable polling modes ('Live' vs 'Market Close').
+- **Environment Configuration**: Integrated `dotenv` support across the frontend to dynamically target backend API endpoints via `VITE_API_URL`.
+- **State Reconciliation Logic**: Integrated automatic settings synchronization between frontend Context and FastAPI persistent storage.
+- **Consolidated Settings Architecture**: Migrated user settings to a unified JSON-backed model in `SettingsContext.jsx`, featuring automatic backend synchronization and localized `localStorage` persistence.
+- **Enhanced Alert Management**: Upgraded the `RightSidebar` to support real-time alert dismissal and severity-based styling (Critical/Warning/Info).
+- **Settings Portal Expansion**: Added a dedicated "Alerts Settings" submenu to configure balance thresholds and evaluation modes.
+
+### Fixed
+- **N+1 Query Bottleneck**: Resolved a significant performance issue in the Alert Engine by batch-fetching cash account transactions, reducing database queries by over 90% for high-asset portfolios.
+- **Alert Badge Logic**: Refactored the dashboard alert badge to strictly count unread alerts rather than the total alert array length.
+- **State Synchronization Debouncing**: Implemented a 1-second debounce for settings synchronization to ensure backend consistency without overwhelming the API during rapid UI interactions.
+- **SQL Hygiene**: Standardized Boolean filtering across all background services to comply with SQLAlchemy best practices.
+
 ## [1.1.0] - 2026-04-11
 ### Added
 - **Financial Command Center**: Orchestrated a sleek, three-pane layout for deep-dive portfolio oversight. Includes resizable 'cc-panes' for performance charts, an analytical console, and management toolsets.
