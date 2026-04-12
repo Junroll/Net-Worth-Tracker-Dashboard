@@ -29,14 +29,23 @@ def evaluate_alerts(db: Session):
     cooldown_time = now_utc - timedelta(hours=cooldown_hours)
 
     def should_suppress(type: AlertType, title: str, asset_id: int = None):
-        existing = db.query(Alert).filter(
+        query = db.query(Alert).filter(
             Alert.user_id == user_id,
             Alert.type == type,
             Alert.title == title,
             Alert.asset_id == asset_id
-        ).filter(
-            (Alert.read.is_(False)) | (Alert.created_at >= cooldown_time)
-        ).first()
+        )
+        
+        if type == AlertType.GOAL_MILESTONE:
+            # For milestones, suppress if ANY alert for this level exists (no time limit)
+            # This prevents daily duplicates once a milestone is achieved
+            existing = query.first()
+        else:
+            # For other alerts (like balance changes), suppress if unread OR within cooldown
+            existing = query.filter(
+                (Alert.read.is_(False)) | (Alert.created_at >= cooldown_time)
+            ).first()
+        
         return existing is not None
 
     # Determine if we should evaluate market items (Equity/Crypto)
@@ -74,7 +83,8 @@ def evaluate_alerts(db: Session):
             if not should_suppress(AlertType.GOAL_MILESTONE, title, goal_info.get("id")):
                 db.add(Alert(
                     user_id=user_id, type=AlertType.GOAL_MILESTONE, severity=AlertSeverity.info,
-                    title=title, message=f"You've reached {int(achieved)}% of your goal: {title_str}!"
+                    title=title, asset_id=goal_info.get("id"),
+                    message=f"You've reached {int(achieved)}% of your goal: {title_str}!"
                 ))
 
     # 2. Balance Changes

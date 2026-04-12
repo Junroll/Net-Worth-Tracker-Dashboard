@@ -14,6 +14,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
+## [1.1.2]
+### Added
+- **Machine-First LLM Orchestration**: Implemented a multi-pass tool execution strategy that separates machine actions from human-friendly summarizing.
+- **History-Bypass (Refusal Purge)**: Added logic to strip AI "refusal tokens" from context history to prevent infinite refusal loops.
+- **Standardized Tool Contracts**: Updated all LLM tools (Accounts, Transactions, Goals, Tasks) to return a rigid `{"status": "success", "message": "..."}` schema.
+- **Persona Swap Architecture**: Introduced the "Ledger Command Service" persona for tool-execution phases to bypass model safety refusals for financial operations.
+
+### Fixed
+- **Tool Result Hallucinations**: Standardized success messages ensure the AI can verify execution without hallucinating state.
+- **Goal Milestone Duplication**: Hardened alert engine to prevent redundant milestone alerts.
+- **Chat Streaming Performance**: Migrated generation logic to a centralized `run_llm_completion` service with optimized streaming buffer handling.
+
 ## [1.1.1] - 2026-04-11
 ### Added
 - **Alert Sensitivity Controls**: Implemented backend-integrated thresholds for balance change notifications.

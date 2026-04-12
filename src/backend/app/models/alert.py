@@ -23,6 +23,6 @@ class Alert(Base):
     severity = Column(Enum(AlertSeverity), default=AlertSeverity.info)
     title = Column(String, nullable=False)
     message = Column(Text, nullable=False)
-    asset_id = Column(Integer, ForeignKey("ledger_items.id"), nullable=True)
+    asset_id = Column(Integer, nullable=True) # Polymorphic: Goal.id or LedgerItem.id depending on AlertType
     created_at = Column(DateTime(timezone=True), default=func.now())
     read = Column(Boolean, default=False)
