@@ -45,7 +45,7 @@ export default function CenterConsole() {
             <Bot className="w-5 h-5 text-indigo-400" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-white tracking-tight">AI Wealth Coach</h2>
+            <h2 className="text-base font-bold text-white tracking-tight">Financial Assistant</h2>
             <div className="flex items-center gap-1.5">
               <p className="text-[10px] text-indigo-300 font-medium tracking-wide uppercase">gemma4</p>
               <div className="w-1 h-1 rounded-full bg-slate-600"></div>
@@ -220,7 +220,7 @@ export default function CenterConsole() {
         <form className="relative flex items-end gap-2" onSubmit={submitMessage}>
           <div className="relative flex-1">
             <textarea
-              placeholder="Message the AI..."
+              placeholder="Message the Financial Assistant..."
               value={inputStr}
               rows={1}
               onChange={e => {

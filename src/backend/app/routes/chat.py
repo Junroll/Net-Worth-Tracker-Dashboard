@@ -105,11 +105,21 @@ async def get_dashboard_summary(force: bool = False, db: Session = Depends(get_d
 
     db.expire_all()
     base_context = get_ledger_context_for_llm(db)
+    summary_persona = (
+        "You are the STRATEGIC WEALTH ANALYST. Your role is to provide a single, sharp, 1-sentence "
+        "high-level executive summary of the user's current net worth and financial trajectory.\n"
+        "RULES:\n"
+        "1. Be professional and analytical.\n"
+        "2. Do NOT use introductory filler (e.g., 'Based on the data...').\n"
+        "3. Focus on a single key insight (e.g., net worth trend, liquidity status, or liability risk).\n"
+        "4. STRICTLY ONE SENTENCE."
+    )
+    
     payload = {
         "model": MODEL,
         "messages": [
-            {"role": "system", "content": f"Summarize this context in 1 sentence: {json.dumps(base_context, default=str)}"},
-            {"role": "user", "content": "Financial summary for today."}
+            {"role": "system", "content": summary_persona},
+            {"role": "user", "content": f"Analyze this financial state and provide a 1-sentence summary: {json.dumps(base_context, default=str)}"}
         ],
         "stream": False
     }

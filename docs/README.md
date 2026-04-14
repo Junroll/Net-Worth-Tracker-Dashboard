@@ -25,8 +25,10 @@ A comprehensive net worth tracking dashboard with interactive elements, real-tim
 - **Detailed UI Customizations**: Configure your ideal digital aesthetic using 'Light' or 'OLED Dark' visual themes. Interactively tweak Magic Bento particle effects, spotlight intensity, and 3D tilt responsiveness straight from the application.
 - **Financial Command Center**: A unified, high-performance three-pane interface for total portfolio management. Features interactive performance charts, a dedicated analytical console for deep-dive AI conversations, and real-time management sidebars.
 - **Automated Alerts & Recurring Tasks**: Stay on top of your finances with a backend intelligence engine that monitors goal progress and surfaces critical alerts. Includes a dedicated alerts management UI within the Command Center for real-time risk assessment and dismissal.
+- **Historical Alert Insights**: Access a detailed audit trail of past notifications via the Alerts Settings portal. Configure history depth to view the last 25, 50, or 100 alerts on demand.
+- **Task Center Integration**: Effortlessly manage recurring actions with a dedicated Tasks interface, now conveniently accessible via the nested Goals navigation shortcut.
 - **Consolidated User Settings**: A unified settings architecture backed by localized JSON storage and automatic backend synchronization. Manage UI customizations, alert thresholds, and privacy controls from a single, high-performance portal.
-- **Interactive Mini-Projections**: Rapidly simulate wealth trajectories with a compact, interactive projection tool. Tweak investment horizons and monthly contributions to see real-time impacts on your long-term growth.
+- **Interactive Mini-Projections**: Rapidly simulate wealth trajectories with a compact, interactive projection tool. Tweak investment horizons and accelerated debt paydown sliders to see real-time impacts on your long-term growth.
 
 ## Getting Started
 

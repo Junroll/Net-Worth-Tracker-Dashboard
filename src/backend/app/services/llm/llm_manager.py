@@ -167,6 +167,7 @@ async def run_llm_completion(session_id: int, user_message: str, chat_history: l
             "role": "system",
             "content": "STRICT REMINDER: NO tools were called. If the user asked for a change, you MUST explain that you couldn't process it. DO NOT pretend a transaction succeeded."
         })
+        
 
     # FINAL STREAM
     async with httpx.AsyncClient(timeout=120.0) as client:

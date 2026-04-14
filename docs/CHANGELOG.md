@@ -14,7 +14,21 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 **No unreleased changes**
 
-## [1.1.2]
+
+## [1.1.3] - 2026-04-14
+### Added
+- **Historical Alerts Viewer**: Implemented a "Past Notifications" expandable section in Alerts Settings with configurable history depth (25, 50, 100 alerts).
+- **Nested Task Navigation**: Refactored the global navigation to group **Tasks** under the **Goals** portal for improved feature discovery.
+- **Accelerated Debt Slider**: Added a dedicated controls panel to the Mini Projection component to simulate manual debt overpayments.
+
+### Fixed
+- **Mini-Projection Reactivity**: Fixed a state-binding bug where the projection graph would not re-render upon slider adjustments.
+- **Tooltip Label Duplication**: Resolved a Recharts artifact where "Assets" appeared twice in the Mini Projection tooltip.
+- **Header Scroll Behavior**: Repositioned global Settings and Notification icons to scroll with page content while maintaining horizontal alignment with the PillNav.
+- **AI Persona Standardization**: Globally unified the AI namesake to **Financial Assistant** across Command Center placeholders and chat interfaces.
+- **Chart Visuals**: Re-enabled smooth animations for all Dashboard and Sidebar charts.
+
+## [1.1.2] - 2026-04-11
 ### Added
 - **Machine-First LLM Orchestration**: Implemented a multi-pass tool execution strategy that separates machine actions from human-friendly summarizing.
 - **History-Bypass (Refusal Purge)**: Added logic to strip AI "refusal tokens" from context history to prevent infinite refusal loops.

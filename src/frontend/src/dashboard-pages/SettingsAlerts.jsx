@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useSettings } from '../shared/lib/SettingsContext';
-import { ChevronLeft, Bell, Zap, Play } from 'lucide-react';
+import { ChevronLeft, Bell, Zap, Play, History, ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { getAlerts } from '../shared/lib/api';
 
 function LazySlider({ label, value, min, max, step, unit = "", onChange }) {
   const [localValue, setLocalValue] = useState(value);
@@ -28,6 +29,15 @@ function LazySlider({ label, value, min, max, step, unit = "", onChange }) {
 export default function SettingsAlerts() {
   const { settings, updateSetting } = useSettings();
   const [isEvaluating, setIsEvaluating] = useState(false);
+  const [isHistoryExpanded, setIsHistoryExpanded] = useState(false);
+  const [historyLimit, setHistoryLimit] = useState(25);
+  const [pastAlerts, setPastAlerts] = useState([]);
+
+  useEffect(() => {
+    if (isHistoryExpanded) {
+      getAlerts(historyLimit).then(setPastAlerts).catch(console.error);
+    }
+  }, [isHistoryExpanded, historyLimit]);
 
   const handleManualEvaluate = async () => {
     setIsEvaluating(true);
@@ -100,6 +110,66 @@ export default function SettingsAlerts() {
                </select>
             </div>
           </div>
+        </section>
+
+        {/* Past Notifications Section */}
+        <section className="bg-[#060010] border border-[#392e4e] rounded-3xl overflow-hidden">
+          <div 
+            className="p-6 border-b border-[#392e4e]/50 bg-slate-900/40 flex justify-between items-center cursor-pointer hover:bg-slate-900/60 transition-colors"
+            onClick={() => setIsHistoryExpanded(!isHistoryExpanded)}
+          >
+             <div>
+               <h2 className="text-xl font-bold text-white flex items-center gap-2">
+                 <History className="w-5 h-5 text-indigo-400" />
+                 Past Notifications
+               </h2>
+               <p className="text-slate-400 mt-1 text-sm">Review your alert history and system messages.</p>
+             </div>
+             <ChevronDown className={`w-6 h-6 text-slate-500 transition-transform ${isHistoryExpanded ? 'rotate-180' : ''}`} />
+          </div>
+          
+          <AnimatePresence>
+            {isHistoryExpanded && (
+              <motion.div 
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                className="overflow-hidden"
+              >
+                <div className="p-6">
+                  <div className="flex items-center justify-between mb-6">
+                    <div className="flex gap-2">
+                      {[25, 50, 100].map(limit => (
+                        <button
+                          key={limit}
+                          onClick={() => setHistoryLimit(limit)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${historyLimit === limit ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-slate-200'}`}
+                        >
+                          Last {limit}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-4 max-h-[500px] overflow-y-auto pr-2 custom-scrollbar">
+                    {pastAlerts.length === 0 ? (
+                      <div className="text-center py-12 text-slate-500 italic text-sm">No historical alerts found.</div>
+                    ) : (
+                      pastAlerts.map(alert => (
+                        <div key={alert.id} className="p-4 rounded-2xl bg-slate-900/30 border border-[#392e4e]/30">
+                          <div className="flex justify-between items-start mb-1">
+                            <h4 className="text-sm font-bold text-white">{alert.title}</h4>
+                            <span className="text-[10px] text-slate-500">{new Date(alert.created_at).toLocaleDateString()}</span>
+                          </div>
+                          <p className="text-xs text-slate-400 leading-relaxed">{alert.message}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </section>
 
         {/* Developer / Manual Actions */}

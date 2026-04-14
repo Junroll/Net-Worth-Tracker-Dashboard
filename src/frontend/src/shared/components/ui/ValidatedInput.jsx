@@ -14,16 +14,15 @@ export function ValidatedInput({
   ...props
 }) {
   const handleChange = (e) => {
-    let val = e.target.value;
     if (type === 'number') {
-      // Allow empty, digits, and one decimal point
-      val = val.replace(/[^0-9.]/g, '');
+      let val = e.target.value.replace(/[^0-9.]/g, '');
       const parts = val.split('.');
       if (parts.length > 2) {
         val = parts[0] + '.' + parts.slice(1).join('');
       }
+      e.target.value = val;
     }
-    onChange(val);
+    onChange(e);
   };
 
   return (

@@ -20,7 +20,7 @@ export function ValidatedSelect({
       <div className="relative w-full">
         <select
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => onChange(e)}
           className={`w-full bg-slate-900 border rounded-xl px-4 py-3 pr-10 text-white focus:outline-none focus:ring-2 transition-all shadow-inner appearance-none ${
             error 
               ? 'border-red-500 focus:ring-red-500/30 bg-red-950/20' 

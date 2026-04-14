@@ -60,82 +60,86 @@ export default function RightSidebar({
       </div>
 
       {/* Immediate Actions */}
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2.5">
         <h3 className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Immediate Actions</h3>
+        <div className="grid grid-cols-2 gap-2">
 
-        {/* Buy / Sell */}
         <button
           onClick={onOpenTrade}
-          className="w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-all bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+          className="flex flex-col items-center gap-2 p-3 rounded-xl border text-center transition-all bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20 cursor-pointer group"
         >
-          <div className="p-2 rounded-lg bg-emerald-500/20">
+          <div className="p-2 rounded-lg bg-emerald-500/20 group-hover:scale-110 transition-transform">
             <ArrowRightLeft className="w-4 h-4" />
           </div>
           <div>
-            <p className="text-xs font-semibold">Buy / Sell</p>
-            <p className="text-[10px] opacity-70">Trade equities or crypto</p>
+            <p className="text-[10px] font-bold">Buy / Sell</p>
           </div>
         </button>
 
-        {/* Deposit / Withdraw */}
         <button
           onClick={onOpenBankTrade}
-          className="w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-all bg-sky-500/10 border-sky-500/30 text-sky-300 hover:bg-sky-500/20 cursor-pointer"
+          className="flex flex-col items-center gap-2 p-3 rounded-xl border text-center transition-all bg-sky-500/10 border-sky-500/30 text-sky-300 hover:bg-sky-500/20 cursor-pointer group"
         >
-          <div className="p-2 rounded-lg bg-sky-500/20">
+          <div className="p-2 rounded-lg bg-sky-500/20 group-hover:scale-110 transition-transform">
             <div className="flex">
               <ArrowUpRight className="w-3 h-3" />
-              <ArrowDownLeft className="w-3 h-3 -ml-1" />
+              <ArrowDownLeft className="w-3 h-3 -ml-0.5" />
             </div>
           </div>
           <div>
-            <p className="text-xs font-semibold">Deposit / Withdraw</p>
-            <p className="text-[10px] opacity-70">Manage cash accounts</p>
+            <p className="text-[10px] font-bold">Transfer</p>
           </div>
         </button>
 
-        {/* Add Line Item */}
         <button
           onClick={onOpenAddItem}
-          className="w-full flex items-center gap-3 p-3 rounded-xl border bg-indigo-500/10 border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/20 transition-all text-left cursor-pointer"
+          className="flex flex-col items-center gap-2 p-3 rounded-xl border bg-indigo-500/10 border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/20 transition-all text-center cursor-pointer group"
         >
-          <div className="p-2 rounded-lg bg-indigo-500/20">
+          <div className="p-2 rounded-lg bg-indigo-500/20 group-hover:scale-110 transition-transform">
             <Plus className="w-4 h-4" />
           </div>
           <div>
-            <p className="text-xs font-semibold">Add Line Item</p>
-            <p className="text-[10px] opacity-70">Add a new asset or liability</p>
+            <p className="text-[10px] font-bold">Add Item</p>
           </div>
         </button>
 
-        {/* Update Value */}
         <button
           onClick={onOpenUpdateItem}
-          className="w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-all bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20 cursor-pointer"
+          className="flex flex-col items-center gap-2 p-3 rounded-xl border text-center transition-all bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20 cursor-pointer group"
         >
-          <div className="p-2 rounded-lg bg-amber-500/20">
+          <div className="p-2 rounded-lg bg-amber-500/20 group-hover:scale-110 transition-transform">
             <Edit2 className="w-4 h-4" />
           </div>
           <div>
-            <p className="text-xs font-semibold">Update Line Item</p>
-            <p className="text-[10px] opacity-70">Edit an existing asset</p>
+            <p className="text-[10px] font-bold">Edit Item</p>
           </div>
         </button>
 
-        {/* Delete Line Item */}
         <button
           onClick={onOpenDelete}
-          className="w-full flex items-center gap-3 p-3 rounded-xl border text-left transition-all bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+          className="flex flex-col items-center gap-2 p-3 rounded-xl border text-center transition-all bg-rose-500/10 border-rose-500/30 text-rose-300 hover:bg-rose-500/20 cursor-pointer group"
         >
-          <div className="p-2 rounded-lg bg-rose-500/20">
+          <div className="p-2 rounded-lg bg-rose-500/20 group-hover:scale-110 transition-transform">
             <Trash2 className="w-4 h-4" />
           </div>
           <div>
-            <p className="text-xs font-semibold">Delete Line Item</p>
-            <p className="text-[10px] opacity-70">Remove an item permanently</p>
+            <p className="text-[10px] font-bold">Remove</p>
+          </div>
+        </button>
+
+        <button
+          onClick={() => navigate('/goals/tasks')}
+          className="flex flex-col items-center gap-2 p-3 rounded-xl border text-center transition-all bg-slate-800/40 border-slate-700/50 text-slate-400 hover:border-slate-500 hover:text-white cursor-pointer group"
+        >
+          <div className="p-2 rounded-lg bg-slate-800/60 group-hover:scale-110 transition-transform">
+            <CalendarClock className="w-4 h-4" />
+          </div>
+          <div>
+            <p className="text-[10px] font-bold">Tasks</p>
           </div>
         </button>
       </div>
+    </div>
 
       <div className="mt-2">
         <button

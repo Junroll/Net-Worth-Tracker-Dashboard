@@ -39,6 +39,7 @@ export default function LeftSidebar({ data, distribution, loading, onSelectAsset
   const [timeFrame, setTimeFrame] = useState('1Y');
   const [projectionYears, setProjectionYears] = useState(10);
   const [monthlyContribution, setMonthlyContribution] = useState(0);
+  const [extraDebtPayment, setExtraDebtPayment] = useState(0);
   const [isProjectionExpanded, setIsProjectionExpanded] = useState(false);
   const [historyData, setHistoryData] = useState([]);
   const [cryptoHistory, setCryptoHistory] = useState([]);
@@ -287,7 +288,7 @@ const projectionData = useMemo(() => {
     const result = calculateWealthTrajectory(assetsList, liabsList, {
       expectedMarketReturn: 7,
       monthlyContribution: monthlyContribution,
-      extraDebtPayment: 0,
+      extraDebtPayment: extraDebtPayment,
       strategy: 'AVALANCHE',
       projectionYears: projectionYears,
     });
@@ -295,7 +296,7 @@ const projectionData = useMemo(() => {
       ...s,
       label: monthToLabel(s.month)
     }));
-  }, [data, monthlyContribution, projectionYears]);
+  }, [data, monthlyContribution, extraDebtPayment, projectionYears]);
 
   
   const activeGoals = goals.filter(g => g.progress_percentage < 100).slice(0, 2);
@@ -496,6 +497,22 @@ const projectionData = useMemo(() => {
                   className="w-full accent-indigo-500 h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer"
                 />
               </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex justify-between items-center text-[10px]">
+                  <span className="text-slate-400 font-medium whitespace-nowrap">Extra Debt Pmt.</span>
+                  <span className="text-rose-300 font-semibold">${extraDebtPayment.toLocaleString()}</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="2000"
+                  step="25"
+                  value={extraDebtPayment}
+                  onChange={(e) => setExtraDebtPayment(Number(e.target.value))}
+                  className="w-full accent-rose-500 h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer"
+                />
+              </div>
             </div>
           )}
 
@@ -509,10 +526,10 @@ const projectionData = useMemo(() => {
                   formatter={(value) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value)}
                   labelFormatter={(lbl, entries) => entries.length > 0 ? entries[0].payload.label : lbl}
                 />
-                <Area type="monotone" dataKey="assets" name="Assets" fill="#3b82f6" fillOpacity={0.1} stroke="none" isAnimationActive={false} />
-                <Line type="monotone" dataKey="assets" name="Assets" stroke="#3b82f6" strokeWidth={1.5} dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="liabilities" name="Liabilities" stroke="#ef4444" strokeWidth={1.5} strokeDasharray="3 3" dot={false} isAnimationActive={false} />
-                <Line type="monotone" dataKey="netWorth" name="Net Worth" stroke="#10b981" strokeWidth={2} dot={false} isAnimationActive={false} />
+                <Area type="monotone" dataKey="assets" name="Assets" fill="#3b82f6" fillOpacity={0.1} stroke="none" isAnimationActive={true} tooltipType="none" />
+                <Line type="monotone" dataKey="assets" name="Assets" stroke="#3b82f6" strokeWidth={1.5} dot={false} isAnimationActive={true} />
+                <Line type="monotone" dataKey="liabilities" name="Liabilities" stroke="#ef4444" strokeWidth={1.5} strokeDasharray="3 3" dot={false} isAnimationActive={true} />
+                <Line type="monotone" dataKey="netWorth" name="Net Worth" stroke="#10b981" strokeWidth={2} dot={false} isAnimationActive={true} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
