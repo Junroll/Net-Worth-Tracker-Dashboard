@@ -1,6 +1,5 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import ShinyText from './ShinyText';
 
 export function HeroNetWorth({ amount, loading }) {
   const formatCurrency = (value) =>
@@ -19,13 +18,7 @@ export function HeroNetWorth({ amount, loading }) {
         {loading ? (
           <span className="animate-pulse text-emerald-500">---</span>
         ) : (
-          <ShinyText 
-            text={formatCurrency(amount)} 
-            disabled={false} 
-            speed={6} 
-            color="#059669" 
-            shineColor="#34d399" 
-          />
+          <span className="text-emerald-400">{formatCurrency(amount)}</span>
         )}
       </motion.div>
     </div>

@@ -1,3 +1,4 @@
+import api from '../lib/api';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -48,9 +49,8 @@ export function CreateGoalModal({ isOpen, onClose, onSuccess, initialData = null
         });
       }
       setErrors({});
-      fetch('http://localhost:8000/api/ledger/')
-        .then(res => res.json())
-        .then(data => setLedgerItems(data))
+      api.get('/ledger/')
+        .then(({ data }) => setLedgerItems(data))
         .catch(err => console.error('Failed to load ledger items', err));
     }
   }, [isOpen, initialData]);
@@ -110,30 +110,17 @@ export function CreateGoalModal({ isOpen, onClose, onSuccess, initialData = null
         linked_metric: formData.linked_metric || null
       };
 
-      const url = isEditing 
-        ? `http://localhost:8000/api/goals/${initialData.id}` 
-        : 'http://localhost:8000/api/goals/';
-      
-      const method = isEditing ? 'PUT' : 'POST';
-
-      const res = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(payload)
-      });
-      
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.detail || `Failed to ${isEditing ? 'update' : 'create'} goal`);
+      if (isEditing) {
+        await api.put(`/goals/${initialData.id}`, payload);
+      } else {
+        await api.post('/goals/', payload);
       }
 
       onSuccess?.();
       onClose();
     } catch (err) {
       console.error(err);
-      setErrors({ api: err.message || 'Failed to add item.' });
+      setErrors({ api: err.response?.data?.detail?.toString() || err.message || 'Failed to save goal.' });
     } finally {
       setIsSubmitting(false);
     }

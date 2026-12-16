@@ -1,4 +1,4 @@
-import { addLedgerItem, useMarketData } from 'lib/api';
+import { addLedgerItem, useMarketData } from '../../../../src/frontend/src/shared/lib/api';
 import axios from 'axios';
 import { renderHook, waitFor } from '@testing-library/react';
 
@@ -32,15 +32,9 @@ describe('API Library (Unit)', () => {
 
   describe('useMarketData', () => {
     it('fetches market data and distribution on mount', async () => {
-      const mockPortfolio = { data: { total_net_worth: 1000, items: [] } };
-      const mockDist = { data: [{ label: 'Cash', val: 1000 }] };
-      
-      mockAxiosInstance.get.mockImplementation((url) => {
-        if (url === '/market/portfolio-value') return Promise.resolve(mockPortfolio);
-        if (url === '/market/distribution') return Promise.resolve(mockDist);
-        return Promise.reject(new Error('not found'));
-      });
-      
+      const distribution = [{ name: 'CASH_CHECKING', value: 1000 }];
+      mockAxiosInstance.get.mockResolvedValueOnce({ data: { total_net_worth: 1000, items: [], distribution } });
+
       const { result } = renderHook(() => useMarketData());
       
       expect(result.current.loading).toBe(true);
@@ -50,7 +44,9 @@ describe('API Library (Unit)', () => {
       });
       
       expect(result.current.data.total_net_worth).toBe(1000);
-      expect(result.current.distribution).toEqual(mockDist.data);
+      expect(result.current.distribution).toEqual(distribution);
+      expect(mockAxiosInstance.get).toHaveBeenCalledTimes(1);
+      expect(mockAxiosInstance.get).toHaveBeenCalledWith('/market/portfolio-value');
       expect(typeof result.current.refresh).toBe('function');
     });
   });

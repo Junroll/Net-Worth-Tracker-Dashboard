@@ -1,14 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
 from sqlalchemy.orm import Session
-from typing import List, Any, Dict
+from typing import List
 from datetime import datetime
 
 from app.database import get_db, SessionLocal
 from app.models.ledger import LedgerItem, LedgerItemType
 from app.models.equity import EquityHistory
 from app.models.crypto import CryptoHistory
-from app.models.goal import Goal
-from sqlalchemy.orm import joinedload
+from app.services.portfolio import positions, reconcile
 from app.schemas.ledger import LedgerItemCreate, LedgerItemResponse, LedgerItemUpdate
 from scripts.seed import seed_db
 from app.services.market_data import fetch_and_store_historical_data
@@ -140,82 +139,13 @@ def create_ledger_item(item: LedgerItemCreate, background_tasks: BackgroundTasks
 
 @router.get("/", response_model=List[LedgerItemResponse])
 def get_ledger_items(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
-    """
-    Retrieves all ledger items for the current user with optimized eager loading.
-    """
-    from app.models.transaction import TradeType
-    
-    # Eager load transactions to avoid N+1 query
-    items = db.query(LedgerItem)\
-              .options(joinedload(LedgerItem.transactions))\
-              .filter(LedgerItem.user_id == CURRENT_USER_ID)\
-              .offset(skip).limit(limit).all()
-              
-    # Batch fetch latest history prices for all equities/crypto in the list
-    tickers = {item.attributes.get("ticker") for item in items if item.attributes and item.attributes.get("ticker")}
-    
-    equity_prices = {}
-    crypto_prices = {}
-    
-    if tickers:
-        # Get latest price for each unique ticker
-        # (Subquery approach for batch efficiency)
-        latest_equity = db.query(EquityHistory.ticker, EquityHistory.close_price)\
-                          .filter(EquityHistory.ticker.in_(tickers))\
-                          .order_by(EquityHistory.date.desc()).all()
-        # Note: In a large DB, we'd use a distinct-on or group-by to get exactly the LATEST, 
-        # but for this scale, we'll map them in memory as they arrive in order.
-        for t, p in latest_equity:
-            if t not in equity_prices: equity_prices[t] = p
+    items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).order_by(
+        LedgerItem.id
+    ).offset(skip).limit(limit).all()
+    return [LedgerItemResponse.model_validate(row.item).model_copy(
+        update={"value": row.value, "attributes": row.attributes}
+    ) for row in positions(db, items)]
 
-        latest_crypto = db.query(CryptoHistory.ticker, CryptoHistory.close_price)\
-                          .filter(CryptoHistory.ticker.in_(tickers))\
-                          .order_by(CryptoHistory.date.desc()).all()
-        for t, p in latest_crypto:
-            if t not in crypto_prices: crypto_prices[t] = p
-
-    for item in items:
-        item.is_liability = bool(item.is_liability)
-        
-        # Override with dynamic market value from transactions
-        if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO) and item.attributes and item.attributes.get("ticker"):
-            ticker = item.attributes.get("ticker")
-            txs = item.transactions # Use eager-loaded transactions
-            
-            total_holdings = 0.0
-            total_cost = 0.0
-            
-            for tx in txs:
-                if tx.trade_type == TradeType.BUY:
-                    total_holdings += tx.shares
-                    total_cost += tx.shares * tx.price
-                elif tx.trade_type == TradeType.SELL:
-                    total_holdings -= tx.shares
-                    total_cost -= tx.shares * tx.price
-
-            # Override snapshotted attributes
-            item.attributes["holdings"] = total_holdings
-            item.attributes["purchase_price"] = total_cost / total_holdings if total_holdings > 0 else 0
-            
-            cur_price = equity_prices.get(ticker) if item.category == LedgerItemType.EQUITY else crypto_prices.get(ticker)
-            if cur_price is not None:
-                item.value = round(float(cur_price) * total_holdings, 2)
-        
-        # Override with dynamic bank balance from transactions
-        elif item.category in (LedgerItemType.CASH_CHECKING, LedgerItemType.CASH_SAVINGS):
-            txs = item.transactions
-            total_balance = 0.0
-            for tx in txs:
-                if tx.trade_type == TradeType.DEPOSIT:
-                    total_balance += tx.shares
-                elif tx.trade_type == TradeType.WITHDRAW:
-                    total_balance -= tx.shares
-                # Optional: Handle BUY/SELL logic if people use them on cash items? 
-                # For consistency, we mainly expect DEPOSIT/WITHDRAW.
-            
-            item.value = round(total_balance, 2)
-                
-    return items
 
 @router.put("/{item_id}", response_model=LedgerItemResponse)
 def update_ledger_item(item_id: int, item_update: LedgerItemUpdate, db: Session = Depends(get_db)):
@@ -310,158 +240,13 @@ def delete_ledger_item(item_id: int, db: Session = Depends(get_db)):
     db.commit()
     return None
 
-def reconcile_ledger_item(item: LedgerItem, db: Session):
-    """
-    HEALING LOGIC: Recalculates 'value' and 'current_price' for a specific ledger item
-    based on the ground-truth transaction history and latest history prices.
-    Returns the updated item.
-    """
-    from app.models.transaction import Transaction, TradeType
-    
-    # 1. Fetch all transactions for this item
-    txs = db.query(Transaction).filter(Transaction.ledger_item_id == item.id).all()
-    
-    # 2. Recalculate Holdings (for Equity/Crypto) or Balance (for Cash)
-    total_shares = 0.0
-    for tx in txs:
-        if tx.trade_type in (TradeType.BUY, TradeType.DEPOSIT):
-            total_shares += tx.shares
-        elif tx.trade_type in (TradeType.SELL, TradeType.WITHDRAW):
-            total_shares -= tx.shares
-    
-    # 3. Handle Equity/Crypto logic
-    if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO):
-        if item.attributes is None:
-            item.attributes = {}
-        
-        # Sync ticker-based price if possible
-        ticker = item.attributes.get("ticker")
-        if ticker:
-            HistoryModel = EquityHistory if item.category == LedgerItemType.EQUITY else CryptoHistory
-            latest = db.query(HistoryModel).filter(HistoryModel.ticker == ticker).order_by(HistoryModel.date.desc()).first()
-            if latest:
-                item.current_price = latest.close_price
-            elif not item.current_price or item.current_price == 1.0:
-                # Fallback to purchase price if no history exists yet
-                item.current_price = item.attributes.get("purchase_price", 1.0)
-        
-        item.attributes["holdings"] = total_shares
-        from sqlalchemy.orm.attributes import flag_modified
-        flag_modified(item, "attributes")
-        
-        item.value = round(total_shares * (item.current_price or 1.0), 2)
-    else:
-        # 4. Handle Cash/Fixed Assets
-        item.current_price = 1.0
-        item.value = round(total_shares, 2)
-    
-    return item
-
 @router.post("/sync")
 def sync_ledger_totals(db: Session = Depends(get_db)):
-    """
-    HEALING FUNCTION: Recalculates 'value' and 'current_price' for all ledger items 
-    based on the ground-truth transaction history and latest history prices.
-    """
     items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
-    
-    for item in items:
-        reconcile_ledger_item(item, db)
-            
+    reconcile(db, items)
     db.commit()
     return {"status": "success", "message": f"Synced {len(items)} ledger items with transaction history."}
 
-@router.get("/llm-context", response_model=Dict[str, Any])
-def get_ledger_context_for_llm(db: Session = Depends(get_db)):
-    """
-    HIGH PERFORMANCE: Returns a structured readout of all financial state.
-    Triggers an auto-sync to ensure denormalized columns are accurate before generation.
-    """
-    items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
-    
-    # Ensure context is accurate by syncing denormalized values
-    for item in items:
-        reconcile_ledger_item(item, db)
-    db.commit()
-    
-    context = {
-        "statement_date": datetime.utcnow().isoformat(),
-        "financial_summary": {
-            "total_assets": 0,
-            "total_liabilities": 0,
-            "net_worth": 0
-        },
-        "assets": [],
-        "liabilities": []
-    }
-    
-    for item in items:
-        if item.is_liability == 1:
-            context["financial_summary"]["total_liabilities"] += item.value
-        else:
-            context["financial_summary"]["total_assets"] += item.value
-
-        verbose_item = {
-            "name": item.name,
-            "category": item.category.value,
-            "current_price": item.current_price,
-            "total_value": item.value,
-            "details": item.attributes
-        }
-        
-        if item.is_liability == 1:
-            context["liabilities"].append(verbose_item)
-        else:
-            context["assets"].append(verbose_item)
-            
-    context["financial_summary"]["net_worth"] = round(context["financial_summary"]["total_assets"] - context["financial_summary"]["total_liabilities"], 2)
-
-    from app.routes.goals import calculate_progress
-    goals = db.query(Goal).filter(Goal.user_id == CURRENT_USER_ID).all()
-    
-    item_map = {i.id: i for i in items}
-    context["goals"] = []
-    active_summaries = []
-    
-    for goal in goals:
-        ledger_item = item_map.get(goal.linked_item_id) if goal.linked_item_id else None
-        item_val = ledger_item.value if ledger_item else None
-        
-        pct, rem = calculate_progress(
-            goal=goal,
-            ledger_item=ledger_item,
-            precalc_assets=context["financial_summary"]["total_assets"],
-            precalc_liabilities=context["financial_summary"]["total_liabilities"],
-            db=None,
-            current_val_override=item_val
-        )
-        
-        pct = round(pct, 2)
-        rem = round(rem, 2)
-        
-        context["goals"].append({
-            "title": goal.title,
-            "goal_type": goal.goal_type.value,
-            "target_amount": float(goal.target_amount),
-            "progress_percentage": pct,
-            "remaining_amount": rem,
-            "linked_item_name": ledger_item.name if ledger_item else None,
-            "term_length": goal.term_length.value
-        })
-        
-        if pct < 100.0:
-            active_summaries.append(f"'{goal.title}' ({pct}% complete)")
-            
-    if active_summaries:
-        summary_str = f"User has {len(active_summaries)} active goals: {', '.join(active_summaries)}"
-    elif goals:
-        summary_str = "User has achieved all their goals!"
-    else:
-        summary_str = "User has no active goals."
-        
-    context["financial_summary"]["goals_summary"] = summary_str
-
-    return context
 
 @router.post("/reset", status_code=status.HTTP_200_OK)
 def reset_ledger_to_seed(db: Session = Depends(get_db)):

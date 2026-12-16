@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { TrendingUp, TrendingDown, AlertTriangle, Info, Calendar, DollarSign, Percent, Shield, Flame, Zap, ChevronDown } from 'lucide-react';
-import { useMarketData, getGoals } from '../shared/lib/api';
+import { useMarketData } from '../shared/lib/api';
 import { calculateDebtPaydown, calculateWealthTrajectory, monthToLabel } from '../shared/lib/calculator';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -197,8 +197,7 @@ const ChartTooltip = ({ active, payload, label, prefix = '$' }) => {
 // === Main Page ===
 
 export default function Analysis() {
-  const { data, loading } = useMarketData();
-  const [goals, setGoals] = useState([]);
+  const { data } = useMarketData();
 
   // Controls state
   const [strategy, setStrategy] = useState('AVALANCHE');
@@ -212,9 +211,6 @@ export default function Analysis() {
   // Tabs
   const [activeTab, setActiveTab] = useState('trajectory'); // 'trajectory' | 'paydown'
 
-  useEffect(() => {
-    getGoals().then(res => { if (res) setGoals(res); }).catch(console.error);
-  }, []);
 
   // Split ledger items
   const { assets, liabilities } = useMemo(() => {
@@ -223,7 +219,7 @@ export default function Analysis() {
       assets: data.items.filter(i => !i.is_liability),
       liabilities: data.items.filter(i => i.is_liability),
     };
-  }, [data?.items]);
+  }, [data]);
 
   // Compute sum of miminum payments and derive extra
   const sumMinimums = useMemo(() =>

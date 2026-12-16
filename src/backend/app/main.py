@@ -1,7 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import engine, Base
-from .routes import market, ledger, crypto, chat
 from .models.user import User
 from .models.ledger import LedgerItem
 from .models.equity import EquityHistory
@@ -9,7 +8,6 @@ from .models.crypto import CryptoHistory
 from .models.goal import Goal
 from .models.account import Account
 from .models.transaction import Transaction
-from .models.chat import ChatSession, ChatMessage
 from .models.alert import Alert
 from .models.scheduled_task import ScheduledTask
 from .models.setting import UserSettings
@@ -20,8 +18,6 @@ from .services.market_data import run_startup_gap_fill, run_heartbeat
 from .services.crypto_data import run_crypto_startup_gap_fill, run_crypto_heartbeat
 import threading
 
-# Initialize DB Tables
-Base.metadata.create_all(bind=engine)
 
 def run_all_startup_gap_fills():
     run_startup_gap_fill()
@@ -43,6 +39,7 @@ def run_all_heartbeats():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
     # Auto-seed dummy data into database on application startup
     seed_db()
     
@@ -58,7 +55,7 @@ async def lifespan(app: FastAPI):
     
     scheduler.shutdown()
 
-app = FastAPI(title="Net Worth Tracker API", lifespan=lifespan)
+app = FastAPI(title="Lumen API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -68,7 +65,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-from .routes import market, ledger, crypto, goals, account, transactions, chat, alerts, tasks, settings
+from .routes import market, ledger, crypto, goals, account, transactions, alerts, tasks, settings
 
 app.include_router(market.router, prefix="/api/market", tags=["market"])
 app.include_router(crypto.router, prefix="/api/market/crypto", tags=["crypto"])
@@ -76,7 +73,6 @@ app.include_router(ledger.router, prefix="/api/ledger", tags=["ledger"])
 app.include_router(goals.router, prefix="/api/goals", tags=["goals"])
 app.include_router(account.router, prefix="/api/accounts", tags=["accounts"])
 app.include_router(transactions.router, prefix="/api/transactions", tags=["transactions"])
-app.include_router(chat.router, prefix="/api/chat", tags=["chat"])
 app.include_router(alerts.router, prefix="/api/alerts", tags=["alerts"])
 app.include_router(tasks.router, prefix="/api/tasks", tags=["tasks"])
 app.include_router(settings.router, prefix="/api/settings", tags=["settings"])

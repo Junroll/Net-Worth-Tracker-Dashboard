@@ -1,38 +1,47 @@
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Literal
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+
 from app.database import get_db
 from app.models.setting import UserSettings
-from pydantic import BaseModel
-from typing import Dict, Any
 
 router = APIRouter()
-
-# For now, hardcoding user_id=1 as per other routes
 CURRENT_USER_ID = 1
 
+
+class Preferences(BaseModel):
+    allowDuplicates: bool = True
+    alert_balance_threshold: float = Field(default=5, gt=0)
+    alert_cooldown_hours: int = Field(default=24, ge=0)
+    alert_evaluation_mode: Literal["live", "close"] = "close"
+
+
 class SettingsUpdate(BaseModel):
-    settings: Dict[str, Any]
+    settings: Preferences
+
+
+def public_settings(config):
+    return {key: value for key, value in config.items() if key in Preferences.model_fields}
+
 
 @router.get("/")
 def get_user_settings(db: Session = Depends(get_db)):
-    settings_record = db.query(UserSettings).filter(UserSettings.user_id == CURRENT_USER_ID).first()
-    if not settings_record:
-        # Return empty config if no record exists yet
-        return {}
-    return settings_record.config
+    record = db.query(UserSettings).filter_by(user_id=CURRENT_USER_ID).first()
+    return public_settings(record.config) if record else {}
+
 
 @router.post("/")
 def update_user_settings(update: SettingsUpdate, db: Session = Depends(get_db)):
-    settings_record = db.query(UserSettings).filter(UserSettings.user_id == CURRENT_USER_ID).first()
-    
-    if not settings_record:
-        settings_record = UserSettings(user_id=CURRENT_USER_ID, config=update.settings)
-        db.add(settings_record)
-    else:
-        # Merge new settings into existing config
-        new_config = {**settings_record.config, **update.settings}
-        settings_record.config = new_config
-        
+    record = db.query(UserSettings).filter_by(user_id=CURRENT_USER_ID).first()
+    if not record:
+        record = UserSettings(user_id=CURRENT_USER_ID, config={})
+        db.add(record)
+    config = public_settings(record.config)
+    config.update(update.settings.model_dump(exclude_unset=True))
+    if "last_market_eval_date" in record.config:
+        config["last_market_eval_date"] = record.config["last_market_eval_date"]
+    record.config = config
     db.commit()
-    db.refresh(settings_record)
-    return settings_record.config
+    return public_settings(config)

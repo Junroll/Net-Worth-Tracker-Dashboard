@@ -22,7 +22,7 @@ def create_transaction(item: TransactionCreate, db: Session = Depends(get_db)):
     # if it comes in with a timezone (e.g. from Pydantic parsing 'Z')
     naive_date = item.date.replace(tzinfo=None) if item.date.tzinfo else item.date
 
-    # Normalize trade type case from potentially lazy clients/LLMs
+    # Normalize trade type case from API clients
     normalized_trade_type = item.trade_type.upper() if isinstance(item.trade_type, str) else item.trade_type
 
     db_transaction = Transaction(

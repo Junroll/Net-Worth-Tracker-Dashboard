@@ -2,13 +2,8 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { useNavigate } from 'react-router-dom';
 import { useMemo } from 'react';
 
-export const EquityGraph = ({ historyData, data, timeFrame = '1M', showLiabilities = false, onlyEquities = false, clickable = false, isEquity = true }) => {
+export const EquityGraph = ({ historyData, timeFrame = '1M', showLiabilities = false, onlyEquities = false, clickable = false, isEquity = true }) => {
     const navigate = useNavigate();
-
-    // Filter data based on onlyInvestments flag
-    const filteredItems = onlyEquities
-        ? data?.items?.filter(i => i.category === 'EQUITY') || []
-        : data?.items || [];
 
     const activeData = useMemo(() => (historyData || []).map(h => ({
         date: new Date(h.date).getTime(),

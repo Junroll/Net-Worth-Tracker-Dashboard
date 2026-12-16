@@ -11,7 +11,7 @@ export const WealthDistributionChart = ({ data, showLabels = false }) => {
         );
     }
 
-    const renderCustomizedLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, name }) => {
+    const renderCustomizedLabel = ({ cx, cy, midAngle, outerRadius, name }) => {
         const RADIAN = Math.PI / 180;
         const radius = outerRadius * 1.25;
         const x = cx + radius * Math.cos(-midAngle * RADIAN);

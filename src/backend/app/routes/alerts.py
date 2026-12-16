@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models.alert import Alert
+from app.models.alert import Alert, AlertType
 from app.schemas.alert import AlertResponse, AlertCreate
 from typing import List, Optional
 from datetime import datetime
@@ -18,7 +18,7 @@ def get_alerts(
     db: Session = Depends(get_db)
 ):
     user_id = get_current_user()
-    query = db.query(Alert).filter(Alert.user_id == user_id)
+    query = db.query(Alert).filter(Alert.user_id == user_id, Alert.type.in_(list(AlertType)))
     if since:
         query = query.filter(Alert.created_at >= since)
     return query.order_by(Alert.created_at.desc()).limit(limit).all()

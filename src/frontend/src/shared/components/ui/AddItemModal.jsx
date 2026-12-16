@@ -5,7 +5,7 @@ import { X, WalletCards, TrendingDown, Loader2, ChevronDown } from 'lucide-react
 import Stepper, { Step } from './Stepper';
 import { ValidatedInput } from './ValidatedInput';
 import { ValidatedSelect } from './ValidatedSelect';
-import { addLedgerItem, updateLedgerItem, useAccounts, createAccount } from '../../lib/api';
+import { addLedgerItem, updateLedgerItem, createAccount } from '../../lib/api';
 
 // Schema definitions for mapping
 const CATEGORIES = {
@@ -25,7 +25,7 @@ const CATEGORIES = {
   ]
 };
 
-export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, existingItems = [], allowDuplicates = false }) {
+export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, accounts = [], existingItems = [], allowDuplicates = false }) {
   const isEditing = !!initialData;
 
   const [formData, setFormData] = useState({
@@ -49,7 +49,6 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
     account_selection: ''
   });
 
-  const { accounts, refreshAccounts } = useAccounts();
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isAccountDropdownOpen, setIsAccountDropdownOpen] = useState(false);
@@ -68,7 +67,6 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
   // Reset form when modal opens/closes
   useEffect(() => {
     if (isOpen) {
-      refreshAccounts();
       if (initialData) {
         setFormData({
         name: initialData.name || '',
@@ -97,7 +95,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
       });
       setErrors({});
     }
-  }, [isOpen, initialData]);
+  }, [isOpen, initialData, accounts]);
 
   const validateStep = (step) => {
     const newErrors = {};
@@ -177,18 +175,6 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
     return true;
   };
 
-  const handleStepChange = (newStep, currentStep, proceed) => {
-    // Only validate if moving forward
-    if (newStep > currentStep) {
-      if (validateStep(currentStep)) {
-        proceed();
-      }
-    } else {
-      // If going backwards from step 2 to 1 and changing baseType, we should clear category
-      proceed();
-    }
-  };
-
   const handleComplete = async () => {
     if (!validateStep(3)) return;
 
@@ -225,7 +211,6 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
             const newAccParams = { name: accName, type: formData.category === 'EQUITY' ? 'BROKERAGE' : 'CRYPTO_WALLET' };
             const newAcc = await createAccount(newAccParams);
             payload.attributes.account_id = newAcc.id;
-            refreshAccounts();
           }
         } else {
           payload.attributes.account_id = null; // Uncategorized
@@ -301,7 +286,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, e
                 nextButtonText={isSubmitting ? <Loader2 className="w-5 h-5 animate-spin" /> : "Continue"}
                 nextButtonProps={{ disabled: isSubmitting }}
                 stepCircleContainerClassName="bg-slate-900/90 border border-slate-800"
-                renderStepIndicator={({ step, currentStep, onStepClick }) => {
+                renderStepIndicator={({ step, currentStep }) => {
                   const isActive = step === currentStep;
                   const isComplete = step < currentStep;
                   return (

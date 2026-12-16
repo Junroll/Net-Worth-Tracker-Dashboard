@@ -7,7 +7,6 @@ from app.models.ledger import LedgerItem, LedgerItemType
 from app.models.transaction import Transaction, TradeType
 import dateutil.parser
 
-Base.metadata.create_all(bind=engine)
 
 def seed_db():
     db = SessionLocal()

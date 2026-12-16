@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, case
+from sqlalchemy import func
+from app.services.portfolio import portfolio, totals
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta
 import pytz
@@ -14,118 +15,32 @@ CURRENT_USER_ID = 1
 
 @router.get("/portfolio-value")
 def get_portfolio_value(db: Session = Depends(get_db)):
-    """
-    Calculates total net worth by fetching live stock prices for INVESTMENT 
-    and adding them to static LedgerItem values.
-    """
-    items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
-    
-    total_value = 0.0
-    item_breakdown = []
-
-    # --- BULK DATA FETCHING ---
-    item_ids = [i.id for i in items]
-    
-    # 1. Bulk Transactions Aggregation
-    from app.models.transaction import Transaction, TradeType
-    # Calculate balance for each item in one go
-    # For CASH: sum(DEPOSIT - WITHDRAW)
-    # For EQUITY/CRYPTO: sum(BUY - SELL)
-    # Actually, the logic is consistent: BUY/DEPOSIT are positive, SELL/WITHDRAW are negative.
-    tx_sums = db.query(
-        Transaction.ledger_item_id,
-        func.sum(case(
-            (Transaction.trade_type.in_([TradeType.BUY, TradeType.DEPOSIT]), Transaction.shares),
-            (Transaction.trade_type.in_([TradeType.SELL, TradeType.WITHDRAW]), -Transaction.shares),
-            else_=0
-        )).label("total_holdings")
-    ).filter(Transaction.ledger_item_id.in_(item_ids)).group_by(Transaction.ledger_item_id).all()
-    
-    holdings_map = {row.ledger_item_id: float(row.total_holdings) for row in tx_sums}
-
-    # 2. Bulk Latest Prices
-    # Collect all tickers
-    equity_tickers = [i.attributes.get("ticker") for i in items if i.category == LedgerItemType.EQUITY and i.attributes and i.attributes.get("ticker")]
-    crypto_tickers = [i.attributes.get("ticker") for i in items if i.category == LedgerItemType.CRYPTO and i.attributes and i.attributes.get("ticker")]
-
-    def get_latest_prices(Model, tickers):
-        if not tickers: return {}
-        # Subquery to find latest date per ticker
-        latest_dates = db.query(
-            Model.ticker, 
-            func.max(Model.date).label("max_date")
-        ).filter(Model.ticker.in_(tickers)).group_by(Model.ticker).subquery()
-        
-        # Join with prices
-        prices = db.query(Model.ticker, Model.close_price).join(
-            latest_dates, 
-            (Model.ticker == latest_dates.c.ticker) & (Model.date == latest_dates.c.max_date)
-        ).all()
-        return {p.ticker: float(p.close_price) for p in prices}
-
-    equity_prices = get_latest_prices(EquityHistory, equity_tickers)
-    crypto_prices = get_latest_prices(CryptoHistory, crypto_tickers)
-
-    # --- ASSEMBLY ---
-    for item in items:
-        current_value = item.value
-        
-        # If it's a stock or crypto, calculate current value using pre-fetched data
-        if item.category in (LedgerItemType.EQUITY, LedgerItemType.CRYPTO) and item.attributes and item.attributes.get("ticker"):
-            ticker = item.attributes.get("ticker")
-            price = equity_prices.get(ticker) if item.category == LedgerItemType.EQUITY else crypto_prices.get(ticker)
-            
-            if price is not None:
-                total_holdings = holdings_map.get(item.id, 0.0)
-                
-                # Fallback to snapshotted holdings if no transactions exist yet
-                if total_holdings == 0 and item.id not in holdings_map:
-                    total_holdings = float(item.attributes.get("holdings", 1.0))
-                    
-                current_value = round(price * total_holdings, 2)
-        
-        # If it's a bank account, calculate balance from pre-fetched transaction sums
-        elif item.category in (LedgerItemType.CASH_CHECKING, LedgerItemType.CASH_SAVINGS):
-             current_value = round(holdings_map.get(item.id, 0.0), 2)
-
-        
-        if item.is_liability:
-            total_value -= current_value
-        else:
-            total_value += current_value
-        
-        item_breakdown.append({
-            "id": item.id,
-            "name": item.name,
-            "category": item.category.value,
-            "is_liability": bool(item.is_liability),
-            "current_value": current_value,
-            "attributes": item.attributes,
-            "created_at": item.created_at.isoformat() if item.created_at else None
+    rows = portfolio(db, CURRENT_USER_ID)
+    assets, liabilities = totals(rows)
+    distribution = {}
+    items = []
+    for row in rows:
+        item = row.item
+        category = item.category.value
+        if not item.is_liability:
+            distribution[category] = distribution.get(category, 0) + row.value
+        items.append({
+            "id": item.id, "name": item.name, "category": category,
+            "is_liability": bool(item.is_liability), "current_value": row.value,
+            "attributes": row.attributes,
+            "created_at": item.created_at.isoformat() if item.created_at else None,
         })
-
     return {
-        "total_net_worth": total_value,
-        "items": item_breakdown
+        "total_net_worth": round(assets - liabilities, 2),
+        "total_assets": assets, "total_liabilities": liabilities,
+        "items": items,
+        "distribution": [{"name": k, "value": round(v, 2)} for k, v in distribution.items()],
     }
+
 
 @router.get("/distribution")
 def get_wealth_distribution(db: Session = Depends(get_db)):
-    """
-    Groups portfolio value by LedgerItemType grouping for the Pie Chart.
-    """
-    portfolio = get_portfolio_value(db)
-    
-    distribution = {}
-    for item in portfolio["items"]:
-        # Only chart physical assets, not liabilities
-        if not item["is_liability"]:
-            a_type = item["category"]
-            if a_type not in distribution:
-                distribution[a_type] = 0.0
-            distribution[a_type] += item["current_value"]
-        
-    return [{"name": k, "value": v} for k, v in distribution.items()]
+    return get_portfolio_value(db)["distribution"]
 
 
 TIMEFRAME_DAYS = {

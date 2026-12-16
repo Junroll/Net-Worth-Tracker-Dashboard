@@ -246,10 +246,9 @@ def run_startup_gap_fill():
             fetch_and_store_historical_data(db, tickers)
             
             # Reconcile all equity items with the newly fetched historical data
-            from app.routes.ledger import reconcile_ledger_item
+            from app.services.portfolio import reconcile
             items = db.query(LedgerItem).filter(LedgerItem.category == LedgerItemType.EQUITY).all()
-            for item in items:
-                reconcile_ledger_item(item, db)
+            reconcile(db, items)
             db.commit()
             print(f"INFO: Reconciled {len(items)} equity items after startup gap-fill.")
     finally:

@@ -41,6 +41,9 @@ def advance_completed_tasks(db: Session):
     ).all()
     
     for task in tasks:
+        # SQLite returns naive datetimes even with timezone=True. Stored due dates are UTC.
+        if task.next_due.tzinfo is None:
+            task.next_due = task.next_due.replace(tzinfo=datetime.timezone.utc)
         if task.next_due <= now:
             next_date = task.next_due
             

@@ -12,7 +12,6 @@ class User(Base):
 
     # Note: Setting this up for future multi-user support
     ledger_items = relationship("LedgerItem", back_populates="user")
-    chat_sessions = relationship("ChatSession", back_populates="user")
 
 # Need to update model for bi-directional relationship
 LedgerItem.user = relationship("User", back_populates="ledger_items")

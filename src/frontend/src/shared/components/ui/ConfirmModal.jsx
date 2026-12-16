@@ -1,16 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 
-export function ConfirmModal({ isOpen, onClose, onConfirm, title, message, isDeleting = false, requireInput = false, expectedInput = 'DELETE', confirmText = 'Delete Item' }) {
+export function ConfirmModal(props) {
+  return props.isOpen ? <OpenConfirmation {...props} /> : null;
+}
+
+function OpenConfirmation({ isOpen, onClose, onConfirm, title, message, isDeleting = false, requireInput = false, expectedInput = 'DELETE', confirmText = 'Delete Item' }) {
   const [inputValue, setInputValue] = useState('');
 
-  useEffect(() => {
-    if (!isOpen) {
-      setInputValue('');
-    }
-  }, [isOpen]);
 
   const isConfirmDisabled = isDeleting || (requireInput && inputValue !== expectedInput);
   return createPortal(

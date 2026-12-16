@@ -7,7 +7,6 @@ class AlertType(str, enum.Enum):
     PRICE_ALERT = "PRICE_ALERT"
     GOAL_MILESTONE = "GOAL_MILESTONE"
     BALANCE_CHANGE = "BALANCE_CHANGE"
-    AI_OBSERVATION = "AI_OBSERVATION"
 
 class AlertSeverity(str, enum.Enum):
     info = "info"

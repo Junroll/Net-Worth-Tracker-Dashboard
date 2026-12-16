@@ -4,32 +4,25 @@ import Dashboard from './dashboard-pages/Dashboard';
 import Holdings from './dashboard-pages/Holdings';
 import Equities from './dashboard-pages/Equities';
 import Crypto from './dashboard-pages/Crypto';
-import Chat from './dashboard-pages/Chat';
 import Goals from './dashboard-pages/Goals';
 import Settings from './dashboard-pages/Settings';
-import SettingsCustomizations from './dashboard-pages/SettingsCustomizations';
 import SettingsAlerts from './dashboard-pages/SettingsAlerts';
 import Analysis from './dashboard-pages/Analysis';
-import CommandCenter from './cc-panes/CommandCenter';
 import TasksBoard from './dashboard-pages/TasksBoard';
 import { AnimatePresence, motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { Bell, Settings as SettingsIcon } from "lucide-react";
-import Aurora from "./shared/components/ui/Aurora";
-import { SettingsProvider, useSettings } from "./shared/lib/SettingsContext";
+import { SettingsProvider } from "./shared/lib/SettingsContext";
 import { getAlerts, markAlertRead } from "./shared/lib/api";
 import { useNavigate } from "react-router-dom";
 
 function AppContent() {
   const location = useLocation();
-  const { activeUI, settings } = useSettings();
 
   const isHoldingsSection = location.pathname.startsWith('/holdings');
   const isGoalsSection = location.pathname.startsWith('/goals');
-  const isCommandCenter = settings.layoutMode === 'command-center' && location.pathname === '/';
 
-  const navItems = (() => {
-    const baseItems = isHoldingsSection ? [
+    const navItems = isHoldingsSection ? [
       { label: 'Dashboard', href: '/' },
       {
         grouped: [
@@ -39,13 +32,11 @@ function AppContent() {
         ]
       },
       { label: 'Analytics', href: '/analytics' },
-      { label: 'Chat', href: '/chat' },
       { label: 'Goals', href: '/goals' }
     ] : isGoalsSection ? [
       { label: 'Dashboard', href: '/' },
       { label: 'Holdings', href: '/holdings' },
       { label: 'Analytics', href: '/analytics' },
-      { label: 'Chat', href: '/chat' },
       {
         grouped: [
           { label: 'Goals', href: '/goals' },
@@ -56,21 +47,9 @@ function AppContent() {
       { label: 'Dashboard', href: '/' },
       { label: 'Holdings', href: '/holdings' },
       { label: 'Analytics', href: '/analytics' },
-      { label: 'Chat', href: '/chat' },
       { label: 'Goals', href: '/goals' }
     ];
 
-    if (settings.enableAI === false) {
-      return baseItems.map(item => {
-        if (item.grouped) {
-          return { ...item, grouped: item.grouped.filter(g => !g.href?.includes('/chat') && !g.label?.toLowerCase().includes('chat')) };
-        }
-        return item;
-      }).filter(item => !item.href?.includes('/chat') && !item.label?.toLowerCase().includes('chat'));
-    }
-
-    return baseItems;
-  })();
 
   const [alerts, setAlerts] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -100,18 +79,8 @@ function AppContent() {
 
   return (
     <div className="min-h-screen bg-[var(--color-primary)] text-white p-4 md:p-8 relative overflow-x-hidden">
-      <div className="fixed inset-0 z-0 pointer-events-none opacity-50">
-        <Aurora
-          colorStops={activeUI.aurora.colorStops}
-          amplitude={activeUI.aurora.amplitude}
-          blend={activeUI.aurora.blend}
-          speed={activeUI.aurora.speed}
-        />
-      </div>
-
       <div className="relative z-10">
         {/* Navigation and Global Icons Row */}
-        {!isCommandCenter && (
           <div className="relative flex justify-center mb-8 z-[50]">
             <PillNav
               items={navItems}
@@ -192,22 +161,18 @@ function AppContent() {
               </button>
             </div>
           </div>
-        )}
 
           <AnimatePresence mode="wait">
             <Routes location={location} key={location.pathname}>
-              <Route path="/" element={
-                settings.layoutMode === 'command-center' ? <CommandCenter /> : <Dashboard />
-              } />
+              <Route path="/" element={<Dashboard />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
               <Route path="/holdings" element={<Holdings />} />
               <Route path="/holdings/equities" element={<Equities />} />
               <Route path="/holdings/crypto" element={<Crypto />} />
               <Route path="/analytics" element={<Analysis />} />
-              <Route path="/chat" element={settings.enableAI ? <Chat /> : <Navigate to="/" replace />} />
               <Route path="/goals" element={<Goals />} />
               <Route path="/goals/tasks" element={<TasksBoard />} />
               <Route path="/settings" element={<Settings />} />
-              <Route path="/settings/customizations" element={<SettingsCustomizations />} />
               <Route path="/settings/alerts" element={<SettingsAlerts />} />
             </Routes>
           </AnimatePresence>

@@ -1,3 +1,4 @@
+import api, { getGoals } from '../shared/lib/api';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Target, Plus, Edit2, Trash2, ChevronDown } from 'lucide-react';
@@ -64,9 +65,7 @@ export default function Goals() {
 
   const fetchGoals = async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/goals/');
-      const data = await res.json();
-      setGoals(data);
+      setGoals(await getGoals());
     } catch (err) {
       console.error(err);
     }
@@ -103,7 +102,7 @@ export default function Goals() {
     if (!selectedGoalId) return;
     setIsDeleting(true);
     try {
-      await fetch(`http://localhost:8000/api/goals/${selectedGoalId}`, { method: 'DELETE' });
+      await api.delete(`/goals/${selectedGoalId}`);
       setSelectedGoalId(null);
       fetchGoals();
       setIsDeleteModalOpen(false);

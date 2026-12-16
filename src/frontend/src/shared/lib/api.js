@@ -80,18 +80,13 @@ export const deleteTask = async (id) => {
 
 export const useMarketData = () => {
     const [data, setData] = useState({ total_net_worth: 0, items: [] });
-    const [distribution, setDistribution] = useState([]);
     const [loading, setLoading] = useState(true);
 
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [portfolioRes, distRes] = await Promise.all([
-                api.get('/market/portfolio-value'),
-                api.get('/market/distribution')
-            ]);
-            setData(portfolioRes.data);
-            setDistribution(distRes.data);
+            const { data: portfolio } = await api.get("/market/portfolio-value");
+            setData(portfolio);
         } catch (error) {
             console.error("Error fetching market data:", error);
         } finally {
@@ -103,7 +98,7 @@ export const useMarketData = () => {
         fetchData();
     }, []);
 
-    return { data, distribution, loading, refresh: fetchData };
+    return { data, distribution: data.distribution ?? [], loading, refresh: fetchData };
 };
 
 export const getEquitiesHistory = async (timeframe = '1M') => {
@@ -179,9 +174,5 @@ export const useAccounts = () => {
     return { accounts, loading, refreshAccounts: fetchAccounts };
 };
 
-export const deleteChatSession = async (id) => {
-    const res = await api.delete(`/chat/sessions/${id}`);
-    return res.data;
-};
 
 export default api;

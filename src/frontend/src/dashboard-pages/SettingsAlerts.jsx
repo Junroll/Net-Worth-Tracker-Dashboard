@@ -1,25 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useSettings } from '../shared/lib/SettingsContext';
+import { useSettings } from '../shared/lib/useSettings';
 import { ChevronLeft, Bell, Zap, Play, History, ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { getAlerts } from '../shared/lib/api';
+import api, { getAlerts } from '../shared/lib/api';
 
-function LazySlider({ label, value, min, max, step, unit = "", onChange }) {
-  const [localValue, setLocalValue] = useState(value);
+function AlertSlider({ label, value, min, max, step, unit = "", onChange }) {
 
   return (
     <div className="space-y-2">
       <div className="flex justify-between text-sm">
          <span className="text-slate-400">{label}</span>
-         <span className="text-white font-medium">{localValue}{unit}</span>
+         <span className="text-white font-medium">{value}{unit}</span>
       </div>
       <input 
          type="range"
          min={min} max={max} step={step}
-         value={localValue}
-         onChange={(e) => setLocalValue(parseFloat(e.target.value))}
-         onMouseUp={() => onChange(localValue)}
+         value={value}
+         onChange={(e) => onChange(parseFloat(e.target.value))}
          className="w-full accent-indigo-500"
       />
     </div>
@@ -42,7 +40,7 @@ export default function SettingsAlerts() {
   const handleManualEvaluate = async () => {
     setIsEvaluating(true);
     try {
-      await fetch('http://localhost:8000/api/alerts/evaluate', { method: 'POST' });
+      await api.post('/alerts/evaluate');
     } catch (e) {
       console.error(e);
       alert("Failed to trigger evaluation.");
@@ -79,7 +77,7 @@ export default function SettingsAlerts() {
              <p className="text-slate-400 mt-1 text-sm">Define when the system should notify you of significant changes.</p>
           </div>
           <div className="p-6 space-y-8">
-            <LazySlider 
+            <AlertSlider
               label="Balance Change Threshold" 
               min={1} max={50} step={0.5} unit="%"
               value={settings.alert_balance_threshold}
@@ -87,7 +85,7 @@ export default function SettingsAlerts() {
             />
             <p className="text-[11px] text-slate-500 -mt-6">Trigger an alert if a cash account balance changes by more than this percentage within 24 hours.</p>
 
-            <LazySlider 
+            <AlertSlider
               label="Alert Cooldown Period" 
               min={1} max={168} step={1} unit="h"
               value={settings.alert_cooldown_hours}

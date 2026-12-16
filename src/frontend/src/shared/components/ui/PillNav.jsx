@@ -299,10 +299,10 @@ const PillNav = ({
             <AnimatePresence mode="popLayout">
             {(() => {
               let flatIndex = 0;
-              return items.map((item, itemIdx) => {
+              return items.map((item) => {
                 if (item.grouped) {
                   const groupItems = item.grouped;
-                  const rendered = groupItems.map((sub, subIdx) => {
+                  const rendered = groupItems.map((sub) => {
                     const i = flatIndex++;
                     const isActive = activeHref === sub.href;
 

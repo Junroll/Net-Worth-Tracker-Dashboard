@@ -12,33 +12,23 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
 ## [Unreleased]
-**No unreleased changes**
+- Consolidated current valuations for the portfolio, ledger, goals and market backfills.
+- Protected manually valued assets and loans from balance reconciliation.
+- Simplified the dashboard and settings, removed the classroom extension and retained goals, tasks, alerts and financial calculators.
+- Added synthetic API and portfolio regression tests.
 
 
 ## [1.1.3] - 2026-04-14
 ### Added
 - **Historical Alerts Viewer**: Implemented a "Past Notifications" expandable section in Alerts Settings with configurable history depth (25, 50, 100 alerts).
 - **Nested Task Navigation**: Refactored the global navigation to group **Tasks** under the **Goals** portal for improved feature discovery.
-- **Accelerated Debt Slider**: Added a dedicated controls panel to the Mini Projection component to simulate manual debt overpayments.
 
 ### Fixed
-- **Mini-Projection Reactivity**: Fixed a state-binding bug where the projection graph would not re-render upon slider adjustments.
-- **Tooltip Label Duplication**: Resolved a Recharts artifact where "Assets" appeared twice in the Mini Projection tooltip.
 - **Header Scroll Behavior**: Repositioned global Settings and Notification icons to scroll with page content while maintaining horizontal alignment with the PillNav.
-- **AI Persona Standardization**: Globally unified the AI namesake to **Financial Assistant** across Command Center placeholders and chat interfaces.
-- **Chart Visuals**: Re-enabled smooth animations for all Dashboard and Sidebar charts.
 
 ## [1.1.2] - 2026-04-11
-### Added
-- **Machine-First LLM Orchestration**: Implemented a multi-pass tool execution strategy that separates machine actions from human-friendly summarizing.
-- **History-Bypass (Refusal Purge)**: Added logic to strip AI "refusal tokens" from context history to prevent infinite refusal loops.
-- **Standardized Tool Contracts**: Updated all LLM tools (Accounts, Transactions, Goals, Tasks) to return a rigid `{"status": "success", "message": "..."}` schema.
-- **Persona Swap Architecture**: Introduced the "Ledger Command Service" persona for tool-execution phases to bypass model safety refusals for financial operations.
-
 ### Fixed
-- **Tool Result Hallucinations**: Standardized success messages ensure the AI can verify execution without hallucinating state.
 - **Goal Milestone Duplication**: Hardened alert engine to prevent redundant milestone alerts.
-- **Chat Streaming Performance**: Migrated generation logic to a centralized `run_llm_completion` service with optimized streaming buffer handling.
 
 ## [1.1.1] - 2026-04-11
 ### Added
@@ -47,7 +37,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Environment Configuration**: Integrated `dotenv` support across the frontend to dynamically target backend API endpoints via `VITE_API_URL`.
 - **State Reconciliation Logic**: Integrated automatic settings synchronization between frontend Context and FastAPI persistent storage.
 - **Consolidated Settings Architecture**: Migrated user settings to a unified JSON-backed model in `SettingsContext.jsx`, featuring automatic backend synchronization and localized `localStorage` persistence.
-- **Enhanced Alert Management**: Upgraded the `RightSidebar` to support real-time alert dismissal and severity-based styling (Critical/Warning/Info).
 - **Settings Portal Expansion**: Added a dedicated "Alerts Settings" submenu to configure balance thresholds and evaluation modes.
 
 ### Fixed
@@ -58,71 +47,33 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [1.1.0] - 2026-04-11
 ### Added
-- **Financial Command Center**: Orchestrated a sleek, three-pane layout for deep-dive portfolio oversight. Includes resizable 'cc-panes' for performance charts, an analytical console, and management toolsets.
 - **Automated Alert Engine**: Implemented a backend intelligence service (`alert_engine.py`) that monitors goal progress and portfolio events to surface real-time actionable alerts.
 - **Recurring Task Scheduler**: Built a task engine (`task_scheduler.py`) to manage recurring financial obligations (Weekly/Monthly/Quarterly/Yearly), featuring automated 'next-due' calculation and progress tracking.
-- **Interactive Mini-Projection**: Integrated a rapid-simulation wealth projection component in the sidebar with collapsible controls for deterministic growth modeling.
 - **HoldingsSelector Workflow**: Developed a specialized, reusable modal component for granular asset selection and multi-mode (select/delete) ledger interaction.
-- **Navigation Fluidity**: Added a `PillNav` reveal toggle in the Command Center header, allowing for clean navigation without sacrificing screen real estate.
-- **LaTeX Global Settings**: Added an `enableLatex` toggle in Settings to conditionally control KaTeX formatting across the chat and dashboard interfaces.
 
 ### Changed
-- **AI Intelligence Hook**: Enhanced `get_ledger_context_for_llm` to include real-time progress summaries for all active financial goals, providing the AI with deep contextual awareness of user targets.
-- **Management UX**: Rewired the RightSidebar action buttons to be permanently accessible, providing faster access to trade and update flows.
 - **Performance Visualization**: Renamed "Trajectory" to "Performance" and updated the default timeframe to 1Y for more relevant historical comparison.
 
 ### Refactored
-- **Architectural Cleanup**: Restructured the frontend codebase into `cc-panes/`, `dashboard-pages/`, and `shared/` directories to improve modularity and maintainability.
-- **State Consolidation**: Extracted all chat state and streaming logic into a dedicated `useChatSession` custom hook.
 - **Polling Efficiency**: Consolidatetd background evaluation of alerts and tasks into the primary market-data heartbeat cycle via `APScheduler`.
 
 ## [1.0.3] - 2026-04-10
-### Added
-- **LaTeX Math Rendering**: Integrated `remark-math` and `rehype-katex` for high-fidelity mathematical notation (e.g., $\text{VOO}$) within chat bubbles.
-- **Chat Session Renaming**: Implemented inline sidebar editing with a new `Pencil` icon and `PATCH /api/chat/sessions/{id}` backend support.
-- **Multi-line Chat Input**: upgraded the chat input to an auto-expanding `<textarea>` with `Shift+Enter` support for professional formatting.
-- **Ground-Truth Reconciliation**: Engineered a new "healing" sync logic in the backend that resolves denormalized asset discrepancies before returning context to the AI.
-- **Auto-Syncing LLM Context**: Updated the chat engine to automatically trigger a ledger sync before AI generations to ensure absolute data consistency.
-
 ### Changed
-- **Branding Transformation**: Globally migrated from "AI Financial Advisor" to **"AI Financial Assistant"** across the UI and system prompts.
 - **Internal Caching & Sync**: Optimized background heartbeats to trigger reconciliation immediately upon historical data gap-fills.
 - **Git Hygiene**: Added `test_networth.db` to the project's `.gitignore`.
 
 ## [1.0.2] - 2026-04-09
-### Added
-- **AI Toggle Control**: Introduced a master "Enable AI Features" toggle in Settings, allowing users to globally enable or disable the AI Financial Assistant and Dashboard Analysis widget.
-- **Enhanced AI Summary Widget**: Added a manual refresh button and a "Generated at" timestamp to the Dashboard's AI Analysis card for better visibility into data freshness.
-- **Conditional Dashboard Rendering**: Implemented dynamic filtering in the Magic Bento grid to hide and re-flow widgets based on active AI settings.
-
 ### Changed
 - **Debt Paydown Baseline**: Fixed the debt paydown baseline projection to consistently use the 'AVALANCHE' strategy for more accurate interest-savings comparisons.
-- **Dashboard Refinement**: Minor styling adjustments to Magic Bento item headers to accommodate new interactive controls.
 
 ## [1.0.1] - 2026-04-09
 ### Added
 - **Denormalized Ledger Engine**: Implemented real-time `current_price` and `value` persistence on `LedgerItem` records, enabling `O(1)` valuation reads for the primary dashboard.
-- **AI Response Caching**: Integrated `cachetools` to cache LLM-generated summaries and responses, significantly reducing latency and compute overhead.
 - **Performance-Optimized Heartbeats**: Upgraded background market and crypto heartbeats to directly synchronize live prices into the denormalized ledger schema.
-- **AI Financial Assistant**: Refined system prompt to improve tool calling reliability and accuracy, while maintaining informative assistant responses.
 
 ### Changed
 - **Transaction-Ledger Sync**: Updated transaction CRUD logic to atomically push updates to denormalized ledger items, maintaining data consistency.
 - **Version Lifecycle**: Bumped backend to `v1.0.1` to reflect major performance architecture improvements.
-
-## [1.0.0] - 2026-04-09
-### Added
-- **AI Financial Assistant**: Integrated a comprehensive AI-driven chat feature (`/chat`) into the dashboard.
-- **Local LLM Streaming**: Built a native SSE (Server-Sent Events) streaming architecture to connect with local Ollama instances (gemma4), enabling real-time conversational analysis.
-- **Intelligent Tool-Calling**: Empowered the AI to interact directly with the portfolio. It can now add buy/sell transactions, update account balances, and recalculate interest rates based on conversation context.
-- **Dynamic AI Summary Widget**: Added a "Sparkles" AI Analysis card to the primary dashboard that generates and caches concise 1-sentence financial summaries.
-- **Debt Payoff Calculation Service**: Developed a new backend service (`calc.py`) to handle high-performance debt payoff simulations specifically for AI tool invocations.
-- **Chat Persistence**: Implemented a full Chat Session and Message SQLite model allowing users to maintain multiple interactive conversation histories.
-- **Markdown Rendering**: Integrated `react-markdown` and `remark-gfm` for professional AI response formatting, including tables and stylized text.
-
-### Changed
-- **Unified API Client**: Exported and standardized the frontend `api.js` client to support authenticated and streaming requests globally.
-- **Dashboard Layout**: Optimized the Magic Bento grid to accommodate the new AI insights layer.
 
 ## [0.15.0] - 2026-04-08
 ### Added
@@ -164,7 +115,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Implemented **Atomic Transaction Ledger** architecture. All portfolio values and historical graphs are now calculated dynamically from individual Buy/Sell transaction logs.
 - Engineered a **Closed Positions Archive** system. Assets with 0 shares are automatically moved to a dedicated, visually distinct archive segment to keep primary views focused.
 - Created `Transaction` database model and `/api/transactions` CRUD routes to persist trade history.
-- Developed `TransactionHistoryTable` and `TradeModal` featuring intelligent confirmation prompts for closing positions.
 
 ### Changed
 - **N+1 Query Resolution**: Refactored `get_ledger_items` utilizing SQLAlchemy `joinedload` and batched market price retrieval. This reduces database round-trips by ~90% on heavy dashboards.
@@ -193,8 +143,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [0.11.5] - 2026-04-07
 ### Added
-- Added a dedicated "UI Customizations" submenu within settings to locally configure thematic visuals.
-- Added comprehensive native support for custom color palettes, Aurora background settings, and interactive Magic Bento particle toggles via the new GUI.
 - Added pure CSS 'OLED Dark' and 'Light' UI theming architectures natively built into the global settings context manager.
 
 ### Changed
@@ -225,7 +173,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [0.11.1] - 2026-03-21
 ### Added
 - Created a `CompactGoalCard` UI component mirroring the main `/goals` portal cards but structurally optimized for the dashboard grid.
-- Engineered a top-level **Active Goals Widget** directly inside the primary Dashboard `MagicBento`, displaying up to 3 prioritized active targets asynchronously.
 
 ### Changed
 - Decoupled and exported the native `/api/goals/` fetcher abstraction into the global frontend API utilities to enable parallel Dashboard background polling.
@@ -237,16 +184,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Developed `CreateGoalModal.jsx` utilizing the shared `Stepper` component for unified, multi-step goal creation and linkage.
 - Engineered backend `/api/goals` CRUD routes featuring dynamic mathematical interpolation for Liability Paydowns securely based on structured `original_loan_amount` datasets.
 - Added a permanent `initial_balance` column natively to the `Goal` schema to strictly persist start-values for non-structured revolving liabilities (e.g., Credit Cards).
-- Implemented `ConfirmModal.jsx`, a ubiquitous React Portal dialogue safely replacing rigid native browser deletion prompts.
 
 ### Changed
 - Extended `Goals.jsx` filter dropdown components natively with deeply integrated slate-border styling cleanly mirroring `Holdings.jsx` aesthetics.
 - Re-architected `LIABILITY_PAYDOWN` backend calculation mechanics to accurately mathematically fallback from direct `original_loan_amount` payloads securely into immutable `initial_balance` snapshots, permanently fixing moving-target reduction visual bugs.
-
-## [0.10.5] - 2026-03-21
-### Added
-- Integrated the `ogl` graphics library to render a dynamic, subtle Aurora borealis WebGL background across the global `App.jsx` layout.
-- Added a localized `Aurora.jsx` reusable React component encapsulating the WebGL fragment shaders and canvas orchestration.
 
 ## [0.10.4] - 2026-03-20
 ### Added
@@ -254,7 +195,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Injected an `allowDuplicates` boolean prop into the `AddItemModal` component in preparation for a future user settings toggle.
 - Added strict `date_purchased` validation logic within the `AddItemModal` stepper to natively reject future purchase dates.
 - Created `ConfirmModal.jsx` to seamlessly replace the rigid native OS `window.confirm` deletion popup with a branded, custom dark-mode React Portal UI.
-- Designed a custom rotating `conic-gradient` AI light source border and paired pulsating inner-ring glow for the "Net Worth Trend (Mock)" dashboard component.
 
 ### Changed
 - Explicitly swapped "All Types" and "All Categories" filter dropdown labels natively across `Holdings.jsx` to correctly map against table column semantics.
@@ -301,7 +241,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ### Fixed
 - Re-architected `isinstance` validations across `crypto_data.py` and `market_data.py` background processes to securely unspool Pandas DataFrames when single-ticker API queries are encountered.
 - Implemented an `existing_items` safeguard inside `seed.py` that actively protects persistent user SQLite ledger rows from being perpetually overwritten across FastAPI server container restarts.
-- Extracted the `RenderContent` virtual node entirely outside the `MagicBento.jsx` function scope, permanently resolving reactive Virtual DOM teardowns triggered during recursive concurrent widget updates.
 
 ## [0.9.1] - 2026-03-19
 ### Changed
@@ -433,19 +372,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [0.4.1] - 2026-03-16
 ### Added
 - Implemented `/api/ledger/reset` development endpoint to truncate current ledger entries and cleanly regenerate the initial database seed state for rapid testing.
-- Restored `src/frontend/src/lib/utils.js` containing the `cn` Tailwind helper utility to resolve `MagicBento` component Vite compilation crashes.
 
 ## [0.4.0] - 2026-03-16
 ### Added
 - Implemented `LedgerItem` backend architecture to track detailed assets and liabilities utilizing a polymorphic JSON attributes schema.
-- Added `/api/ledger/llm-context` endpoint to export verbose financial state for future local LLM integration.
 - Configured FastAPI `lifespan` hook to auto-seed dummy data on container startup.
 - Implemented `AddItemModal` — a multi-step modal driven by a `Stepper` component for guided Asset and Liability entry, including base type selection, category selection, and dynamic detail forms.
 - Added `ValidatedInput` and `ValidatedSelect` components providing inline error display and numeric-only input enforcement.
-- Added `HeroNetWorth` component rendering the total net worth figure at the top-center of the dashboard with a `ShinyText` animated glimmer effect.
 - Added `PillNav` navigation bar at the top of the dashboard utilizing GSAP animations, including placeholder routes for Ledger, Analytics, Goals, and Settings.
-- Added `ShinyText` component for configurable animated shine effects.
-- Added `docs/TESTING.md` establishing persistent AI-context test coverage documentation.
 - Added a `tests/frontend/` directory structured to mirror `src/` with initial unit and integration test stubs for `AddItemModal`, `Stepper`, and the `api.js` hook.
 - Added `.DS_Store` to `.gitignore` to prevent macOS metadata tracking.
 
@@ -478,13 +412,6 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [0.2.0] - 2026-03-15
 ### Added
 - Integrated `gsap` library into the frontend for advanced timeline and transform animations.
-- Implemented `MagicBento.jsx` component to replace static Bento Grid layouts with a highly interactive, animated dashboard. 
-
-### Changed
-- Refactored `App.jsx` to mount `<MagicBento />` instead of `<BentoGrid />`, mapping existing chart/graph components natively into the new animated wrapper.
-
-### Removed
-- Removed JSDoc inline comments from `App.jsx` and `MagicBento.jsx` per updated workflow constraints separating user and developer documentation.
 
 ## [0.1.0] - 2026-03-14
 ### Added
@@ -495,5 +422,4 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Fixed Python virtual environment absolute paths broken by the directory relocation.
 
 ### Removed
-- Extraneous Node/Vite boilerplates (`bento-grid.jsx`, `App.css`, redundant SVG logos).
 - Deleted redundant root-level `node_modules` and `.npm-cache` from the frontend to resolve Vite loader EPERM crashes.

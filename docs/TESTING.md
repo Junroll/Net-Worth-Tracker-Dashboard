@@ -1,27 +1,16 @@
-# Testing Documentation
+# Regression checks
 
-This directory tracks the automated test coverage for the Net Worth Tracker application.
+Run from the repository root with Python 3.12 or later, uv and a current Node release supported by Vite.
 
-## Test Suites
+```sh
+(cd src/backend && uv run --locked python -m pytest)
+(cd src/frontend && npm ci && npm run lint && npm run build)
+```
 
-### Add Assets and Liabilities (Frontend)
+Backend tests use synthetic rows and in-memory SQLite. They exercise API reads, cash deposits and reversals, goal progress, notification deduplication, preference filtering, recurring tasks, market price selection, user scoping, zero balances and manual asset preservation. A query-count test checks that another 50 holdings do not require another 50 price queries. Market providers and scheduled jobs do not run during these tests.
 
-**Feature Context:** Allow users to add new Asset or Liability items to the dashboard using a multi-step modal (`AddItemModal`).
+The frontend commands check static rules and production compilation. Historical test examples under the repository-level `tests/frontend` directory have no configured runner. They are separate from the active backend suite.
 
-**Unit Tests (`tests/frontend/src/components/ui/test-AddItemModal-unit.jsx`)**
-- Validates structural rendering.
-- Prevents missing form fields (e.g. `baseType`, `category`, `name`, `value`).
-- Confirms dynamic reset of form state when backtracking schemas (e.g. shifting from Asset -> Liability).
+## Browser smoke test
 
-**Integration Tests (`tests/frontend/src/components/ui/test-AddItemModal-integration.jsx`)**
-- Simulates complete end-to-end data entry for deep nested schemas (e.g. Vehicles requiring make/model).
-- Mocks API endpoints to intercept the payload and ensure successful completion triggers the `onSuccess` callback.
-- Simulates `400 Bad Request` backend rejections to ensure graceful failure states surface within the UI rather than crashing the component logic.
-
-**Component Unit Tests (`tests/frontend/src/components/ui/test-Stepper-unit.jsx`)**
-- Tests asynchronous validation gates blocking step progression for the `Stepper` wrapper.
-- Confirms chronological rendering.
-
-**API Hook Unit Tests (`tests/frontend/src/lib/test-api-unit.js`)**
-- Tests payload injection routing to the `/ledger/` POST endpoint.
-- Validates the exposure of the `refresh()` function attached to `useMarketData` upon successful responses.
+Use synthetic data. Visit the dashboard, holdings, equities, crypto, analytics, goals, tasks, settings and alert preferences. Check for failed requests and uncaught exceptions. Confirm that the dashboard loads totals and distribution from one portfolio response. Open Add Line Item, verify account options, then change an alert preference and reload. Compare net worth with assets minus liabilities. Charts require price history to show meaningful market movement.

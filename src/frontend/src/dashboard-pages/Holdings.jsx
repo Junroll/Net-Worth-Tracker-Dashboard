@@ -8,7 +8,7 @@ import { AddItemModal } from "../shared/components/ui/AddItemModal";
 import { TradeModal } from "../shared/components/ui/TradeModal";
 import { BankTradeModal } from "../shared/components/ui/BankTradeModal";
 import { ConfirmModal } from "../shared/components/ui/ConfirmModal";
-import { useSettings } from "../shared/lib/SettingsContext";
+import { useSettings } from "../shared/lib/useSettings";
 import { useAccounts, deleteAccount } from "../shared/lib/api";
 import React from 'react';
 import { formatLocalDate } from "../shared/lib/utils";
@@ -190,7 +190,7 @@ export default function Holdings() {
       }
     }).catch(console.error);
     return () => { cancelled = true; };
-  }, [timeFrame, data?.items]);
+  }, [timeFrame, data]);
 
   const allCategories = Array.from(new Set((data?.items || []).map(item => item.category).filter(Boolean)));
 
@@ -277,9 +277,8 @@ export default function Holdings() {
   };
 
   // Derive sums
-  const totalAssets = (data?.items || []).filter(a => !a.is_liability).reduce((acc, curr) => acc + curr.current_value, 0);
-  const totalLiabilities = (data?.items || []).filter(a => a.is_liability).reduce((acc, curr) => acc + curr.current_value, 0);
-  const netWorth = totalAssets - totalLiabilities;
+  const { total_assets: totalAssets = 0, total_liabilities: totalLiabilities = 0,
+    total_net_worth: netWorth } = data;
 
   return (
     <motion.div
@@ -462,7 +461,7 @@ export default function Holdings() {
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -5 }}
                         transition={{ duration: 0.2, delay: index * 0.04 }}
-                        onClick={(e) => { 
+                        onClick={() => {
                           const isSelected = item.id === selectedRow;
                           setSelectedRow(isSelected ? null : item.id); 
                           setSelectedAccountRow(null);
@@ -520,7 +519,7 @@ export default function Holdings() {
               <React.Fragment key={item.id}>
                 <tr
                   key={item.id}
-                  onClick={(e) => { 
+                  onClick={() => {
                     const isSelected = item.id === selectedRow;
                     setSelectedRow(isSelected ? null : item.id); 
                     setSelectedAccountRow(null);
@@ -620,6 +619,7 @@ export default function Holdings() {
       </div>
 
       <AddItemModal
+        accounts={accounts}
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSuccess={() => {
