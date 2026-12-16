@@ -25,6 +25,9 @@ mynetworth.db
 test_networth.db
 networth.db
 networth-dev.db
+networth*.db-wal
+networth*.db-shm
+networth*.db-journal
 .cache/
 
 # macOS
