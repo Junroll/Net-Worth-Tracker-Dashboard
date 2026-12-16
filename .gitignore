@@ -24,6 +24,7 @@ node_modules/
 mynetworth.db
 test_networth.db
 networth.db
+networth-dev.db
 .cache/
 
 # macOS

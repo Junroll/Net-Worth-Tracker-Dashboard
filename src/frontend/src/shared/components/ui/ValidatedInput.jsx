@@ -22,7 +22,7 @@ export function ValidatedInput({
       }
       e.target.value = val;
     }
-    onChange(e);
+    onChange(e.target.value);
   };
 
   return (
@@ -35,22 +35,19 @@ export function ValidatedInput({
               <span className="text-slate-400 hover:text-slate-200 cursor-help transition-colors">
                 <Info className="w-4 h-4" />
               </span>
-              <div className={`absolute bottom-full mb-2 w-64 p-3 bg-slate-800 text-slate-200 text-xs leading-relaxed rounded-xl shadow-xl border border-slate-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-[100] ${
-                  tooltipPosition === 'left' ? '-left-2' : 
-                  tooltipPosition === 'right' ? '-right-2' : 
+              <div className={`absolute bottom-full mb-2 w-64 p-3 bg-slate-800 text-slate-200 text-xs leading-relaxed rounded-xl shadow-xl border border-slate-700 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 pointer-events-none z-100 ${tooltipPosition === 'left' ? '-left-2' :
+                tooltipPosition === 'right' ? '-right-2' :
                   'left-1/2 -translate-x-1/2'
-              }`}>
+                }`}>
                 {info}
-                <div className={`absolute top-full -mt-px border-[6px] border-transparent border-t-slate-700 ${
-                  tooltipPosition === 'left' ? 'left-[10px]' : 
-                  tooltipPosition === 'right' ? 'right-[10px]' : 
-                  'left-1/2 -translate-x-1/2'
-                }`}></div>
-                <div className={`absolute top-full -mt-[2px] border-[5px] border-transparent border-t-slate-800 ${
-                  tooltipPosition === 'left' ? 'left-[11px]' : 
-                  tooltipPosition === 'right' ? 'right-[11px]' : 
-                  'left-1/2 -translate-x-1/2'
-                }`}></div>
+                <div className={`absolute top-full -mt-px border-[6px] border-transparent border-t-slate-700 ${tooltipPosition === 'left' ? 'left-[10px]' :
+                  tooltipPosition === 'right' ? 'right-[10px]' :
+                    'left-1/2 -translate-x-1/2'
+                  }`}></div>
+                <div className={`absolute top-full -mt-[2px] border-[5px] border-transparent border-t-slate-800 ${tooltipPosition === 'left' ? 'left-[11px]' :
+                  tooltipPosition === 'right' ? 'right-[11px]' :
+                    'left-1/2 -translate-x-1/2'
+                  }`}></div>
               </div>
             </div>
           )}
@@ -63,7 +60,7 @@ export function ValidatedInput({
         onChange={handleChange}
         placeholder={placeholder}
         max={type === 'date' ? '9999-12-31' : undefined}
-        className={`w-full bg-slate-900 border rounded-xl px-4 py-3 placeholder-slate-500 focus:outline-none focus:ring-2 transition-all shadow-inner [color-scheme:dark] ${type === 'date' && !value ? 'text-slate-500' : 'text-white'
+        className={`w-full bg-slate-900 border rounded-xl px-4 py-3 placeholder-slate-500 focus:outline-none focus:ring-2 transition-all shadow-inner scheme-dark ${type === 'date' && !value ? 'text-slate-500' : 'text-white'
           } ${error
             ? 'border-red-500 focus:ring-red-500/30 bg-red-950/20'
             : 'border-slate-700/50 focus:border-indigo-500 focus:ring-indigo-500/20'

@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir uv
 # Copy requirements and fetch
 COPY pyproject.toml .
 RUN uv sync
+RUN uv run playwright install --with-deps chromium
 
 # Copy application source
 COPY . .

@@ -22,9 +22,11 @@ from .tools.llm_task_tools import (
     handle_delete_task
 )
 
+import os
 logger = logging.getLogger(__name__)
 
-OLLAMA_URL = "http://host.docker.internal:11434"
+# Fallback to localhost if host.docker.internal (docker-to-host) isn't available
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434" if os.name == 'posix' else "http://host.docker.internal:11434")
 MODEL = "gemma4:e2b"
 
 def execute_llm_tool(name: str, arguments: dict, db: Session, background_tasks: BackgroundTasks = None):

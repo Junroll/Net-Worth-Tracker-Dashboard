@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Settings as SettingsIcon, LayoutDashboard, Wallet, TrendingUp, Bitcoin, LineChart as LineChartIcon, Target } from 'lucide-react';
+import { Settings as SettingsIcon, LayoutDashboard, Wallet, TrendingUp, Bitcoin, LineChart as LineChartIcon, Target, Loader2, CloudDownload } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import PillNav from '../shared/components/ui/PillNav';
 import { useMarketData, deleteLedgerItem } from '../shared/lib/api';
@@ -64,6 +64,10 @@ export default function CommandCenter() {
   
   const [isConfirmDeleteOpen, setIsConfirmDeleteOpen] = useState(false);
   const [itemToDelete, setItemToDelete] = useState(null);
+
+  // Playwright Sync State
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState(null);
 
   // Mobile tab state
   const [activeTab, setActiveTab] = useState('data');
@@ -176,6 +180,27 @@ export default function CommandCenter() {
     }
   };
 
+  const handleBankSync = async () => {
+    setIsSyncing(true);
+    setSyncMessage(null);
+    try {
+      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/ledger/sync-demo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ headless: false })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Sync failed');
+      
+      setSyncMessage(`Successfully synchronized ${data.account_name}. New Balance: $${data.balance.toLocaleString()}`);
+      refresh();
+    } catch (err) {
+      setSyncMessage(`Sync Error: ${err.message}`);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   const mobileTabContent = () => {
     switch (activeTab) {
       case 'data':
@@ -247,7 +272,20 @@ export default function CommandCenter() {
           </AnimatePresence>
         </div>
 
-        <div className="flex shrink-0 justify-end">
+        <div className="flex shrink-0 justify-end gap-3 items-center">
+          <button
+            onClick={handleBankSync}
+            disabled={isSyncing}
+            className="group relative flex items-center gap-2 px-3 py-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 hover:text-white transition-all overflow-hidden border border-indigo-500/30"
+            title="Auto-Sync Web Data"
+          >
+            {isSyncing && (
+              <div className="absolute inset-0 border-t-2 border-indigo-400 rounded-lg animate-spin" style={{ animationDuration: '3s' }} />
+            )}
+            {isSyncing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudDownload className="w-4 h-4" />}
+            <span className="text-xs font-bold uppercase tracking-wider">{isSyncing ? 'Syncing...' : 'Web Sync'}</span>
+          </button>
+
           <button
             onClick={() => navigate('/settings')}
             className="p-2 rounded-lg hover:bg-slate-800/50 text-slate-400 hover:text-white transition-colors"
@@ -399,6 +437,27 @@ export default function CommandCenter() {
         expectedInput="DELETE"
         confirmText="Delete Asset"
       />
+
+      {/* Sync Toast Notification */}
+      <AnimatePresence>
+        {syncMessage && (
+          <motion.div
+            initial={{ opacity: 0, y: 50, x: '-50%' }}
+            animate={{ opacity: 1, y: 0, x: '-50%' }}
+            exit={{ opacity: 0, y: 50, x: '-50%' }}
+            className="fixed bottom-6 left-1/2 z-[200] px-6 py-3 rounded-xl bg-[#060010] border border-indigo-500/50 shadow-2xl flex items-center gap-3"
+          >
+            <div className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
+            <p className="text-sm font-medium text-white">{syncMessage}</p>
+            <button 
+              onClick={() => setSyncMessage(null)}
+              className="ml-4 text-slate-400 hover:text-white"
+            >
+              ×
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }

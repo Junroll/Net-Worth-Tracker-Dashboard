@@ -15,10 +15,11 @@ from app.schemas.chat import ChatSessionResponse, ChatMessageResponse, ChatSessi
 from app.routes.ledger import get_ledger_context_for_llm
 from app.services.llm.llm_manager import run_llm_completion
 
+import os
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-OLLAMA_URL = "http://host.docker.internal:11434"
+OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434" if os.name == 'posix' else "http://host.docker.internal:11434")
 MODEL = "gemma4:e2b"
 CURRENT_USER_ID = 1
 

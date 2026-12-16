@@ -52,7 +52,7 @@ def handle_add_transaction(arguments: dict, db: Session):
             date=trx_date
         )
         
-        res = create_transaction(transaction=tx_in, db=db)
+        res = create_transaction(item=tx_in, db=db)
         return {
             "status": "success",
             "message": f"Successfully recorded {tx_in.trade_type} of {shares} shares for '{asset_name}'",
