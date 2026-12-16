@@ -1,0 +1,221 @@
+"""Translate the existing single-user ledger to account groups without rewriting it."""
+
+from collections import defaultdict
+from datetime import timedelta
+import re
+
+from fastapi import HTTPException
+from sqlalchemy import func
+from app.models.account import Account
+from app.models.goal import Goal, GoalType
+from app.models.ledger import LedgerItem, LedgerItemType as K
+from app.models.scheduled_task import ScheduledTask
+from app.models.setting import UserSettings
+from app.services.books import history_for, money, today
+from app.services.portfolio import CASH, MARKETS, positions
+
+USER = 1
+TYPES = {
+    K.CASH_SAVINGS: "Savings",
+    K.CASH_CHECKING: "Checking",
+    K.CREDIT_CARD: "Credit card",
+    K.REAL_ESTATE: "Property",
+    K.VEHICLE: "Vehicle",
+    K.EQUITY: "Brokerage",
+    K.CRYPTO: "Crypto",
+}
+SYMBOL = re.compile(r"[A-Z0-9^][A-Z0-9.=_^/-]{0,30}")
+
+
+def check(ok, message):
+    if not ok:
+        raise HTTPException(409, message)
+
+
+def settings(db):
+    row = db.query(UserSettings).filter_by(user_id=USER).first()
+    return row, dict((row.config if row else {}).get("dashboard", {}))
+
+
+def save_settings(db, row, state):
+    if row is None:
+        row = UserSettings(user_id=USER, config={})
+        db.add(row)
+    row.config = {**row.config, "dashboard": state}
+
+
+def groups(db):
+    accounts = {
+        f"a{x.id}": x for x in db.query(Account).filter_by(user_id=USER).order_by(Account.id)
+    }
+    items = {key: [] for key in accounts}
+    for item in db.query(LedgerItem).filter_by(user_id=USER).order_by(LedgerItem.id):
+        parent = f"a{(item.attributes or {}).get('account_id')}"
+        key = parent if parent in accounts and item.category in (*MARKETS, *CASH) else f"i{item.id}"
+        items.setdefault(key, []).append(item)
+    return accounts, items
+
+
+def stamp(x):
+    return x.date().isoformat() if x else str(today())
+
+
+def quote_series(db, kind, tickers):
+    model = MARKETS[kind]
+    # Select the last observation per UTC day, including the preceding close.
+    rank = (
+        func.row_number()
+        .over(
+            partition_by=(model.ticker, func.date(model.date)),
+            order_by=(model.date.desc(), model.id.desc()),
+        )
+        .label("rank")
+    )
+    q = (
+        db.query(model.ticker, model.date, model.close_price, rank)
+        .filter(model.ticker.in_(tickers), model.date >= today() - timedelta(days=5510))
+        .subquery()
+    )
+    return db.query(q.c.ticker, q.c.date, q.c.close_price).filter(q.c.rank == 1).order_by(q.c.date)
+
+
+def snapshot(db):
+    _, state = settings(db)
+    parents, groups_by_key = groups(db)
+    all_items = [i for group in groups_by_key.values() for i in group]
+    histories = history_for(db, [i.id for i in all_items])
+    pos = {p.item.id: p for p in positions(db, all_items, histories)}
+    accounts = []
+    events = []
+    quotes = {}
+    prices = defaultdict(list)
+    symbols = defaultdict(set)
+    validated_symbols = {}
+    ids = {}
+    links = defaultdict(list)
+    txs = []
+    latest = None
+    for key, items in groups_by_key.items():
+        main = parents.get(key) or items[0]
+        meta = state.get(key, {})
+        attrs = (items[0].attributes or {}) if items else {}
+        markets = [i for i in items if i.category in MARKETS]
+        kind = markets[0].category if markets else (K.EQUITY if key in parents else main.category)
+        typ = (
+            meta.get("type") or TYPES.get(kind, "Loan" if main.is_liability else "Other asset")
+            if key not in parents
+            else meta.get("type", TYPES[kind])
+        )
+        idx = len(accounts)
+        a = dict(
+            id=idx,
+            key=key,
+            name=main.name,
+            type=typ,
+            customLabel=meta.get("customLabel", ""),
+            bank=meta.get("bank", attrs.get("institution") or ""),
+            apy=attrs.get("apy") or 0,
+            start=meta.get("start", stamp(main.created_at)),
+            checked=meta.get("checked", stamp(main.updated_at)),
+            visible=meta.get("visible", True),
+            include=meta.get("include", True),
+            closed=meta.get("closed"),
+            remind=meta.get("remind", 90 if markets else 30),
+            stocks={},
+            opening=0,
+            marks=[],
+        )
+        accounts.append(a)
+        for item in items:
+            ids[item.id] = idx
+            at = item.attributes or {}
+            rows = histories.get(item.id, [])
+            opened = str(at.get("date_purchased") or stamp(item.created_at))[:10]
+            a["start"] = min(a["start"], opened, rows[0].date.isoformat() if rows else opened)
+            p = pos[item.id]
+            if item.category in MARKETS:
+                s = str(at.get("ticker") or "").upper()
+                if not SYMBOL.fullmatch(s):
+                    s = f"ITEM-{item.id}"
+                validated_symbols[item.id] = s
+                symbols[item.category].add(s)
+                quotes[s] = p.price if p.price is not None else item.current_price
+                if not rows and p.quantity:
+                    a["marks"].append(
+                        dict(
+                            date=opened,
+                            symbol=s,
+                            units=p.quantity,
+                            price=float(at.get("purchase_price") or quotes[s]),
+                        )
+                    )
+                elif not rows and p.value:
+                    a["marks"].append(dict(date=opened, amount=p.value))
+            elif item.category not in CASH or not rows:
+                a["marks"].append(dict(date=opened, amount=at.get("lumen_opening", item.value)))
+            for event in at.get("lumen_events", []):
+                events.append({**event, "id": idx})
+            for t in rows:
+                txs.append((t, item))
+                if t.link_id:
+                    links[t.link_id].append(t)
+    for t, item in sorted(txs, key=lambda pair: pair[0].id):
+        desc = state.get("tx" + str(t.id), {})
+        if desc.get("hidden"):
+            continue
+        other = next((x for x in links[t.link_id] if x.id != t.id), None) if t.link_id else None
+        market = item.category in MARKETS
+        if other and not market and other.trade_type.value in ("BUY", "SELL", "WITHDRAW"):
+            continue
+        e = dict(
+            id=ids[item.id],
+            key=f"t{t.id}",
+            date=str(t.date),
+            type=desc.get("type", t.trade_type.value.title()),
+            amount=float(money(t.price * t.shares)),
+            note=desc.get("note", ""),
+        )
+        if market:
+            e.update(
+                symbol=validated_symbols[item.id],
+                price=float(t.price),
+                units=float(t.shares),
+            )
+        if other:
+            if ids[other.ledger_item_id] == e["id"]:
+                e["internal"] = True
+            else:
+                e["other"] = ids[other.ledger_item_id]
+            if not market:
+                e["type"] = "Transfer"
+        events.append(e)
+    for e in events:
+        if "funding" in e and e["funding"] in ids:
+            e["other"] = ids[e["funding"]]
+    for kind, tickers in symbols.items():
+        for s, dt, price in quote_series(db, kind, tickers):
+            prices[s].append([stamp(dt), price])
+            latest = max(latest or dt, dt)
+    goals = []
+    for g in db.query(Goal).filter_by(user_id=USER).order_by(Goal.id):
+        if (
+            g.linked_item_id in ids
+            and g.goal_type == GoalType.TARGET_BALANCE
+            and g.target_amount > 0
+        ):
+            goals.append([g.title, ids[g.linked_item_id], g.target_amount, "target"])
+    tasks = [
+        [t.title, (t.next_due.date() - today()).days, t.completed, t.id]
+        for t in db.query(ScheduledTask).filter_by(user_id=USER).order_by(ScheduledTask.next_due)
+    ]
+    return dict(
+        accounts=accounts,
+        events=events,
+        quotes=quotes,
+        prices=prices,
+        goals=goals,
+        tasks=tasks,
+        latest=latest.isoformat() + "Z" if latest else None,
+        today=str(today()),
+        preferences=state.get("preferences", {}),
+    )

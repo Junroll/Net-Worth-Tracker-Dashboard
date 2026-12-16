@@ -39,6 +39,8 @@ def update_user_settings(update: SettingsUpdate, db: Session = Depends(get_db)):
         record = UserSettings(user_id=CURRENT_USER_ID, config={})
         db.add(record)
     config = public_settings(record.config)
+    if "dashboard" in record.config:
+        config["dashboard"] = record.config["dashboard"]
     config.update(update.settings.model_dump(exclude_unset=True))
     if "last_market_eval_date" in record.config:
         config["last_market_eval_date"] = record.config["last_market_eval_date"]

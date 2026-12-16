@@ -11,9 +11,21 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
-## [Unreleased]
+## [2.0.0] - 2026-12-16
 
-The redesigned Lumen interface will mark **2.0.0**. The current fixed dashboard is temporary.
+### Added
+
+- Introduced the Portfolio and Bubbles dashboards, account pages, consolidated investments, activity, and account-specific trade panels.
+- Added scrolling account cards with gradual edge blur. Both Lumen marks return to the overview. Hold an account bubble to open its detail page.
+- Saved view selection and switcher visibility independently in local user settings.
+- Added a dashboard API that reads existing account groups, prices, and dated transactions. Linked cash movements and deletions use the ledger's transaction service.
+
+### Changed
+
+- New databases start empty. Removed automatic demo writes, the seed script, and the reset-to-demo endpoint. Existing records are preserved.
+- The frontend proxies API requests to FastAPI. Docker publishes both services on loopback.
+
+## [1.2.0] - 2026-12-16
 
 ### Added
 

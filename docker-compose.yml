@@ -4,7 +4,7 @@ services:
       context: ./src/backend
       dockerfile: Dockerfile
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./src/backend:/app
     environment:
@@ -13,11 +13,13 @@ services:
     command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
   frontend:
+    environment:
+      LUMEN_API: http://backend:8000
     build:
       context: ./src/frontend
       dockerfile: Dockerfile
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     volumes:
       - ./src/frontend:/app
       - /app/node_modules

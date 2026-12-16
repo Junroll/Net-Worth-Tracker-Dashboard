@@ -1,0 +1,73 @@
+let writing=false,revision=0
+async function request(payload){
+ const res=await fetch('/api/dashboard',payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{cache:'no-store'})
+ if(!res.ok){
+  const detail=(await res.json().catch(()=>({}))).detail
+  throw Error(Array.isArray(detail)?detail.map(d=>d.loc.slice(1).join('.')+' '+d.msg).join(', '):detail||'Could not reach the local ledger.')
+ }
+ return res.json()
+}
+function install(data){
+ db=data;A=data.accounts;TODAY=data.today
+ days[4]=Math.max(1,age(TODAY.slice(0,4)+'-01-01'))
+ cache.clear()
+ for(const a of A){
+  a.history=transactions(a.id)
+  a.history.unshift(...a.marks.map(m=>({...m,type:m.symbol?'Buy':'Deposit'})))
+  a.history.sort((a,b)=>a.date.localeCompare(b.date))
+  for(const e of a.history)e.daysAgo=age(e.date)
+ }
+ for(const series of Object.values(db.prices))for(const row of series)row[0]=age(row[0])
+}
+function failure(error){
+ const alert=modal.open&&modal.querySelector('[role=alert]')
+ if(alert){alert.textContent=error.message;alert.scrollIntoView({block:'nearest'});return}
+ show('Ledger unavailable','<p>'+esc(error.message)+'</p>'+act('Reload','location.reload()','rotate-ccw'))
+}
+async function commit(payload,message,destination){
+ if(writing)return
+ writing=true;revision++
+ const key=A[selected]?.key,submit=modal.querySelector('.end button')
+ if(submit)submit.disabled=true
+ try{
+  const result=await request(payload)
+  let fresh
+  try{fresh=await request()}catch{
+   modal.close();throw Error('Change saved. Reload to get the updated ledger before continuing.')
+  }
+  install(fresh)
+  selected=A.findIndex(a=>a.key===key)
+  if(payload.op==='create')destination=result.key
+  if(ticker&&!Object.hasOwn(db.quotes,ticker))ticker=''
+  done(message,destination?A.findIndex(a=>a.key===destination):null)
+  if(['goal','task'].includes(payload.op))nav(4)
+ }catch(err){failure(err)}
+ finally{writing=false;if(submit)submit.disabled=false}
+}
+function transact(e){
+ return commit({...e,op:'transaction',key:A[e.id].key,other:A[e.other]?.key||'',day:e.date},e.type+' recorded',e.symbol&&(ticker&&ticker!==e.symbol||page===3||selected>=0&&selected!==e.id)?A[e.id].key:null)
+}
+async function preferences(bubbles,pinSwitch){
+ if(writing)return false
+ writing=true;revision++
+ try{
+  await request({op:'preferences',bubbles,pinned:pinSwitch})
+  bubbleHome=bubbles;pinned=pinSwitch;return true
+ }catch(err){failure(err);return false}finally{writing=false}
+}
+async function start(){
+ try{
+  install(await request())
+  bubbleHome=!!db.preferences.bubbles;pinned=!!db.preferences.pinned
+  route()
+ }catch(err){failure(err);return}
+ setInterval(async()=>{
+  if(document.hidden||modal.open||writing||locked)return
+  const prev=revision,key=A[selected]?.key
+  try{
+   const fresh=await request()
+   if(prev!==revision||writing||modal.open||locked||A[selected]?.key!==key)return
+   install(fresh);selected=A.findIndex(a=>a.key===key);render()
+  }catch(err){console.warn('Ledger refresh failed',err)}
+ },300000)
+}

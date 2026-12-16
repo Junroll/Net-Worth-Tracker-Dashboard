@@ -11,7 +11,6 @@ from app.services.books import decimal, money, today
 from app.services.market_data import fetch_and_store_historical_data
 from app.services.portfolio import CASH, MARKETS, positions, reconcile
 from app.services.transactions import parse_day, record, refresh, require_item
-from scripts.seed import seed_db
 
 router = APIRouter()
 
@@ -222,13 +221,3 @@ def sync_ledger_totals(db: Session = Depends(get_db)):
         "status": "success",
         "message": f"Synced {len(items)} ledger items with transaction history.",
     }
-
-
-@router.post("/reset", status_code=status.HTTP_200_OK)
-def reset_ledger_to_seed(db: Session = Depends(get_db)):
-    """
-    Clears all ledger items for the current user and regenerates the initial seed data.
-    """
-    delete_all_ledger_items(db)
-    seed_db()
-    return {"message": "Ledger reset to seed state successfully."}

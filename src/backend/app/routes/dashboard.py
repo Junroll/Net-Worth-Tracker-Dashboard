@@ -1,0 +1,400 @@
+"""Account-level mutations. Each request commits all linked entries together."""
+
+from datetime import date, datetime, time
+from decimal import Decimal
+from typing import Literal
+from uuid import uuid4
+from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+from app.database import get_db
+from app.models.user import User
+from app.models.account import Account
+from app.models.goal import Goal, GoalType, TermLength
+from app.models.scheduled_task import ScheduledTask, RecurrenceType
+from app.models.transaction import Transaction, TradeType as T
+from app.models.ledger import LedgerItem, LedgerItemType as K
+from app.services.books import decimal, money, signed, today
+from app.services.dashboard import USER, SYMBOL, check, groups, settings, save_settings, snapshot
+from app.services.portfolio import CASH, MARKETS
+from app.services.transactions import record, remove, parse_day
+from app.routes.ledger import background_fetch_crypto_ticker, background_fetch_ticker
+
+router = APIRouter()
+INV = {
+    "Brokerage",
+    "Roth IRA",
+    "Traditional IRA",
+    "401(k)",
+    "Roth 401(k)",
+    "Crypto",
+    "529 Plan",
+    "Other investment",
+}
+CATEGORIES = {
+    "Checking": K.CASH_CHECKING,
+    "Savings": K.CASH_SAVINGS,
+    "Physical cash": K.CASH_CHECKING,
+    "Other cash": K.CASH_CHECKING,
+    "Loan": K.CUSTOM_LIABILITY,
+    "Other liability": K.CUSTOM_LIABILITY,
+    "Credit card": K.CREDIT_CARD,
+    "Property": K.REAL_ESTATE,
+    "Vehicle": K.VEHICLE,
+    "Money owed to me": K.CUSTOM_ASSET,
+    "Other asset": K.CUSTOM_ASSET,
+}
+
+
+class Command(BaseModel):
+    op: Literal[
+        "create",
+        "edit",
+        "confirm",
+        "transaction",
+        "delete",
+        "preferences",
+        "goal",
+        "task",
+        "complete",
+    ]
+    key: str = ""
+    other: str = ""
+    name: str = Field("", max_length=100)
+    type: str = ""
+    bank: str = Field("", max_length=100)
+    customLabel: str = Field("", max_length=60)
+    apy: float = Field(0, ge=0, allow_inf_nan=False)
+    include: bool = True
+    visible: bool = True
+    remind: int = Field(30, ge=0, le=3650)
+    closed: bool = False
+    day: date = Field(default_factory=today)
+    amount: Decimal = Field(Decimal(0), ge=0, le=10**12, decimal_places=2)
+    stocks: dict[str, tuple[Decimal, Decimal]] = Field(default_factory=dict)
+    symbol: str = ""
+    units: Decimal = Field(Decimal(0), ge=0, le=10**12)
+    price: Decimal = Field(Decimal(0), ge=0, le=10**12)
+    note: str = Field("", max_length=200)
+    internal: bool = False
+    pinned: bool = False
+    bubbles: bool = False
+    task: int = 0
+    completed: bool = False
+
+
+@router.get("")
+def read(db: Session = Depends(get_db)):
+    return snapshot(db)
+
+
+def holding(db, items, key, name, kind, day, **attrs):
+    if key.startswith("a"):
+        attrs["account_id"] = int(key[1:])
+    item = LedgerItem(
+        user_id=USER,
+        category=kind,
+        name=name,
+        value=0,
+        current_price=attrs.get("purchase_price", 1),
+        is_liability=int(kind in {K.CREDIT_CARD, K.CUSTOM_LIABILITY}),
+        attributes=dict(type=kind.value, date_purchased=str(day), **attrs),
+    )
+    db.add(item)
+    db.flush()
+    items.append(item)
+    return item
+
+
+def cash_item(items):
+    rows = [x for x in items if x.category in CASH]
+    check(len(rows) == 1, "Select an account with one cash balance.")
+    return rows[0]
+
+
+def add_trade(db, items, key, typ, s, q, p, day, fund, sell, bg):
+    check(
+        SYMBOL.fullmatch(s) and 0 < q <= 10**12 and 0 < p <= 10**12,
+        "Check the ticker, units and price.",
+    )
+    matches = [
+        x
+        for x in items
+        if x.category in MARKETS and (x.attributes or {}).get("ticker", "").upper() == s
+    ]
+    check(
+        len(matches) <= 1, "Multiple ledger entries share this ticker. Resolve them before trading."
+    )
+    if matches:
+        item = matches[0]
+    else:
+        check(
+            not sell and key.startswith("a"),
+            "Choose a grouped investment account for a new holding.",
+        )
+        kind = K.CRYPTO if typ == "Crypto" else K.EQUITY
+        item = holding(db, items, key, s, kind, day, ticker=s, holdings=0, purchase_price=float(p))
+        bg.add_task(
+            background_fetch_crypto_ticker if kind == K.CRYPTO else background_fetch_ticker, s
+        )
+    return record(db, item, T.SELL if sell else T.BUY, q, p, day, fund)
+
+
+def revalue(item, events):
+    attrs = item.attributes or {}
+    opening = attrs.get("lumen_opening", item.value)
+    value = decimal(opening)
+    for e in sorted(events, key=lambda x: x["date"]):
+        amt = decimal(e["amount"])
+        if e["type"] == "Valuation":
+            value = amt
+        elif e["type"] in ("Charge", "Borrow"):
+            value += amt
+        else:
+            value -= amt
+        check(value >= 0, "This change would leave a negative balance on " + e["date"])
+    item.attributes = {**attrs, "lumen_opening": opening, "lumen_events": events}
+    item.value = float(value)
+
+
+def erase(db, state, by_key, key):
+    if key.startswith("t") and key[1:].isdigit():
+        tx = (
+            db.query(Transaction)
+            .join(LedgerItem)
+            .filter(LedgerItem.user_id == USER, Transaction.id == int(key[1:]))
+            .first()
+        )
+        check(
+            tx is not None and not state.get("tx" + str(tx.id), {}).get("hidden"),
+            "Transaction unavailable.",
+        )
+        related = (
+            [tx]
+            if not tx.link_id
+            else db.query(Transaction)
+            .join(LedgerItem)
+            .filter(LedgerItem.user_id == USER, Transaction.link_id == tx.link_id)
+            .all()
+        )
+        for row in related:
+            state.pop("tx" + str(row.id), None)
+        remove(db, tx)
+        return
+    for items in by_key.values():
+        for item in items:
+            events = list((item.attributes or {}).get("lumen_events", []))
+            for e in events:
+                if e["key"] != key:
+                    continue
+                if "cashTx" in e:
+                    tx = (
+                        db.query(Transaction)
+                        .join(LedgerItem)
+                        .filter(
+                            LedgerItem.user_id == USER,
+                            Transaction.id == e["cashTx"],
+                            Transaction.ledger_item_id == e["funding"],
+                        )
+                        .first()
+                    )
+                    check(
+                        tx and state.get("tx" + str(tx.id), {}).get("hidden") == key,
+                        "Linked transaction unavailable.",
+                    )
+                    state.pop("tx" + str(tx.id))
+                    remove(db, tx)
+                events.remove(e)
+                revalue(item, events)
+                return
+    raise HTTPException(404, "Transaction unavailable.")
+
+
+@router.post("")
+def write(c: Command, bg: BackgroundTasks, db: Session = Depends(get_db)):
+    try:
+        key = apply(db, c, bg)
+        db.commit()
+        return {"key": key}
+    except Exception:
+        db.rollback()
+        raise
+
+
+def apply(db, c, bg):
+    # Initialize only an empty local owner on the first explicit write.
+    if not db.get(User, USER):
+        db.add(User(id=USER))
+        db.flush()
+    row, state = settings(db)
+    parents, by_key = groups(db)
+    key = c.key
+    if c.op not in ("create", "preferences", "delete", "task", "complete"):
+        check(key in by_key, "Account unavailable. Refresh the dashboard.")
+    items = by_key.get(key, [])
+    meta = dict(state.get(key, {}))
+    if c.op in ("create", "edit", "task", "goal"):
+        check(c.name.strip(), "Enter a name.")
+    if c.op == "preferences":
+        state["preferences"] = {"bubbles": c.bubbles, "pinned": c.pinned}
+    elif c.op == "delete":
+        erase(db, state, by_key, key)
+    elif c.op == "task":
+        db.add(
+            ScheduledTask(
+                title=c.name,
+                user_id=USER,
+                recurrence=RecurrenceType.ONE_TIME,
+                next_due=datetime.combine(c.day, time.min),
+            )
+        )
+    elif c.op == "complete":
+        task = db.query(ScheduledTask).filter_by(user_id=USER, id=c.task).first()
+        check(task, "Task unavailable.")
+        task.completed = c.completed
+    elif c.op == "goal":
+        check(items and c.amount > 0, "Choose a funded account and a positive target.")
+        db.add(
+            Goal(
+                user_id=USER,
+                title=c.name,
+                goal_type=GoalType.TARGET_BALANCE,
+                term_length=TermLength.LONG_TERM,
+                target_amount=float(c.amount),
+                target_date=datetime.combine(c.day, time.min),
+                linked_item_id=items[0].id,
+            )
+        )
+    elif c.op in ("create", "edit"):
+        if c.op == "create":
+            day = parse_day(c.day)
+            check(c.type in INV or c.type in CATEGORIES, "Unknown account type.")
+            check(not c.stocks or c.type in INV, "Choose an investment account.")
+            if c.type in INV:
+                parent = Account(user_id=USER, name=c.name)
+                db.add(parent)
+                db.flush()
+                key = f"a{parent.id}"
+                kind = K.CASH_CHECKING
+            else:
+                kind = CATEGORIES[c.type]
+            item = holding(db, items, key, c.name, kind, day, institution=c.bank, apy=c.apy)
+            if c.type not in INV:
+                key = f"i{item.id}"
+            if kind in CASH:
+                if c.amount:
+                    record(db, item, T.DEPOSIT, c.amount, 1, day, opening=True)
+            else:
+                item.value = float(c.amount)
+            for s, (units, price) in c.stocks.items():
+                add_trade(db, items, key, c.type, s, units, price, day, None, False, bg)
+            meta = {"type": c.type, "start": str(day), "checked": str(today())}
+        else:
+            (parents.get(key) or items[0]).name = c.name
+        meta.update(
+            bank=c.bank,
+            customLabel=c.customLabel,
+            include=c.include,
+            visible=c.visible,
+            remind=c.remind,
+            closed=(meta.get("closed") or str(today())) if c.closed else None,
+        )
+        state[key] = meta
+    elif c.op == "confirm":
+        state[key] = {**meta, "checked": str(today())}
+    else:
+        day = parse_day(c.day)
+        check(
+            not meta.get("closed") and str(day) >= meta.get("start", ""),
+            "Check the account opening or closing date.",
+        )
+        check(c.amount > 0 or c.type == "Valuation", "Enter a positive amount.")
+        if (
+            key in parents
+            and not any(i.category in CASH for i in items)
+            and (c.internal or c.type in ("Deposit", "Withdraw"))
+        ):
+            holding(db, items, key, parents[key].name, K.CASH_CHECKING, day)
+        fund = None
+        if c.internal:
+            fund = cash_item(items).id
+        if c.other:
+            check(
+                c.other != key and c.other in by_key and not state.get(c.other, {}).get("closed"),
+                "Choose another active account.",
+            )
+            fund = cash_item(by_key[c.other]).id
+        if c.type in ("Buy", "Sell"):
+            check(money(c.units * c.price) == c.amount, "Units and price do not match the total.")
+            typ = meta.get("type") or (
+                "Crypto" if any(i.category == K.CRYPTO for i in items) else "Brokerage"
+            )
+            tx = add_trade(
+                db, items, key, typ, c.symbol, c.units, c.price, day, fund, c.type == "Sell", bg
+            )
+        elif any(i.category in CASH for i in items):
+            item = cash_item(items)
+            check(
+                c.type in ("Transfer", "Deposit", "Interest", "Withdraw", "Valuation"),
+                "Choose a cash transaction.",
+            )
+            amount = c.amount
+            if c.type == "Valuation":
+                rows = db.query(Transaction).filter_by(ledger_item_id=item.id).all()
+                amount -= (
+                    sum(signed(t) for t in rows if t.date <= day) if rows else decimal(item.value)
+                )
+                check(amount, "Balance already matches. Use Confirm balance.")
+            tx = record(
+                db,
+                item,
+                T.WITHDRAW if c.type in ("Transfer", "Withdraw") or amount < 0 else T.DEPOSIT,
+                abs(amount),
+                1,
+                day,
+            )
+            if c.type == "Transfer":
+                check(c.other, "Select a destination.")
+                dest = cash_item(by_key[c.other])
+                paired = record(db, dest, T.DEPOSIT, amount, 1, day)
+                paired.link_id = tx.link_id = uuid4().hex
+        else:
+            check(len(items) == 1 and items[0].category not in MARKETS, "Invalid account type.")
+            item = items[0]
+            check(
+                c.type
+                in (
+                    {"Charge", "Borrow", "Payment", "Valuation"}
+                    if item.is_liability
+                    else {"Repayment", "Valuation"}
+                ),
+                "Invalid balance change.",
+            )
+            e = dict(
+                type=c.type,
+                amount=float(c.amount),
+                date=str(day),
+                note=c.note,
+                key="m" + uuid4().hex,
+            )
+            if c.other and c.type in ("Payment", "Repayment"):
+                side = record(
+                    db,
+                    cash_item(by_key[c.other]),
+                    T.WITHDRAW if c.type == "Payment" else T.DEPOSIT,
+                    c.amount,
+                    1,
+                    day,
+                )
+                e.update(cashTx=side.id, funding=fund)
+                state["tx" + str(side.id)] = {"hidden": e["key"]}
+            revalue(item, [*(item.attributes or {}).get("lumen_events", []), e])
+            tx = None
+        if tx is not None:
+            info = {"note": c.note}
+            if c.type == "Interest":
+                info["type"] = "Interest"
+            state["tx" + str(tx.id)] = info
+        state[key] = {**meta, "checked": str(today())}
+    save_settings(db, row, state)
+    return key

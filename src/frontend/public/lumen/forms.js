@@ -1,0 +1,166 @@
+const input=(label,n,v='',type='text',attr='required')=>`<label>${label}<input name="${n}" type="${type}" value="${esc(v)}" ${attr}></label>`
+const money=(label,n,v='',min=0)=>input(label,n,v,'number',`required step=".01" min="${min}" max="999999999"`)
+
+const pick=(label,n,opts,v,attr='')=>`<label>${label}<select name="${n}" ${attr}>${options(opts,v)}</select></label>`
+const check=(label,n,v)=>`<label class="check"><input type="checkbox" name="${n}" ${v?'checked':''}>${label}</label>`
+const accountOptions=list=>list.map(a=>[a.id,a.name+(a.bank?' · '+a.bank:typeLabel(a)!==a.name?' · '+typeLabel(a):'')])
+const listNames=arr=>arr.map(n=>[n,n])
+const field=n=>modal.querySelector('[name="'+n+'"]')
+function drawer(label,html,submit,cb){
+ modal.className='drawer'
+ modal.innerHTML=`<div class="between"><h2>${label}</h2>${act('Close','modal.close()','x','squared')}</div><form>${html}<div role="alert"></div><div class="end"><button class="primary">${submit}</button></div></form>`
+ if(!modal.open)modal.showModal()
+ modal.scrollTop=0;paint()
+ modal.querySelector('form').onsubmit=e=>{
+ e.preventDefault()
+ try{cb(Object.fromEntries(new FormData(e.target)))}catch(err){modal.querySelector('[role=alert]').textContent=err.message}
+ }
+}
+function done(msg,dest){
+ modal.close()
+ if(dest!=null){if(location.hash==='#Accounts/'+A[dest].key)render();else nav(1,dest)}
+ else render()
+ $('.toast')?.remove();let el=document.createElement('div');el.className='toast';el.role='status';el.textContent=msg;document.body.append(el);setTimeout(()=>el.remove(),3000)
+}
+function quick(){
+ let el=$('#createMenu')
+ if(!el){
+ el=document.createElement('div');el.id='createMenu';el.popover='auto';document.body.append(el)
+ el.innerHTML=[['Transaction','arrow-left-right',"trade(selected,'',ticker)"],['Account','wallet','create()'],['Holding','chart-candlestick',"trade(inv(A[selected]||{})?selected:-1,'Buy')"],['Asset','house',"create('asset')"],['Liability','credit-card',"create('liability')"],['Goal','target','plan(true)'],['Task','calendar','plan(false)']].map(([n,i,js])=>act(n,'this.parentElement.hidePopover();'+js,i)).join('')
+ paint()
+ }
+ el.togglePopover()
+}
+function actions(id){
+ const a=A[id]
+ show(esc(a.name),(inv(a)?act('Trade',`trade(${id},'Buy')`,'arrow-left-right')+act('Manage cash',`cashFlow(${id})`,'wallet'):types(a).map(t=>act(t,`trade(${id},'${t}')`,'plus')).join(''))+act('Settings','manage('+id+')','settings-2'))
+}
+function types(a){return inv(a)?['Buy','Sell','Deposit','Withdraw']:cash(a)?['Deposit','Withdraw','Transfer','Interest','Valuation']:debt(a)?[a.type==='Loan'?'Borrow':'Charge','Payment','Valuation']:a.type==='Money owed to me'?['Repayment','Valuation']:['Valuation']}
+function cashFlow(id){trade(id,'Deposit','',true)}
+function trade(id=-1,kind='',sym='',cashOnly=false){
+ if(sym&&!kind)kind='Buy'
+
+ const owns=a=>book(a).rows.some(h=>h.s===sym)
+ const crypto=sym&&(titles[sym]?['BTC','ETH'].includes(sym):live().some(a=>a.type==='Crypto'&&owns(a)))
+ const list=live().filter(a=>cashOnly?a.id===id:(!kind||types(a).includes(kind))&&(!sym||owns(a)||(a.type==='Crypto')===crypto))
+ if(sym)list.sort((a,b)=>Number(owns(b))-Number(owns(a)))
+ if(!list.length)return show('No eligible account',act('Create account','create()','plus','primary'))
+ const chosen=list.find(a=>a.id===id)||list[0]
+ drawer(cashOnly?'Manage cash':sym?'Trade '+esc(sym):kind==='Buy'?'Trade':'Record transaction',pick('Account','id',accountOptions(list),chosen.id)+'<div id="entry"></div><div id="preview"></div>','Save transaction',d=>{
+ let a=A[+d.id],e={id:a.id,type:d.type,amount:round(+d.amount),date:d.date,note:d.note.trim()}
+ if(d.symbol){
+ e.symbol=symbol(d.symbol);e.price=+d.price;e.units=qty(+d.units)
+ if(!e.units||!e.price||Math.abs(round(e.units*e.price)-e.amount)>.009)throw Error('Check the quantity, price and total.')
+ }
+ if(d.other==='internal')e.internal=true
+ else if(d.other&&d.other!=='-1')e.other=+d.other
+ if(d.type==='Transfer'&&e.other==null)throw Error('Create another cash account first.')
+ transact(e)
+ })
+ function entry(){
+ const a=A[+field('id').value],b=book(a)
+ const trading=inv(a)&&!cashOnly
+ const sides=trading?['Buy','Sell']:cashOnly?['Deposit','Withdraw']:null
+ const allowSell=!!(sym?owns(a):b.rows.length)
+ const initialSide=kind==='Sell'&&!allowSell?'Buy':sides?.includes(kind)?kind:sides?.[0]
+ $('#entry').innerHTML=(sides?`<div class="sides" role="group" aria-label="${trading?'Trade direction':'Cash movement'}"><input type="hidden" name="type" value="${initialSide}">${sides.map(t=>`<button type="button" data-side="${t}" ${t==='Sell'&&!allowSell?'disabled title="No units held in this account"':''}>${t}</button>`).join('')}</div>`:pick('Transaction','type',listNames(types(a)),kind))+'<div id="specific"></div>'
+ field('type').onchange=fields
+ $('#entry').querySelectorAll('[data-side]').forEach(btn=>btn.onclick=()=>{
+ if(btn.dataset.side===field('type').value)return
+ const prior=Object.fromEntries(new FormData(modal.querySelector('form')))
+ field('type').value=btn.dataset.side;fields()
+ const same=!trading||field('symbol').value===prior.symbol
+ for(const key of ['note','date','price','units','amount','other']){
+ if(!field(key)||!(key in prior)||(!same&&!['note','date'].includes(key)))continue
+ field(key).value=prior[key]
+ if(key==='date')syncCalendar(field(key))
+ }
+ field('amount').dispatchEvent(new Event('input',{bubbles:true}))
+ })
+ function fields(){
+ let t=field('type').value,isTrade=['Buy','Sell'].includes(t),sell=t==='Sell',funding=live().filter(x=>cash(x)&&x!==a)
+ $('#entry').querySelectorAll('[data-side]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.side===t)))
+ modal.querySelector('.end button').textContent=sides?'Record '+t.toLowerCase():'Save transaction'
+ const previous=field('symbol')?.value.toUpperCase()
+ let initial=sym||(previous&&(!sell||b.rows.some(h=>h.s===previous))?previous:sell?b.rows[0]?.s:'')||''
+ let security=sym?`<input type="hidden" name="symbol" value="${esc(sym)}"><div class="instrument"><strong>${esc(sym)}</strong><small>${num(b.rows.find(r=>r.s===sym)?.units||0)} units held</small></div>`:sell?pick('Holding','symbol',b.rows.map(h=>[h.s,h.s+' · '+num(h.units)+' held']),initial,'required'):searchField('Ticker','symbol',initial,'VOO',12)
+ $('#specific').innerHTML=(isTrade?security+'<div class="pair">'+input('Price per unit ($)','price',db.quotes[initial]||'','number','step="any" min="0.00000001" required')+input('Units','units','','number','step="any" min="0.0000000001" required')+'</div>':'')+money(t==='Valuation'?'Current value ($)':'Amount ($)','amount',t==='Valuation'?b.value:'',t==='Valuation'?0:.01)+dateField()+
+ (isTrade||['Transfer','Payment','Repayment'].includes(t)?pick(sell?'Sale proceeds to':['Transfer','Repayment'].includes(t)?'Deposit into':'Pay from','other',[...(t==='Transfer'?[]:[[-1,'External / untracked']]),...(isTrade?[['internal','Cash in '+a.name]]:[]),...accountOptions(funding)],-1,'required'):'')+input('Note (optional)','note','','text','maxlength="70" placeholder="Add a description"')
+ let last='units',computed='units'
+ function preview(changed){
+ let price=field('price'),units=field('units'),amount=field('amount')
+ let content=''
+ if(isTrade){
+ let s=field('symbol').value.trim().toUpperCase(),h=b.rows.find(x=>x.s===s)||{units:0,basis:0}
+ if(changed==='symbol')price.value=Object.hasOwn(db.quotes,s)?db.quotes[s]:''
+ if(changed==='price'||changed==='symbol')computed=''
+ if(changed==='amount'||changed==='units')last=changed
+ if((!+price.value||computed==='price')&&+units.value&&+amount.value&&changed!=='price'){
+ price.value=qty(+amount.value/+units.value);computed='price'
+ }else if(+price.value){
+ if(last==='amount')units.value=+amount.value?qty(+amount.value/+price.value):''
+ else amount.value=+units.value?round(+price.value*+units.value):''
+ }
+ const after=qty(h.units+(sell?-1:1)*+units.value)
+ content=`<small>Enter two values to calculate the third. Use the execution price.</small><p>Units now <b>${num(h.units)}</b></p><p>After trade <b>${num(after)}</b></p>`
+ if(after>0)content+=`<p>Average cost <b>${usd(sell?h.basis/h.units:(h.basis+Number(amount.value))/after)}</b></p>`
+ if(sell&&h.units)content+=`<p>Estimated realized gain ${signed(+amount.value-h.basis/h.units*+units.value)}</p>`
+ if(field('other')?.value==='internal')content+=`<p>Cash after trade <b>${usd(b.funds+(sell?1:-1)*+amount.value)}</b></p>`
+ if(field('other')?.value>=0)content+=`<p>Cash after trade <b>${usd(book(A[+field('other').value]).funds+(sell?1:-1)*+amount.value)}</b></p>`
+ }else content=`<p>Current ${inv(a)?'cash':'balance'} <b>${usd(b.funds)}</b></p>`
+ $('#preview').innerHTML=content
+ }
+ $('#specific').oninput=e=>preview(e.target.name);preview('symbol')
+ }
+ fields()
+ }
+ field('id').onchange=entry;entry()
+}
+function symbol(v){v=v.trim().toUpperCase();if(!Object.hasOwn(db.quotes,v)&&!/^[A-Z][A-Z0-9.-]{0,11}$/.test(v))throw Error('Enter a ticker using letters, numbers, dots or hyphens.');return v}
+function visibility(a){return check('Include in net worth','include',a.include)+check('Show on overview','visible',a.visible)+pick('Review balance every','remind',[[0,'Never'],[30,'30 days'],[90,'90 days'],[180,'6 months'],[365,'Year']],a.remind)}
+function create(group='account'){
+ const initial=group==='liability'?liabilityTypes:group==='asset'?assetTypes:accountTypes
+ const tracking=[['Other investment','Investments and cash'],['Other cash','Cash balance'],['Other asset','Manual asset value'],['Other liability','Debt balance']]
+ drawer('New '+group,pick('Type','kind',listNames(initial),initial[0])+'<div id="customType"></div>'+input('Name','name','','text','required maxlength="38"')+'<div id="attributes"></div>'+dateField('Opening date')+'<div id="preferences"></div>','Create',d=>{
+ const a={id:A.length,name:d.name.trim(),type:d.tracking||d.kind,customLabel:d.customLabel?.trim()||'',bank:d.bank?.trim()||'',start:d.date,opening:+d.amount,checked:TODAY,include:!!d.include,visible:!!d.visible,remind:+d.remind,apy:+d.apy||0,stocks:{}}
+ if(!a.name||A.some(x=>x.name.toLowerCase()===a.name.toLowerCase()))throw Error('Choose a distinct account name.')
+ for(let row of modal.querySelectorAll('.initial')){
+ let [s,q,p]=[...row.querySelectorAll('input')].map(x=>x.value)
+ if(!s&&!q&&!p)continue
+ s=symbol(s);if(!+q||!+p||+q>1e10||+p>1e10||a.stocks[s])throw Error('Enter one complete row per ticker.')
+ a.stocks[s]=[+q,+p]
+ }
+ commit({...a,op:'create',day:a.start,amount:a.opening},'Created '+a.name)
+ })
+ function rebuild(){
+ let a={type:field('tracking')?.value||field('kind').value}
+ $('#attributes').innerHTML=(inv(a)||cash(a)&&a.type!=='Physical cash'||debt(a)?institutionField():'')+money(inv(a)?'Uninvested cash ($)':debt(a)?'Outstanding balance ($)':'Starting value ($)','amount',0)+(a.type==='Savings'?money('APY (%)','apy',0):'')+(inv(a)?'<div id="opening"></div><button type="button" class="sub" onclick="openingRow()">+ Add opening holding</button><p class="info">Use the original average price for cost basis. Until market prices arrive, Lumen uses the opening price.</p>':'')
+ $('#preferences').innerHTML=visibility({include:a.type!=='Money owed to me',visible:group==='account',remind:inv(a)?90:assetTypes.includes(a.type)?180:30})
+ }
+ field('kind').onchange=()=>{
+  const custom=field('kind').value==='Other'
+  $('#customType').innerHTML=custom?input('Custom type (optional)','customLabel','','text','maxlength="38" placeholder="e.g. 403(b)"')+pick('Track as','tracking',tracking,'Other investment'):''
+  if(custom)field('tracking').onchange=rebuild
+  rebuild()
+ }
+ rebuild()
+}
+function openingRow(){
+ $('#opening').insertAdjacentHTML('beforeend','<div class="initial">'+input('Ticker','sym')+input('Units','qty','','number','step="any" min=".00000001"')+input('Avg. price','price','','number','step="any" min=".00000001"')+'<button type="button" aria-label="Remove row" onclick="this.parentElement.remove()">×</button></div>')
+}
+function manage(id=selected){
+ let a=A[id]
+ drawer('Account settings',(a.type.startsWith('Other ')?input('Custom type (optional)','customLabel',a.customLabel||'','text','maxlength="38"'):'')+input('Name','name',a.name,'text','required maxlength="38"')+institutionField(a.bank)+visibility(a)+(a.closed?'<p>Archived accounts retain their history.</p>':'<p>Archiving removes the current balance from totals starting today. History before today stays intact.</p>')+check('Archived','closed',a.closed),'Save changes',d=>{
+ if(!d.name.trim()||A.some(x=>x!==a&&x.name.toLowerCase()===d.name.trim().toLowerCase()))throw Error('Choose a distinct name.')
+ commit({op:'edit',key:a.key,name:d.name.trim(),customLabel:d.customLabel?.trim()||'',bank:d.bank.trim(),visible:!!d.visible,include:!!d.include,remind:+d.remind,closed:!!d.closed},'Settings saved')
+ })
+}
+function plan(isGoal){
+ if(isGoal&&!live().some(a=>!debt(a)))return create()
+ drawer(isGoal?'New goal':'New task',input('Name','name','','text','maxlength="40" required')+(isGoal?pick('Track balance of','account',accountOptions(live().filter(a=>!debt(a))),2,'required')+money('Target ($)','amount','',1)+dateField('Target date',ago(-365),true):dateField('Due date',TODAY,true)),'Save',d=>{
+ if(!d.name.trim())throw Error('Enter a name.')
+ commit({op:isGoal?'goal':'task',key:A[d.account]?.key||'',amount:+d.amount||0,name:d.name.trim(),day:d.date},'Saved')
+ })
+}
+document.onkeydown=e=>{if(!modal.open&&(e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();quick()}}
+start()

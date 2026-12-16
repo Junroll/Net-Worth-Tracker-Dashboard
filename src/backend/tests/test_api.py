@@ -279,3 +279,55 @@ def test_intraday_uses_daily_position_and_carries_prior_quotes(api, monkeypatch)
     db.commit()
     series = client.get("/api/market/equities/total-history?timeframe=1D").json()["history"]
     assert [point["close"] for point in series] == [420, 450]
+
+
+def test_dashboard_no_seed_and_preferences(api):
+    client, db = api
+    assert client.get('/api/dashboard').json()['accounts'] == []
+    assert client.post('/api/ledger/reset').status_code in (404,405)
+    assert client.post('/api/dashboard', json=dict(op='preferences',bubbles=True,pinned=False)).is_success
+    client.post('/api/settings/',json={'settings':{'allowDuplicates':False}})
+    data=client.get('/api/dashboard').json()
+    assert not data['accounts']
+    assert data['preferences']=={'bubbles':True,'pinned':False}
+
+
+def test_dashboard_linked_trade_and_delete(api,monkeypatch):
+    client, db=api
+    monkeypatch.setattr('app.routes.dashboard.background_fetch_ticker',lambda symbol:None)
+    def write(**fields):
+        res=client.post('/api/dashboard',json=fields)
+        assert res.is_success,res.text
+        return res.json()['key']
+    cash=write(op='create',type='Checking',name='Checking',amount=100)
+    group=write(op='create',type='Roth 401(k)',name='Retirement',stocks={'ABC':[1,12]})
+    write(op='transaction',type='Buy',key=group,other=cash,amount=25,units=2,price=12.5,symbol='ABC')
+    data=client.get('/api/dashboard').json()
+    assert len(data['accounts'])==2
+    tx=next(e for e in data['events'] if 'other' in e)
+    assert data['accounts'][tx['other']]['key']==cash
+    assert data['accounts'][tx['id']]['key']==group
+    assert tx['amount']==25
+    write(op='delete',key=tx['key'])
+    assert len(client.get('/api/dashboard').json()['events'])==2
+    write(op='transaction',key=group,type='Deposit',amount=4)
+    res=client.post('/api/dashboard',json=dict(op='transaction',type='Buy',key=group,internal=True,amount=15,units=1,price=15,symbol='ABC'))
+    assert res.status_code==409
+    assert len(client.get('/api/dashboard').json()['events'])==3
+
+
+def test_dashboard_payment_and_rollback(api):
+    client,_=api
+    def command(**fields):
+        res=client.post('/api/dashboard',json=fields)
+        assert res.is_success,res.text
+        return res.json()['key']
+    cash=command(op='create',type='Savings',name='Savings',amount=100)
+    debt=command(op='create',type='Credit card',name='Credit',amount=60)
+    command(op='transaction',type='Payment',key=debt,other=cash,amount=10)
+    data=client.get('/api/dashboard').json()
+    assert len(data['events'])==2
+    payment=next(e for e in data['events'] if e['type']=='Payment')
+    command(op='delete',key=payment['key'])
+    assert len(client.get('/api/dashboard').json()['events'])==1
+    assert next(i for i in client.get('/api/ledger/').json() if i['name']=='Credit')['value']==60

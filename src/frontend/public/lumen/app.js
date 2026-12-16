@@ -1,0 +1,209 @@
+const $=s=>document.querySelector(s), icon=n=>'<i data-lucide="'+n+'"></i>', usd=(v,d=2)=>v.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:d,maximumFractionDigits:d}),pages=['Overview','Accounts','Investments','Activity','Goals'],icons=['house','wallet','chart-no-axes-combined','arrow-left-right','target'],colors=['#b5a1ff','#79c7ff','#62dfbf','#ffc080'],ranges=['1D','1W','1M','6M','YTD','1Y','5Y','15Y'],days=[1,7,30,183,1,365,1825,5475],sum=a=>a.reduce((x,y)=>x+y,0),paint=()=>lucide.createIcons({nameAttr:'data-lucide'} ),modal=$('dialog')
+const logo='<button class="logo" aria-label="Lumen overview" onclick="nav(0)"><svg viewBox="0 0 32 48" fill="none"><defs><linearGradient id="brand" x1="0%" x2="80%" y1="15%" y2="95%"><stop stop-color="#15dfbb"/><stop offset=".52" stop-color="#168cf7"/><stop offset="1" stop-color="#8c3ce7"/></linearGradient></defs><path stroke="url(#brand)" stroke-width="2.7" d="M16 3V25L28.6 15 23 9.5 16 21M21 8L16 2.8 10 9V22L3 15 7 11 M2.5 21V35L13.5 45V35Q13.5 30 9 27ZM3 35L8 30 M29.5 21V35L18.5 45V35Q18.5 30 23 27ZM29 35L24 30"/></svg><span>Lumen</span></button>'
+const dateAt=(i,year=false)=>new Date(Date.parse(TODAY)-Math.round((1-i)*days[period])*86400000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:year?'numeric':undefined,timeZone:'UTC'})
+let orbit=[],bubbleHome=false
+const targets=[]
+let bubble=false,selected=-1,period=2,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,added=[],locked=false
+const tones=[colors[0],colors[1],colors[2],'#ffa4bb',colors[3]]
+const button=(action,inner,label,cls='')=>`<button class="${cls}" onclick="${action}" aria-label="${label}">${inner}</button>`
+const tile=(i,c)=>`<span class="tile" style="--c:${c}">${icon(i)}</span>`
+const badge=(n,i)=>button(`nav(${i})`,icon(icons[i])+`<span>${n}</span>`,n,i===page?'active':'')
+function shell(){
+ $('aside').innerHTML=logo+`<nav>${pages.map(badge).join('')}</nav>${button('quick()',icon('plus')+'<span>Quick add</span>','Quick add','plus')}`
+ const switcher=`<div class="modes">${button('mode(false)',icon('chart-spline')+'Portfolio','Portfolio',bubbleHome?'':'active')}${button('mode(true)',icon('orbit')+'Bubbles','Bubbles',bubbleHome?'active':'')}</div>`
+ $('header').innerHTML=`<strong><button class="wordmark" onclick="nav(0)">Lumen</button></strong>${pinned?switcher:''}<div class="tools"><button class="bell" popovertarget="notifications" aria-label="Notifications">${icon('bell')}</button><button class="avatar" popovertarget="profile" aria-label="Profile and settings">L</button></div>
+ <div id="notifications" popover aria-label="Notifications"><h2>Notifications</h2>${alerts()}</div>
+ <div id="profile" popover>
+ <div class="person"><div class="avatar">L</div><div>Lumen<small>Local portfolio</small></div></div>
+ <div class="label">Dashboard view</div>
+ ${['Portfolio','Bubbles'].map((n,i)=>button('mode('+!!i+')',icon(i?'orbit':'chart-spline')+n+(i?'<em>Experimental</em>':'')+((!!i===bubbleHome)?icon('check'):''),n,!!i===bubbleHome?'current':'')).join('')}
+ <label class="pin"><span>Pin view switcher<small>Show both views at the top</small></span><input type="checkbox" role="switch" onchange="pin(this.checked)" ${pinned?'checked':''}></label>
+ </div>`
+}
+let pinned=false,physics=null
+async function pin(v){
+ if(!await preferences(bubbleHome,v))return
+ shell();paint()
+ $('.avatar').focus()
+}
+function pathFor(vals,h,w,lo,hi){
+ let pts=vals.map((v,k)=>[w*k/(vals.length-1),h*(hi-v)/(hi-lo)])
+ let s='M'+pts[0].join(' ')
+ for(let i=1;i<pts.length;i++){
+ let a=pts[i-1],b=pts[i],x=(b[0]-a[0])*.32
+ s+=` C${a[0]+x} ${a[1]} ${b[0]-x} ${b[1]} ${b[0]} ${b[1]}`
+ }return s
+}
+function spark(j){
+ let a=Array.from({length:42},(_,k)=>balance(k/41,j))
+ return `<svg class="spark" viewBox="0 0 120 32" preserveAspectRatio="none"><path d="${pathFor(a,28,120,Math.min(...a),Math.max(...a)+.00001)}" stroke="currentColor" stroke-width="1.65" fill="none" vector-effect="non-scaling-stroke"/></svg>`
+}
+function shortRanges(){return page===2||selected>=0&&inv(A[selected])}
+function rangeButtons(){return `<div class="ranges">${ranges.map((n,k)=>k<2&&!shortRanges()?'':button('range('+k+')',n,n,k===period?'active':'')).join('')}</div>`}
+function range(k){
+ if(!bubble){period=k;render();return}
+ period=k
+ $('.ranges').outerHTML=rangeButtons()
+ document.querySelectorAll('.satellites:not(.wishes) .spark').forEach((el,i)=>el.outerHTML=spark(orbit[i].id))
+ updateBubbleBody();draw();paint()
+}
+function draw(){
+ let p=$('.plot'),n=Math.min(days[period],240),a=Array.from({length:n+1},(_,i)=>seriesAt(i/n)),low=Math.min(...a),high=Math.max(...a),unit=(high-low)/4
+ let overlays=[]
+ if(!page&&selected<0)for(const kind of extras){
+ let values=a.map((_,i)=>totalAt(Math.round((1-i/n)*days[period]),kind))
+ overlays.push([kind,values]);low=Math.min(low,...values);high=Math.max(high,...values)}
+ unit=(high-low)/4
+ if(high-low<.01){let padding=Math.max(.1,Math.abs(high)*.04);high+=padding;low-=padding;unit=(high-low)/4}
+ let step=[.01,.05,.1,.25,.5,1,2,5,10,20,25,50,100,200,250,500,1000,1500,2000,2500,3000,4000,5000,7500,10000,12500,15000].find(v=>v>=unit)||Math.ceil(unit/10000)*10000
+ let lo=Math.floor(low/step)*step,hi=Math.ceil(high/step)*step
+ if(hi===lo){hi+=step;lo-=step}
+ let line=pathFor(a,300,1100,lo,hi),axes='',grid=''
+ for(let tick=0;tick<=Math.round((hi-lo)/step);tick++){let v=round(lo+tick*step)
+ let y=100*(hi-v)/(hi-lo)
+ axes+=`<span class="axis" style="top:${y}%">${Math.abs(v)>=1000000?'$'+round(v/1000000)+'m':Math.abs(v)>=1000?'$'+round(v/1000)+'k':usd(v,step<1?2:0)}</span>`
+ grid+=`<path d="M0 ${y*3}H1100" stroke="#bebce51e" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`
+ }
+ p.innerHTML=`${axes}<svg class="graph" viewBox="0 0 1100 300" preserveAspectRatio="none"><defs><linearGradient id="shade" x2="0" y2="100%"><stop stop-color="var(--accent)" stop-opacity=".32"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>${grid}${overlays.map(([kind,v])=>`<path d="${pathFor(v,300,1100,lo,hi)}" fill="none" stroke="${kind==='Assets'?'#63dbb4':'#fb8290'}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>`).join('')}<path class="fill" d="${line} V300H0Z" fill="url(#shade)"/><path class="trace" d="${line}" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke" fill="none"/></svg><div class="guide"></div><div class="point"></div><div class="tip"></div><div class="dates">${Array.from({length:period===0?2:7},(_,i)=>'<span>'+(period>=6?ago(Math.round((1-i/6)*days[period])).slice(0,4):dateAt(period===0?i:i/6))+'</span>').join('')}</div>`
+ let index=n
+ function set(k){
+ index=Math.min(n,Math.max(0,k))
+ let v=a[index],delta=v-a[0],sign=delta<0?'−':'+',x=100*index/n
+ $('.number').textContent=usd(v)
+ $('.gain').innerHTML=`<b style="color:${delta<0?'#ffa5bb':'#69dfb8'}">${sign}${usd(Math.abs(delta))} ${a[0]>0?`(${sign}${Math.abs(100*delta/a[0]).toFixed(2)}%)`:""}</b> <span>${index===n?['past day','past week','past month','past 6 months','year to date','past year','past 5 years','past 15 years'][period]:'since '+dateAt(0)}</span>`
+ $('.point').style.cssText=`left:${x}%;top:${100*(hi-v)/(hi-lo)}%`
+ $('.guide').style.cssText=`left:${x}%;opacity:${index===n?0:1}`
+ $('.tip').style.cssText=`left:clamp(50px,${x}%,100% - 50px);opacity:${index===n?0:1}`
+ $('.tip').style.left=overlays.length?'50%':$('.tip').style.left;$('.tip').textContent=dateAt(index/n,true)+overlays.map(([kind,v])=>' · '+kind+' '+usd(v[index],0)).join('')
+ }
+ p.onpointermove=p.onpointerdown=e=>{let r=p.getBoundingClientRect();set(Math.round(n*(e.clientX-r.left)/r.width))}
+ p.onpointerleave=p.onblur=()=>set(n)
+ p.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();set(index+(e.key==='ArrowLeft'?-1:1))}}
+ set(n)
+}
+const plot='<div class="plot" tabindex="0" aria-label="Balance chart. Use arrow keys to explore history."></div>'
+function orb(slot,goal=false){
+ const a=orbit[slot],j=goal?slot:a.id,k=goal?slot+5:slot
+ const c=goal?['#5cfed2','#ffb278','#ff8fce'][slot]:tone(j)
+ const [n,v,m,ic]=goal?targets[slot]:[esc(a.name),book(a).value,null,glyph(a)]
+ const amount=goal?Math.round(v/m*100)+'%':(debt(a)?'−':'')+usd(v,0)
+ return `<div class="float o${k}" data-seat="${k+1}" style="--c:${c};--delay:-${k*1.173}s;--dur:${4+k%4*.8}s;--level:${goal?Math.min(1,v/m):.56}">${button((goal?'goal(':'choose(')+j+')',`<div>${icon(ic)}<span>${n}</span><b>${amount}</b>${goal?'':spark(j)}</div>`,goal?n:'Explore '+n,'orb '+(!goal&&selected===j?'chosen':''))}</div>`
+}
+function focusAccount(id){
+ if(locked)return
+ if(!orbit.some(a=>a.id===id)){
+  selected=id;render()
+ }else choose(id)
+ $('.focus').scrollIntoView({block:'center',behavior:paused?'instant':'smooth'})
+}
+function bubbleTools(){
+ return `<div class="bubbleTools">${status(A[selected])}${selected<0?act('Chart series','chartSettings()','sliders-horizontal','squared'):act('Open account','nav(1,selected)','arrow-up-right')}</div>`
+}
+function bubbleBody(){return selected<0?overview(false):details(false)+accountRail()}
+function updateBubbleBody(){
+ $('.bubbleBody').innerHTML=bubbleBody()
+ setupRail()
+}
+function sea(){
+ return `<div class="bubbletop"><div class="kicker">Accounts</div>${rangeButtons()}<div class="kicker">Goals</div></div>
+ <div class="sea"><div class="float focus" style="--c:var(--accent)"><div class="orb globe"><div>${title()}${plot}</div></div></div>
+ <div class="satellites">${orbit.map((_,i)=>orb(i)).join('')}</div><div class="satellites wishes">${targets.map((_,i)=>orb(i,true)).join('')}</div></div>
+ <div class="hint">Select a bubble to explore. Hold an account to open it. Drag to rearrange.</div>
+ <div class="controls">${button('pauseMotion()',icon(paused?'play':'pause')+(paused?'Resume motion':'Pause motion'),'Toggle motion','sub')}${button('choose(-1)',icon('layers')+'All accounts','Show all accounts','sub')}${button('physics.reset()',icon('rotate-ccw')+'Reset layout','Reset layout','sub')}</div>
+ ${bubbleTools()}<div class="bubbleBody">${bubbleBody()}</div>`
+}
+function pauseMotion(){
+ paused=!paused;document.body.classList.toggle('paused',paused)
+ $('.controls button').innerHTML=icon(paused?'play':'pause')+(paused?'Resume motion':'Pause motion')
+ physics.motion();paint()
+}
+async function choose(j){
+ if(locked)return
+ if(selected===j)j=-1
+ if(!bubble){selected=j;render();return}
+ let scene=physics
+ if(!paused){
+   locked=true
+   try{await scene.merge(selected,j)}finally{locked=false}
+   if(scene!==physics)return
+ }
+ selected=j
+ if(period<2&&!shortRanges()){
+  period=2
+  document.querySelectorAll('.satellites:not(.wishes) .spark').forEach((el,i)=>el.outerHTML=spark(orbit[i].id))
+ }
+ $('.ranges').outerHTML=rangeButtons()
+ $('.bubbleTools').outerHTML=bubbleTools()
+ $('main').style.setProperty('--accent',selected<0?'#af99ff':tone(selected))
+ $('.globe').outerHTML=`<div class="orb globe"><div>${title()}${plot}</div></div>`
+ document.querySelectorAll('.satellites:not(.wishes) button').forEach((b,k)=>b.classList.toggle('chosen',j===orbit[k].id))
+ updateBubbleBody()
+ draw();paint()
+ if(innerWidth<=760) $('.focus').scrollIntoView({block:'center',behavior:paused?'instant':'smooth'})
+}
+let page=0,ticker='',grouping='Asset type',extras=[],activeFilter='All',search='',selectedCategory='All'
+try{extras=JSON.parse(localStorage.getItem('lumen.series'))||[]}catch{}
+const palette=[...tones,'#e78dff','#79cfc8','#eca97b'],tone=j=>palette[j%palette.length]
+function balance(t,j){let d=Math.round((1-t)*days[period]);return j<0?totalAt(d):book(A[j],d).value}
+const investList=()=>live().filter(inv)
+function seriesAt(t){
+ let d=Math.round((1-t)*days[period])
+ if(bubble)return balance(t,selected)
+ if(ticker)return priceAt(ticker,d)
+ if(page===2)return combined(investList(),d).reduce((x,h)=>x+h.value,0)
+ return balance(t,selected)
+}
+function title(){return `<div class="kicker">${ticker?ticker+' · Price':selected<0?page===2?'Invested value':'Net worth':esc(A[selected].name)} ${bubble&&selected>=0?button('choose(-1)',icon('x'),'Show net worth'):''}</div><div class="number"></div><div class="gain"></div>`}
+function route(){
+ const [p,id,sym]=location.hash.slice(1).split('/')
+ page=pages.indexOf(p);if(page<0)page=0
+ selected=page===1?A.findIndex(a=>a.key===id):-1
+ ticker=page===1&&selected>=0&&Object.hasOwn(db.quotes,sym)?sym:page===2&&Object.hasOwn(db.quotes,id)?id:''
+ bubble=p==='Bubbles'||(!p&&bubbleHome);if(period<2&&!shortRanges())period=2;activeFilter=selectedCategory='All';search=''
+ modal.close();render();window.scrollTo(0,0)
+}
+function go(p,id,sym){
+ const dest='#'+[p,p==='Accounts'&&id!=null?A[id]?.key:id,sym].filter(x=>x!=null).join('/')
+ if(location.hash===dest)route();else location.hash=dest
+}
+function nav(i,id,sym){go(i===0&&bubbleHome?'Bubbles':pages[i],id,sym)}
+async function mode(v){if(await preferences(v,pinned))go(v?'Bubbles':'Overview')}
+// Coalesce rapid navigation during the exit. route() reads the latest hash.
+let exiting=false, entrance
+window.onhashchange=async()=>{
+ if(exiting)return
+ const main=$('main')
+ const animate=!paused&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+ if(animate&&main&&!bubble&&!modal.open){
+  exiting=true
+  const {opacity,transform}=getComputedStyle(main)
+  entrance?.cancel()
+  const exit=main.animate([{opacity,transform},{opacity:0,transform:'translateY(-5px)'}],
+   {duration:105,easing:'ease-in',fill:'forwards'})
+  try{await exit.finished}catch{}finally{exiting=false}
+ }
+ route()
+ if(animate&&!bubble)entrance=$('main').animate(
+  [{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],
+  {duration:165,easing:'ease-out'})
+}
+function render(){
+ physics?.stop();physics=null
+ document.body.className=(bubble?'water ':'')+(paused?'paused':'')
+ if(bubble){
+  const visible=dashboardAccounts()
+  if(!visible.some(a=>a.id===selected))selected=-1
+  orbit=visible.slice(0,5)
+  if(selected>=0&&!orbit.includes(A[selected]))orbit[4]=A[selected]
+  if(period<2&&!shortRanges())period=2
+ }
+ targets.splice(0,targets.length,...db.goals.slice(0,3).map(([n,i,m,ic])=>[esc(n),book(A[i]).value,m,ic]))
+ shell()
+ const html=bubble?sea():ticker?security():selected>=0?details():[overview,directory,investments,activityPage,goalPage][page]()
+ $('#app').innerHTML=`<main style="--accent:${selected<0?'#af99ff':tone(selected)}">${html}<footer>Lumen &nbsp; · &nbsp; ${fmt(TODAY)}</footer></main>`
+ if($('.plot'))draw()
+ paint()
+ setupRail()
+ if(bubble)physics=makePool()
+}
+function show(title,b){modal.className='';modal.innerHTML=`<div class="between"><h2>${title}</h2>${button('modal.close()',icon('x'),'Close')}</div>${b}`;if(!modal.open)modal.showModal();modal.scrollTop=0;paint()}
