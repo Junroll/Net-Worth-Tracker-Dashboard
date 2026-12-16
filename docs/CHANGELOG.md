@@ -11,6 +11,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.1.0] - 2026-12-16
+
+- Add independent transaction history filters for accounts, securities and Activity, including custom calendar ranges, search, transaction type and sort order.
+- Default to the newest 50 entries across all dates, with page sizes of 25, 50 or 100. Show the latest five entries on Overview.
+- Keep chart periods and the account metrics they drive independent of transaction filters.
+
 ## [2.0.2] - 2026-12-16
 
 - Show action icons and signed cash movements in activity lists. Interest and dividends share the deposit color with distinct icons. Transfers show direction when viewing either account.

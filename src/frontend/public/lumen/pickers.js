@@ -70,9 +70,9 @@ function toggleCalendar(btn){
  calendarMonth(pane,y,m-1)
  pane.scrollIntoView({block:'nearest'})
 }
-function calendarMonth(pane,y,m){
- const input=pane.previousElementSibling.previousElementSibling
- const future=input.dataset.future==='true'
+function calendarMonth(pane,y,m,range=null){
+ const input=range||pane.previousElementSibling.previousElementSibling
+ const future=input.dataset?.future==='true'
  const iso=d=>new Date(Date.UTC(y,m,d)).toISOString().slice(0,10)
  const allowed=s=>future?s>=TODAY:s<=TODAY
  const first=iso(1),count=new Date(Date.UTC(y,m+1,0)).getUTCDate()
@@ -87,7 +87,7 @@ function calendarMonth(pane,y,m){
  ${Array.from({length:count},(_,i)=>{
  const date=iso(i+1)
  return `<button type="button" ${i===0?'style="grid-column:'+(new Date(first).getUTCDay()+1)+'"':''} data-date="${date}" aria-label="${fmt(date)}" aria-pressed="${date===input.value}" ${date===TODAY?'aria-current="date"':''} ${allowed(date)?'':'disabled'}>${i+1}</button>`
- }).join('')}</div><div class="monthFoot"><button type="button" data-date="${TODAY}">Today</button><button type="button" data-close>Cancel</button></div>`
+ }).join('')}</div><div class="monthFoot" ${range?'hidden':''}><button type="button" data-date="${TODAY}">Today</button><button type="button" data-close>Cancel</button></div>`
  paint()
  const [month,year]=pane.querySelectorAll('select')
  const limit=+TODAY.slice(5,7)-1
@@ -95,7 +95,7 @@ function calendarMonth(pane,y,m){
  pane.onchange=e=>{
   let next=+month.value
   if(+year.value===current)next=future?Math.max(next,limit):Math.min(next,limit)
-  calendarMonth(pane,+year.value,next)
+  calendarMonth(pane,+year.value,next,range)
   pane.querySelectorAll('select')[e.target===year?1:0].focus()
  }
  pane.onclick=e=>{
@@ -103,14 +103,16 @@ function calendarMonth(pane,y,m){
   if(!b||b.disabled)return
   if(b.dataset.step){
    const d=new Date(Date.UTC(y,m+Number(b.dataset.step),1))
-   calendarMonth(pane,d.getUTCFullYear(),d.getUTCMonth())
+   calendarMonth(pane,d.getUTCFullYear(),d.getUTCMonth(),range)
    pane.querySelector('[data-step="'+b.dataset.step+'"]').focus()
    return
   }
   if(b.dataset.date&&allowed(b.dataset.date)){
+   if(range)return range.choose(b.dataset.date)
    input.value=b.dataset.date;syncCalendar(input)
    input.dispatchEvent(new Event('input',{bubbles:true}))
   }
+  if(range)return
   closeCalendar(pane);pane.previousElementSibling.focus()
  }
 }

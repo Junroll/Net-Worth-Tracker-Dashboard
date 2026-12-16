@@ -115,3 +115,36 @@ aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c
 .keys.allocationKeys i{align-self:start;margin-top:.35em}
 .keys.allocationKeys strong{grid-column:2;margin:0;font-variant-numeric:tabular-nums}
 .removeAction{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+
+/* Transaction history */
+#transactionHistory{scroll-margin-top:78px}
+#transactionHistory .historyTabs{margin:0;max-width:100%;flex-wrap:wrap;border-radius:21px}
+.historyTabs button{display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.historyTabs svg{width:15px;height:15px}
+.filters.historyFilters{margin:20px 0 8px;gap:10px;flex-wrap:wrap}
+.historyFilters input{flex:1 1 210px;min-width:0;padding:11px 16px;font-size:.91rem;border-radius:22px}
+.historyFilters select{flex:0 1 auto;min-width:0}
+.historyFoot,.historyFoot label,.historyFoot nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.historyFoot{padding-top:18px;gap:14px;color:var(--mute);font-size:.87rem}
+.historyFoot small{margin-right:auto;font-size:inherit}
+.historyFoot select{width:auto;margin:0;padding:7px 34px 7px 12px;border-radius:20px}
+.historyFoot nav{margin:0;gap:3px}
+.historyFoot button{width:32px;height:32px;display:grid;place-items:center;padding:0;font-variant-numeric:tabular-nums}
+.historyFoot button[aria-current],#historyDates [aria-pressed=true]{color:#eee9ff;background:#383346}
+.historyFoot button:disabled,#historyDates button:disabled{opacity:.32;cursor:default}
+#historyDates{position:fixed;inset:auto;margin:0;width:min(364px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;background:#1b1a25;color:#efedf8;padding:16px;border:1px solid #ffffff21;border-radius:19px;box-shadow:0 16px 60px #0008}
+#historyDates .quickDates,#historyDates .dateEnds{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}
+.quickDates button{font-size:.84rem;background:#ffffff06;color:#c9bcff;padding:7px}
+.dateEnds button{text-align:left;display:grid;gap:5px;border:1px solid var(--line);font-size:.89rem;padding:10px}
+.dateEnds [aria-pressed=true]{border-color:#aa94fa}
+#historyDates .monthNav select{width:auto;min-width:0;margin:0;padding:7px 25px 7px 6px;font-size:.86rem;background-position:right 7px center}
+#historyDates .monthFoot[hidden]{display:none}
+#historyDates [role=alert]:not(:empty){color:#ffa5b1;font-size:.84rem;padding-bottom:8px}
+#historyDates .between{padding-top:10px;border-top:1px solid var(--line)}
+@media(max-width:680px){
+ .historyFilters input{flex-basis:100%}
+ .historyFilters select{flex:1 1 120px;max-width:100%}
+ .historyTabs button{font-size:.79rem;padding:8px 7px}
+ .historyFoot{justify-content:space-between}
+ .historyFoot nav{margin:auto}
+}

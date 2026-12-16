@@ -92,7 +92,7 @@ function orb(slot,goal=false){
 function focusAccount(id){
  if(locked)return
  if(!orbit.some(a=>a.id===id)){
-  selected=id;render()
+  resetHistory();selected=id;render()
  }else choose(id)
  $('.focus').scrollIntoView({block:'center',behavior:paused?'instant':'smooth'})
 }
@@ -127,7 +127,7 @@ async function choose(j){
    try{await scene.merge(selected,j)}finally{locked=false}
    if(scene!==physics)return
  }
- selected=j
+ resetHistory();selected=j
  if(period<2&&!shortRanges()){
   period=2
   document.querySelectorAll('.satellites:not(.wishes) .spark').forEach((el,i)=>el.outerHTML=spark(orbit[i].id))
@@ -141,7 +141,7 @@ async function choose(j){
  draw();paint()
  if(innerWidth<=760) $('.focus').scrollIntoView({block:'center',behavior:paused?'instant':'smooth'})
 }
-let page=0,ticker='',grouping='Asset type',extras=[],activeFilter='All',search='',selectedCategory='All'
+let page=0,ticker='',grouping='Asset type',extras=[]
 try{extras=JSON.parse(localStorage.getItem('lumen.series'))||[]}catch{}
 const palette=[...tones,'#e78dff','#79cfc8','#eca97b'],tone=j=>palette[j%palette.length]
 function balance(t,j){let d=Math.round((1-t)*days[period]);return j<0?totalAt(d):book(A[j],d).value}
@@ -159,7 +159,7 @@ function route(){
  page=pages.indexOf(p);if(page<0)page=0
  selected=page===1?A.findIndex(a=>a.key===id):-1
  ticker=page===1&&selected>=0&&Object.hasOwn(db.quotes,sym)?sym:page===2&&Object.hasOwn(db.quotes,id)?id:''
- bubble=p==='Bubbles'||(!p&&bubbleHome);if(period<2&&!shortRanges())period=2;activeFilter=selectedCategory='All';search=''
+ bubble=p==='Bubbles'||(!p&&bubbleHome);if(period<2&&!shortRanges())period=2;resetHistory()
  modal.close();render();window.scrollTo(0,0)
 }
 function go(p,id,sym){

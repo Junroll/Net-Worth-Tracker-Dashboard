@@ -1,0 +1,154 @@
+// History filters are local to this view. Chart periods and account metrics stay independent.
+const historyRanges=['1M','3M','6M','YTD','1Y','All','Custom']
+let historyState
+function resetHistory(){
+ historyState={range:'All',start:'',end:'',account:'All',type:'All',query:'',sort:'Newest first',size:50,number:1}
+}
+resetHistory()
+
+function historyBounds(range,today=TODAY){
+ const [year,month,date]=today.split('-').map(Number)
+ const iso=(y,m,d)=>new Date(Date.UTC(y,m-1,d)).toISOString().slice(0,10)
+ switch(range){
+  case 'All':return ['','']
+  case 'Custom':return [historyState.start,historyState.end]
+  case 'This month':return [iso(year,month,1),today]
+  case 'Last month':return [iso(year,month-1,1),iso(year,month,0)]
+  case 'YTD':case 'This year':return [iso(year,1,1),today]
+  case 'Last year':return [iso(year-1,1,1),iso(year-1,12,31)]
+ }
+ const target=month-(range==='1Y'?12:parseInt(range,10))
+ return [iso(year,target,Math.min(date,Number(iso(year,target+1,0).slice(-2)))),today]
+}
+
+function historyAccount(){
+ return page===3?(historyState.account==='All'?null:+historyState.account):selected<0?null:selected
+}
+function historyMatches(e,account){
+ return (account==null||e.id===account||e.other===account)&&(!ticker||e.symbol===ticker)
+}
+function historyRows(recent=false){
+ const account=historyAccount()
+ const {range,type,query,sort}=historyState
+ const [start,end]=historyBounds(recent?'All':range)
+ const needle=query.trim().toLowerCase()
+ const rows=[]
+ db.events.forEach((e,idx)=>{
+  if(!historyMatches(e,account))return
+  if(!recent){
+   if((start&&e.date<start)||(end&&e.date>end)||(type!=='All'&&e.type!==type))return
+   if(needle&&![e.symbol,e.type,e.note,A[e.id].name,A[e.other]?.name,e.amount,e.date].join(' ').toLowerCase().includes(needle))return
+  }
+  rows.push({e,idx})
+ })
+ const order=recent||sort==='Newest first'?-1:1
+ return rows.sort((a,b)=>order*(a.e.date.localeCompare(b.e.date)||a.idx-b.idx))
+}
+
+function activityPanel(full=false){
+ if(full)return transactionHistory()
+ const rows=historyRows(true).slice(0,5)
+ return block('Recent activity',rows.map(activityRow).join('')||empty('No recorded activity yet.'),act('View all','nav(3)'))
+}
+function activityPage(){
+ return heading('Activity','Transactions across your portfolio',act('Transaction','trade()','plus','primary'))+transactionHistory()
+}
+function transactionHistory(){
+ const h=historyState
+ const scoped=db.events.filter(e=>historyMatches(e,page===3?null:historyAccount()))
+ const types=[...new Set(scoped.map(e=>e.type))].sort()
+ if(!types.includes(h.type))h.type='All'
+ const filters=`<div class="filters historyFilters">
+  <input type="search" aria-label="Search transactions" placeholder="Search transactions" oninput="filterHistory('query',this.value)" value="${esc(h.query)}">
+  ${page===3?`<select aria-label="Filter account" onchange="filterHistory('account',this.value)">${options([['All','All accounts'],...A.map(a=>[a.id,a.name])],h.account)}</select>`:''}
+  <select aria-label="Transaction type" onchange="filterHistory('type',this.value)">${options([['All','All types'],...types.map(t=>[t,t])],h.type)}</select>
+  ${selector('Sort transactions',['Newest first','Oldest first'],h.sort,"filterHistory('sort',this.value)")}
+ </div>`
+ return `<section id="transactionHistory" aria-label="Transaction history">
+  <div class="between"><h2>Transaction history</h2>${historyTabs()}</div>
+  <div id="historyDates" popover role="dialog" aria-label="Custom date range"></div>
+  ${filters}<div id="historyResults">${historyResults()}</div>
+ </section>`
+}
+function historyTabs(){
+ const {range,start,end}=historyState
+ return `<div class="ranges historyTabs" role="group" aria-label="Transaction timeframe">${historyRanges.map(t=>{
+  const active=t===range,custom=t==='Custom'
+  const label=custom&&active?fmt(start)+' – '+fmt(end):t
+  return `<button class="${active?'active':''}" aria-pressed="${active}" ${custom?'aria-haspopup="dialog"':''} onclick="${custom?'openHistoryDates(this)':"filterHistory('range','"+t+"')"}">${custom?icon('calendar-days'):''}${label}</button>`
+ }).join('')}</div>`
+}
+
+function historyResults(){
+ const h=historyState,rows=historyRows(),total=rows.length
+ const count=Math.max(1,Math.ceil(total/h.size))
+ h.number=Math.max(1,Math.min(h.number,count))
+ const offset=(h.number-1)*h.size
+ const list=rows.slice(offset,offset+h.size).map(activityRow).join('')
+ const pageButton=(n,label,body)=>`<button aria-label="${label}" ${n===h.number?'aria-current="page"':''} ${n<1||n>count?'disabled':''} onclick="historyPage(${n})">${body}</button>`
+ const numbers=[...new Set([1,h.number-1,h.number,h.number+1,count])].filter(n=>n>=1&&n<=count)
+ const pager=count===1?'':`<nav aria-label="Transaction pages">
+  ${pageButton(h.number-1,'Previous page',icon('chevron-left'))}
+  ${numbers.map((n,i)=>(n-numbers[i-1]>1?'<span>…</span>':'')+pageButton(n,'Page '+n,n)).join('')}
+  ${pageButton(h.number+1,'Next page',icon('chevron-right'))}
+ </nav>`
+ return (list||empty('No transactions match this selection.'))+`<div class="historyFoot">
+  <small role="status">${total?'Showing '+(offset+1)+'–'+Math.min(offset+h.size,total)+' of '+total:'0'} transaction${total===1?'':'s'}</small>
+  <label>Per page ${selector('Transactions per page',[25,50,100],h.size,"filterHistory('size',+this.value)")}</label>${pager}</div>`
+}
+function filterHistory(key,value){
+ historyState[key]=value
+ if(key==='range')$('.historyTabs').outerHTML=historyTabs()
+ historyPage(1,key==='size')
+}
+function historyPage(n,scroll=true){
+ historyState.number=n
+ $('#historyResults').innerHTML=historyResults()
+ paint()
+ if(scroll){
+  const region=$('#transactionHistory')
+  region.scrollIntoView({block:'start',behavior:paused?'instant':'smooth'})
+  region.querySelector('[aria-pressed=true]')?.focus({preventScroll:true})
+ }
+}
+
+function openHistoryDates(trigger){
+ const pane=$('#historyDates')
+ if(pane.matches(':popover-open'))return pane.hidePopover()
+ let dates=historyBounds(historyState.range==='All'?'1M':historyState.range)
+ pane.innerHTML=`<div class="quickDates">${['This month','Last month','This year','Last year'].map(t=>`<button data-range="${t}">${t}</button>`).join('')}</div>
+ <div class="dateEnds"><button><small>Start date</small><span></span></button><button><small>End date</small><span></span></button></div>
+ <div class="historyMonth"></div><div role="alert"></div>
+ <div class="between"><button data-cancel>Cancel</button><button class="primary" data-apply>Apply range</button></div>`
+ const ends=pane.querySelectorAll('.dateEnds button')
+ const apply=pane.querySelector('[data-apply]')
+ function edit(i){
+  ends.forEach((btn,k)=>{
+   btn.setAttribute('aria-pressed',String(i===k))
+   btn.querySelector('span').textContent=fmt(dates[k])
+  })
+  apply.disabled=dates[0]>dates[1]
+  pane.querySelector('[role=alert]').textContent=apply.disabled?'End date must be on or after start date.':''
+  const [year,month]=dates[i].split('-').map(Number)
+  calendarMonth(pane.querySelector('.historyMonth'),year,month-1,{value:dates[i],choose(date){
+   dates[i]=date
+   edit(1-i)
+   ends[1-i].focus({preventScroll:true})
+  }})
+ }
+ ends.forEach((btn,i)=>btn.onclick=()=>edit(i))
+ pane.querySelectorAll('[data-range]').forEach(btn=>btn.onclick=()=>{dates=historyBounds(btn.dataset.range);edit(0)})
+ pane.querySelector('[data-cancel]').onclick=()=>pane.hidePopover()
+ apply.onclick=()=>{
+  if(apply.disabled)return
+  pane.hidePopover()
+  ;[historyState.start,historyState.end]=dates
+  filterHistory('range','Custom')
+  $('.historyTabs button:last-child').focus({preventScroll:true})
+ }
+ edit(0)
+ pane.showPopover()
+ const rect=trigger.getBoundingClientRect()
+ pane.style.left=Math.max(8,Math.min(innerWidth-8,rect.right)-pane.offsetWidth)+'px'
+ pane.style.top=Math.max(8,Math.min(rect.bottom+6,innerHeight-pane.offsetHeight-8))+'px'
+}

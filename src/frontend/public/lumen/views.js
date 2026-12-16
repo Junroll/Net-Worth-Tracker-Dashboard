@@ -102,14 +102,11 @@ function activityStyle(e,account){
  const label=(direction>0?'Plus ':direction<0?'Minus ':'')+usd(e.amount)
  return {badge:tile(activityIcons[e.type]||'receipt',color),amount,label}
 }
-function activity(all=false){
- const rows=transactions(selected<0?null:selected).reverse().filter(e=>(!ticker||e.symbol===ticker)&&(page!==3||((activeFilter==='All'||e.type===activeFilter)&&(selectedCategory==='All'||[e.id,e.other].includes(+selectedCategory))&&[e.symbol,e.type,e.note,A[e.id].name,A[e.other]?.name].join(' ').toLowerCase().includes(search.toLowerCase()))))
- return rows.slice(0,all?undefined:4).map(e=>{
- let j=e.id,n=e.note||e.type+(e.symbol?' '+e.symbol:''),idx=db.events.indexOf(e)
- const account=page===3?(selectedCategory==='All'?null:+selectedCategory):selected
+function activityRow({e,idx}){
+ const j=e.id,n=e.note||e.type+(e.symbol?' '+e.symbol:'')
+ const account=historyAccount()
  const style=activityStyle(e,account)
  return button('eventDetails('+idx+')',style.badge+`<span>${esc(n)}<small>${e.note?esc(e.type)+' · ':''}${fmt(e.date)} · ${esc(A[j].name)}${e.other!=null?' · '+esc(A[e.other].name):e.internal?' · Account cash':''}</small></span>${style.amount}`,esc([n,...(e.note?[e.type]:[]),style.label].join(', ')),'line')
- }).join('')||empty('No recorded activity yet.')
 }
 function eventDetails(i){
  const e=db.events[i]
@@ -121,11 +118,6 @@ function confirmRemoval(i){
  show('Delete transaction?',`<p>${esc(e.type)} ${esc(e.symbol||'')} · ${usd(e.amount)} · ${fmt(e.date)}</p><p>This removes the entry from ${linked.join(' and ')} and recalculates balances and history. This cannot be undone.</p><div role="alert"></div><div class="reviewActions">${act('Cancel','eventDetails('+i+')','x') }${act('Delete','removeEntry('+i+')','trash-2','danger')}</div>`)
 }
 function removeEntry(i){commit({op:'delete',key:db.events[i].key},'Transaction deleted')}
-function activityPanel(all=false){return block('Recent activity',activity(all),all?'':act('View all',selected<0?'nav(3)':`show('Activity',activity(true))`))}
-function activityPage(){
- return heading('Activity','Transactions across your portfolio',act('Transaction','trade()','plus','primary'))+`<div class="filters"><input type="search" aria-label="Search activity" placeholder="Search transactions" oninput="search=this.value;updateList()" value="${esc(search)}"><select aria-label="Filter account" onchange="selectedCategory=this.value;updateList()">${options([['All','All accounts'],...A.map(a=>[a.id,a.name])],selectedCategory)}</select>${selector('Type',['All',...new Set(db.events.map(e=>e.type))],activeFilter,'activeFilter=this.value;updateList()')}</div><div id="results">${activity(true)}</div>`
-}
-function updateList(){$('#results').innerHTML=activity(true);paint()}
 function goals(limit=100,id=-1){return db.goals.map(([n,i,m,ic],k)=>{
  let v=book(A[i]).value
  return id>=0&&id!==i?'':button('goal('+k+')',tile(ic,tone(k))+`<span>${esc(n)}<small>${usd(v,0)} of ${usd(m,0)}</small><div class="track"><div style="width:${Math.min(100,v/m*100)}%;background:${tone(k)}"></div></div></span>${Math.round(v/m*100)}%`,esc(n),'line')
