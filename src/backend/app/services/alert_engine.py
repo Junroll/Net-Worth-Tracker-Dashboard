@@ -99,7 +99,7 @@ def evaluate_alerts(db: Session):
     if cash_item_ids:
         txs = db.query(Transaction).filter(
             Transaction.ledger_item_id.in_(cash_item_ids),
-            Transaction.date >= cutoff_date
+            Transaction.date == now_est.date()
         ).all()
         for tx in txs:
             cash_txs_map.setdefault(tx.ledger_item_id, []).append(tx)
@@ -133,7 +133,7 @@ def evaluate_alerts(db: Session):
         if item.category in (LedgerItemType.CASH_CHECKING, LedgerItemType.CASH_SAVINGS):
             # Cash logic: uses pre-fetched batches
             recent_txs = cash_txs_map.get(item.id, [])
-            change_amount = sum(tx.shares if tx.trade_type == TradeType.DEPOSIT else -tx.shares for tx in recent_txs)
+            change_amount = float(sum(tx.shares if tx.trade_type == TradeType.DEPOSIT else -tx.shares for tx in recent_txs))
             previous_balance = item.value - change_amount
             if previous_balance > 0:
                 delta_pct = (abs(change_amount) / previous_balance) * 100
@@ -160,7 +160,7 @@ def evaluate_alerts(db: Session):
                 db.add(Alert(
                     user_id=user_id, type=AlertType.BALANCE_CHANGE, severity=severity,
                     title=title, asset_id=item.id,
-                    message=f"Balance for {item.name} has {direction} by {delta_pct:.1f}% (${abs(change_amount):,.2f}) in the last 24h."
+                    message=f"Balance for {item.name} has {direction} by {delta_pct:.1f}% (${abs(change_amount):,.2f}) {'today' if item.id in cash_item_ids else 'in the last 24h'}."
                 ))
 
     db.commit()

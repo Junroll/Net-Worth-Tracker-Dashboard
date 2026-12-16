@@ -16,7 +16,11 @@ Open [the dashboard](http://localhost:5173) or [the API documentation](http://lo
 
 Docker mounts `src/backend` at `/app`. The development backend opens `networth-dev.db` in its working directory. The original dashboard uses `networth.db`. Git ignores both files. Stop the old stack before checking out another branch to avoid live reloads against the wrong code.
 
-For a synthetic run, start with no development database. Startup creates tables and seeds example holdings if the demo user has no ledger items. The market scheduler can update prices and balances. To test existing records, start with a consistent SQLite backup named `src/backend/networth-dev.db` while the stack is stopped. Keep the original and a separate backup outside this workflow. No automatic conversion of historical dates or removal of legacy tables runs in this version.
+For a synthetic run, start with no development database. Startup creates tables and seeds example holdings if the demo user has no ledger items. The market scheduler can update prices and balances. To test existing records, start with a consistent SQLite backup named `src/backend/networth-dev.db` while the stack is stopped. Keep the original and a separate backup outside this workflow.
+
+On first startup with a legacy transaction table, Lumen saves and verifies a backup under `src/backend/.lumen-backups/before-v1-*.db` before upgrading the development copy. The migration preserves each stored calendar day, removes transaction times and keeps quote timestamps. It cannot infer a different intended day from an already incorrect date. If validation fails, startup stops and the conversion rolls back.
+
+For recovery, stop the stack with `docker compose down`. Move the development database and any matching SQLite sidecars aside together. Copy the verified backup to `src/backend/networth-dev.db`. Use the previous development revision (`1249732`) to inspect it without upgrading again. Keep backups private. The original `590-wip` dashboard continues to use its own file.
 
 The API assumes a single local user. Keep it on a trusted machine. The current setup has no sign-in or user isolation suitable for public hosting.
 

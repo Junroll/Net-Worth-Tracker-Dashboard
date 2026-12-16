@@ -143,8 +143,8 @@ export const EquitiesTable = ({ holdings = [], accounts = [], focusedTicker, onT
                     grouped[accId] = { account: acc, items: [], totalValue: 0, totalPnl: 0, totalCost: 0 };
                 }
                 grouped[accId].items.push(item);
-                grouped[accId].totalValue += (item.quantity * item.current_price);
-                grouped[accId].totalCost += (item.quantity * item.purchase_price);
+                grouped[accId].totalValue += item.value;
+                grouped[accId].totalCost += item.cost_basis;
                 grouped[accId].totalPnl += item.pnl;
             } else {
                 ungrouped.push(item);
@@ -158,8 +158,8 @@ export const EquitiesTable = ({ holdings = [], accounts = [], focusedTicker, onT
         const isExpanded = focusedTicker === h.id;
         const color = generateTickerColor(h.id || idx);
         const pnlPositive = h.pnl >= 0;
-        const totalCost = h.quantity * h.purchase_price;
-        const marketValue = h.quantity * h.current_price;
+        const totalCost = h.cost_basis;
+        const marketValue = h.value;
 
         return (
             <React.Fragment key={h.id}>
@@ -212,6 +212,8 @@ export const EquitiesTable = ({ holdings = [], accounts = [], focusedTicker, onT
                             {formatCurrency(Math.abs(h.pnl))}
                             <span className="text-xs text-slate-500 ml-1">({pnlPositive ? '+' : ''}{h.pnl_pct}%)</span>
                         </span>
+                        <div className="text-xs text-slate-400">Realized {formatCurrency(h.realized_pnl)}</div>
+                        {h.needs_review && <div className="text-xs text-amber-300">Review transaction order</div>}
                     </td>
                     <td className="p-4 text-slate-500">
                         {formatLocalDate(h.date_purchased)}
@@ -255,9 +257,9 @@ export const EquitiesTable = ({ holdings = [], accounts = [], focusedTicker, onT
                         <th className="p-4 font-semibold text-slate-300">Qty</th>
                         <th className="p-4 font-semibold text-slate-300">Purchase Price</th>
                         <th className="p-4 font-semibold text-slate-300">Current Price</th>
-                        <th className="p-4 font-semibold text-slate-300">Total Cost</th>
+                        <th className="p-4 font-semibold text-slate-300">Cost Basis</th>
                         <th className="p-4 font-semibold text-slate-300">Market Value</th>
-                        <th className="p-4 font-semibold text-slate-300">P&L</th>
+                        <th className="p-4 font-semibold text-slate-300">Unrealized P&amp;L</th>
                         <th className="p-4 font-semibold text-slate-300">Date Purchased</th>
                     </tr>
                 </thead>

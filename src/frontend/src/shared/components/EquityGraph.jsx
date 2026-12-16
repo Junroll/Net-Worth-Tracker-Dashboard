@@ -6,7 +6,7 @@ export const EquityGraph = ({ historyData, timeFrame = '1M', showLiabilities = f
     const navigate = useNavigate();
 
     const activeData = useMemo(() => (historyData || []).map(h => ({
-        date: new Date(h.date).getTime(),
+        date: new Date(h.date.length === 10 ? h.date + 'T00:00:00' : h.date).getTime(),
         assets: h.assets !== undefined ? h.assets : h.close,
         liabilities: h.liabilities || 0
     })), [historyData]);
@@ -14,7 +14,7 @@ export const EquityGraph = ({ historyData, timeFrame = '1M', showLiabilities = f
     const timeSpanHours = activeData.length > 1
         ? (activeData[activeData.length - 1].date - activeData[0].date) / (1000 * 60 * 60)
         : 0;
-    const isIntraday = timeSpanHours <= 48;
+    const isIntraday = timeFrame === '1D';
 
     const formatDate = (dateStr) => {
         const d = new Date(dateStr);

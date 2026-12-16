@@ -83,7 +83,7 @@ export default function SettingsAlerts() {
               value={settings.alert_balance_threshold}
               onChange={(v) => updateSetting('alert_balance_threshold', v)}
             />
-            <p className="text-[11px] text-slate-500 -mt-6">Trigger an alert if a cash account balance changes by more than this percentage within 24 hours.</p>
+            <p className="text-[11px] text-slate-500 -mt-6">Trigger an alert if a cash account balance changes by more than this percentage on the current New York calendar day.</p>
 
             <AlertSlider
               label="Alert Cooldown Period" 

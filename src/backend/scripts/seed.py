@@ -222,7 +222,7 @@ def seed_db():
                 trade_type=trade_type,
                 shares=shares,
                 price=price,
-                date=tx_date
+                date=tx_date.date()
             )
             db.add(initial_tx)
             

@@ -7,7 +7,15 @@
 3. The portfolio service in `src/backend/app/services/portfolio.py` groups signed transaction quantities by ledger ID and reads the latest prices in batches, separately for equities and crypto. The timestamp and then row ID break price ties. Prices are shared by ticker within each market. Positions belong to the user.
 4. The portfolio endpoint returns items, asset and liability totals, net worth and asset distribution in one response. The distribution route remains available for older clients. The ledger list and goal progress use the same valuation logic. Goal alerts consume the goal results.
 5. Normal portfolio reads leave stored values alone. Explicit ledger sync and historical price backfills use the reconciliation function to update tracked balances. Manual values such as a car or loan survive sync. An actual zero after a sale or withdrawal overrides a stale snapshot. An absent transaction history retains the stored cash balance or recorded quantity.
-6. The dashboard and holdings pages consume the summary. Historical equity, crypto and cash charts still use separate time series endpoints. Holdings combines these with estimates for other assets and liabilities. Projections run locally in the analytics page.
+6. The dashboard and holdings pages consume the summary. The Holdings chart uses `/api/market/portfolio-history`. The history service replays movements in date and ID order and carries forward the latest known prices. A manual snapshot contributes from its purchase or creation day. Earlier changes to that value cannot be reconstructed without records. Projections run locally in Analytics.
+
+## Transaction rules
+
+- The transactions service writes an initial position or later trade and its optional linked cash movement in one database transaction. A shared link ID allows either side to be reversed. External trades affect only the investment.
+- The books service uses weighted-average cost for performance reporting. A sale releases proportional basis and realizes the difference between proceeds and that basis. This calculation does not identify tax lots.
+- Transaction quantities and prices use decimal arithmetic and SQLite text storage. Linked cash movements round to cents. Quotes, cached ledger values and numeric API output still use floating point.
+- Financial dates use the New York calendar. Intraday totals use the day's position at every price point because execution times are unknown. Daily history combines activity and the last available quote for each day with updates.
+- Before startup jobs, the SQLite migration backs up legacy transactions and normalizes written dates. See [local data and recovery](README.md#local-data).
 
 ## Background jobs and preferences
 
@@ -17,8 +25,7 @@ The settings API accepts duplicate-entry preferences, balance threshold, cooldow
 
 ## Development order
 
-- Consolidate transaction writes and historical valuation. Add explicit funding links, transaction categories, cost basis handling for partial sales and fixed precision storage. The current database still uses floating-point columns.
-- Add a versioned, reversible migration for transaction dates. Back up first, preserve ambiguous records for review, compare quantities and balances, then use daily closing positions while keeping timestamps for quotes.
+- Compare migrated balances and historical charts with a private local copy. Review ambiguous dates and missing opening positions. Extend decimal handling to remaining snapshots and quotes as needed.
 - Iterate on the visual design and migrate new components to TypeScript. The current dashboard uses a temporary fixed layout.
 - Evaluate PostgreSQL and hosting after verifying data parity. Require authentication and per-user access controls before remote use. Keep prices separate from private transactions.
 - Explore imports, automatic synchronization, cash flow and distribution options after the manual workflow is stable.

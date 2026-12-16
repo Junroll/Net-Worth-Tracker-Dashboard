@@ -46,11 +46,10 @@ export function TransactionHistoryTable({ ledgerItemId, onSuccess, refreshTrigge
         try {
             await deleteTransaction(transactionToDelete);
             prevTxsRef.current = []; // Clear ref so we don't highlight after deletion
-            const data = await getTransactions(ledgerItemId);
-            setTransactions(data);
+            if (transactions.length > 1) setTransactions(await getTransactions(ledgerItemId));
             if (onSuccess) onSuccess();
         } catch (err) {
-            console.error("Failed to delete transaction", err);
+            alert(err.response?.data?.detail || "Could not delete transaction.");
         } finally {
             setIsDeleting(false);
             setIsDeleteModalOpen(false);
@@ -104,7 +103,7 @@ export function TransactionHistoryTable({ ledgerItemId, onSuccess, refreshTrigge
                                     </td>
                                     <td className="p-3">
                                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${tx.trade_type === 'BUY' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}`}>
-                                            {tx.trade_type}
+                                            {tx.trade_type}{tx.link_id && " · Linked"}
                                         </span>
                                     </td>
                                     <td className="p-3 text-slate-300 font-mono">{tx.shares}</td>
@@ -130,7 +129,9 @@ export function TransactionHistoryTable({ ledgerItemId, onSuccess, refreshTrigge
                 onConfirm={confirmDelete}
                 title="Delete Transaction"
                 message={
-                    transactions.length === 1
+                    transactions.find(tx => tx.id === transactionToDelete)?.link_id
+                        ? "This will also reverse the linked cash entry. Removing the last trade deletes this holding. Continue?"
+                        : transactions.length === 1
                         ? "This is the only transaction for this asset. Deleting it will also completely remove the holding from your portfolio. Are you sure?"
                         : "Are you sure you want to delete this transaction? This will recount your total holdings and affect your historical graph."
                 }

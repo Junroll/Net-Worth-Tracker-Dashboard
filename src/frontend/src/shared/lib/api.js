@@ -121,6 +121,11 @@ export const getTotalCryptoHistory = async (timeframe = '1M') => {
     return res.data;
 };
 
+export async function getPortfolioHistory(timeframe) {
+    const { data } = await api.get('/market/portfolio-history', { params: { timeframe } });
+    return data.history;
+}
+
 export const getTotalCashHistory = async (timeframe = '1M') => {
     const res = await api.get('/market/cash/total-history', { params: { timeframe } });
     return res.data;

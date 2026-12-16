@@ -1,3 +1,5 @@
+import { FundingSelect } from './FundingSelect';
+import { financialToday } from '../../lib/utils';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -104,14 +106,8 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, a
     } else if (step === 2) {
       if (!formData.category) newErrors.category = 'Please select a category.';
     } else if (step === 3) {
-      if (formData.date_purchased) {
-        const [year, month, day] = formData.date_purchased.split('-');
-        const selectedDate = new Date(year, month - 1, day);
-        const today = new Date();
-        today.setHours(23, 59, 59, 999);
-        if (selectedDate > today) {
-          newErrors.date_purchased = 'Date cannot be in the future.';
-        }
+      if (formData.date_purchased && formData.date_purchased > financialToday()) {
+        newErrors.date_purchased = 'Date cannot be in the future.';
       }
 
       if (!formData.name.trim()) {
@@ -196,9 +192,10 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, a
         payload.attributes.address = formData.address;
         if (formData.property_tax_annual) payload.attributes.property_tax_annual = Number(formData.property_tax_annual);
       } else if (formData.category === 'EQUITY' || formData.category === 'CRYPTO') {
+        if (!isEditing && formData.funding_id) payload.funding_id = Number(formData.funding_id);
         payload.attributes.ticker = formData.ticker;
-        payload.attributes.holdings = Number(formData.holdings);
-        payload.attributes.purchase_price = Number(formData.purchase_price);
+        payload.attributes.holdings = formData.holdings;
+        payload.attributes.purchase_price = formData.purchase_price;
         payload.attributes.date_purchased = formData.date_purchased;
 
         if (formData.account_selection && formData.account_selection.trim().toLowerCase() !== 'uncategorized') {
@@ -488,10 +485,12 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, a
                             <p className="text-xs text-slate-500 mt-1.5 pl-1">Group assets together. If the name doesn't exist, we'll create it.</p>
                           </div>
                           
+                          {!isEditing && <FundingSelect items={existingItems} value={formData.funding_id}
+                            onChange={funding_id => setFormData(prev => ({ ...prev, funding_id }))} />}
                           <ValidatedInput label="Ticker" required placeholder={formData.category === 'CRYPTO' ? "e.g., BTC" : "e.g., VOO"} value={formData.ticker} onChange={(val) => { setFormData(p => ({ ...p, ticker: val })); setErrors(p => ({ ...p, ticker: null })); }} error={errors.ticker} />
                           <ValidatedInput label={formData.category === 'CRYPTO' ? "Quantity" : "Number of Shares"} required type="number" placeholder="10.5" value={formData.holdings} onChange={(val) => { setFormData(p => ({ ...p, holdings: val })); setErrors(p => ({ ...p, holdings: null })) }} error={errors.holdings} />
 
-                          <ValidatedInput label="Date Purchased" required type="date" value={formData.date_purchased} onChange={(val) => { setFormData(p => ({ ...p, date_purchased: val })); setErrors(p => ({ ...p, date_purchased: null })) }} error={errors.date_purchased} />
+                          <ValidatedInput label="Date Purchased" required type="date" max={financialToday()} value={formData.date_purchased} onChange={(val) => { setFormData(p => ({ ...p, date_purchased: val })); setErrors(p => ({ ...p, date_purchased: null })) }} error={errors.date_purchased} />
                         </>
                       )}
 
@@ -511,7 +510,7 @@ export function AddItemModal({ isOpen, onClose, onSuccess, initialData = null, a
                       )}
 
                       {!(formData.category === 'EQUITY' || formData.category === 'CRYPTO') && (
-                          <ValidatedInput label="Date Added (Optional)" type="date" value={formData.date_purchased} onChange={(val) => { setFormData(p => ({ ...p, date_purchased: val })); setErrors(p => ({ ...p, date_purchased: null })); }} error={errors.date_purchased} info="Leave blank to use today's date." tooltipPosition="left" />
+                          <ValidatedInput label="Date Added (Optional)" type="date" max={financialToday()} value={formData.date_purchased} onChange={(val) => { setFormData(p => ({ ...p, date_purchased: val })); setErrors(p => ({ ...p, date_purchased: null })); }} error={errors.date_purchased} info="Leave blank to use today's date." tooltipPosition="left" />
                       )}
                     </div>
                   </div>

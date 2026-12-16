@@ -37,3 +37,10 @@ export const formatLocalDate = (dateString) => {
   
   return new Date(dateString).toLocaleDateString();
 };
+
+// Financial dates use the New York calendar, independent of the browser's UTC offset.
+export function financialToday() {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+}

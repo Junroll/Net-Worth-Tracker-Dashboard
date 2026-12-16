@@ -32,3 +32,4 @@ networth*.db-journal
 
 # macOS
 .DS_Store
+.lumen-backups/

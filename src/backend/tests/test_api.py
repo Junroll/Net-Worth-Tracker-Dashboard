@@ -122,3 +122,160 @@ def test_completed_recurring_task_advances_once(api):
     advance_completed_tasks(db)
     [row] = client.get("/api/tasks/").json()
     assert datetime.fromisoformat(row["next_due"]) == yesterday + timedelta(days=7)
+
+
+def create_position(client, monkeypatch, kind="EQUITY", linked=True):
+    from app.routes import ledger
+
+    monkeypatch.setattr(ledger, "background_fetch_ticker", lambda _: None)
+    monkeypatch.setattr(ledger, "background_fetch_crypto_ticker", lambda _: None)
+    bank = client.post(
+        "/api/ledger/",
+        json={
+            "name": "Cash",
+            "value": 1000,
+            "is_liability": False,
+            "attributes": {"type": "CASH_CHECKING", "date_purchased": "2025-01-01"},
+        },
+    ).json()
+    payload = {
+        "name": "Example",
+        "value": 200,
+        "is_liability": False,
+        "attributes": {
+            "type": kind,
+            "ticker": "TEST",
+            "holdings": 2,
+            "purchase_price": 100,
+            "date_purchased": "2025-01-02",
+        },
+    }
+    if linked:
+        payload["funding_id"] = bank["id"]
+    response = client.post("/api/ledger/", json=payload)
+    assert response.status_code == 201, response.text
+    return bank["id"], response.json()["id"]
+
+
+def trade(client, key, kind, qty, price, day, bank=None):
+    return client.post(
+        "/api/transactions/",
+        json={
+            "trade_type": kind,
+            "ledger_item_id": key,
+            "shares": qty,
+            "price": price,
+            "date": day,
+            "funding_id": bank,
+        },
+    )
+
+
+@pytest.mark.parametrize("kind,route", [("EQUITY", "equities"), ("CRYPTO", "crypto")])
+def test_average_cost_and_linked_history(api, monkeypatch, kind, route):
+    from app.models.crypto import CryptoHistory
+    from app.models.equity import EquityHistory
+
+    client, db = api
+    bank, key = create_position(client, monkeypatch, kind)
+    model = EquityHistory if kind == "EQUITY" else CryptoHistory
+    db.add(model(ticker="TEST", date=datetime(2025, 1, 3, 19), close_price=150))
+    db.commit()
+    buy = trade(client, key, "BUY", 2, 120, "2025-01-03T12:00:00Z", bank)
+    assert buy.json()["date"] == "2025-01-03"
+    sale = trade(client, key, "SELL", 1, 140, "2025-01-03", bank)
+    assert sale.is_success
+    result = client.get(f"/api/market/{route}/history").json()
+    [position] = result["holdings"]
+    assert position["purchase_price"] == 110
+    assert position["cost_basis"] == 330
+    assert position["realized_pnl"] == 30
+    assert position["unrealized_pnl"] == 120
+    assert position["net_invested"] == 300
+    series = client.get("/api/market/portfolio-history?timeframe=15Y").json()["history"]
+    assert [r["close"] for r in series if r["date"] == "2025-01-03"] == [1150]
+    assert (
+        series[-1]["close"] == client.get("/api/market/portfolio-value").json()["total_net_worth"]
+    )
+    assert client.delete(f"/api/ledger/{bank}").status_code == 409
+    linked = client.get(f"/api/transactions/{bank}").json()[0]
+    assert linked["link_id"] == sale.json()["link_id"]
+    assert client.delete(f"/api/transactions/{linked['id']}").is_success
+    assert len(client.get(f"/api/transactions/{key}").json()) == 2
+    assert len(client.get(f"/api/transactions/{bank}").json()) == 3
+
+
+def test_rejections_are_atomic(api, monkeypatch):
+    client, db = api
+    bank, key = create_position(client, monkeypatch)
+    for op, qty, day in [
+        ("SELL", 3, "2025-01-03"),
+        ("SELL", 1, "2025-01-01"),
+        ("BUY", 20, "2025-02-01"),
+    ]:
+        assert trade(client, key, op, qty, 100, day, bank).status_code == 409
+        db.rollback()
+        assert len(client.get(f"/api/transactions/{key}").json()) == 1
+        assert len(client.get(f"/api/transactions/{bank}").json()) == 2
+
+
+def test_untracked_fractional_sale(api, monkeypatch):
+    client, _ = api
+    bank, key = create_position(client, monkeypatch, linked=False)
+    for amount in ["0.1", "0.2", "1.7"]:
+        assert trade(client, key, "SELL", amount, 110, "2025-02-01").is_success
+    [holding] = client.get("/api/market/equities/history").json()["holdings"]
+    assert holding["quantity"] == holding["cost_basis"] == 0
+    assert holding["realized_pnl"] == 20
+    assert len(client.get(f"/api/transactions/{bank}").json()) == 1
+
+
+def test_edit_and_delete_linked_opening(api, monkeypatch):
+    client, _ = api
+    bank, key = create_position(client, monkeypatch)
+    attrs = {
+        "type": "EQUITY",
+        "ticker": "TEST",
+        "holdings": 3,
+        "purchase_price": 120,
+        "date_purchased": "2025-01-05",
+    }
+    assert client.put(f"/api/ledger/{key}", json={"attributes": attrs}).is_success
+    tx = client.get(f"/api/transactions/{bank}").json()[0]
+    assert (tx["shares"], tx["date"]) == (360, "2025-01-05")
+    assert client.delete(f"/api/transactions/{tx['id']}").is_success
+    assert client.get("/api/market/portfolio-value").json()["total_net_worth"] == 1000
+
+
+def test_intraday_uses_daily_position_and_carries_prior_quotes(api, monkeypatch):
+    from app.models.equity import EquityHistory
+
+    client, db = api
+    _, key = create_position(client, monkeypatch, "EQUITY")
+    assert trade(client, key, "BUY", 1, 110, "2025-01-03").is_success
+    response = client.post(
+        "/api/ledger/",
+        json={
+            "name": "Other",
+            "value": 50,
+            "is_liability": False,
+            "attributes": {
+                "type": "EQUITY",
+                "ticker": "OTHER",
+                "holdings": 1,
+                "purchase_price": 50,
+                "date_purchased": "2025-01-02",
+            },
+        },
+    )
+    assert response.is_success
+    db.add_all(
+        [
+            EquityHistory(ticker="OTHER", date=datetime(2025, 1, 2, 18), close_price=60),
+            EquityHistory(ticker="TEST", date=datetime(2025, 1, 3, 15), close_price=120),
+            EquityHistory(ticker="TEST", date=datetime(2025, 1, 3, 20), close_price=130),
+        ]
+    )
+    db.commit()
+    series = client.get("/api/market/equities/total-history?timeframe=1D").json()["history"]
+    assert [point["close"] for point in series] == [420, 450]

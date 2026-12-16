@@ -1,4 +1,4 @@
-import { useMarketData, deleteLedgerItem, deleteTransaction, getTotalEquityHistory, getTotalCryptoHistory, getTotalCashHistory } from "../shared/lib/api";
+import { useMarketData, deleteLedgerItem, deleteTransaction, getPortfolioHistory } from "../shared/lib/api";
 import { WealthDistributionChart } from "../shared/components/WealthDistributionChart";
 import { EquityGraph } from "../shared/components/EquityGraph";
 import { motion } from "framer-motion";
@@ -58,12 +58,13 @@ export default function Holdings() {
       }
     };
 
-    return { transactions, loading, fetchTransactionsForItem };
+    return { transactions, loading, fetchTransactionsForItem, clearTransactions: () => setTransactions({}) };
   };
 
-  const { transactions, loading: txLoading, fetchTransactionsForItem } = useLedger();
+  const { transactions, loading: txLoading, clearTransactions, fetchTransactionsForItem } = useLedger();
 
   const handleTransactionSuccess = (itemId = null) => {
+    clearTransactions();
     refresh(); // Refresh overall market data/totals
     if (itemId) fetchTransactionsForItem(itemId, true); // Refresh the specific expanded ledger (pass true to force)
   };
@@ -79,9 +80,10 @@ export default function Holdings() {
     setIsDeleting(true);
     try {
       await deleteTransaction(transactionToDelete.id);
-      handleTransactionSuccess(transactionToDelete.ledger_item_id);
+      if (txListLengthForDelete === 1) setSelectedRow(null);
+      handleTransactionSuccess(txListLengthForDelete === 1 ? null : transactionToDelete.ledger_item_id);
     } catch (err) {
-      console.error("Failed to delete transaction:", err);
+      alert(err.response?.data?.detail || "Could not delete this transaction.");
     } finally {
       setIsDeleting(false);
       setIsTxDeleteModalOpen(false);
@@ -94,100 +96,8 @@ export default function Holdings() {
     setHistoryData(null);
     if (!data || !data.items) return;
 
-    Promise.all([
-      getTotalEquityHistory(timeFrame), 
-      getTotalCryptoHistory(timeFrame),
-      getTotalCashHistory(timeFrame)
-    ]).then(([resEq, resCr, resCash]) => {
-      if (!cancelled && resEq.history && resCr.history && resCash?.history) {
-        const now = new Date();
-        const nowTime = now.getTime();
-
-        const events = [];
-        data.items.filter(i => !['EQUITY', 'CRYPTO', 'CASH_CHECKING', 'CASH_SAVINGS'].includes(i.category)).forEach(item => {
-          // Baseline static items to Epoch zero unless manually backdated
-          const purchasedTime = item.attributes?.date_purchased 
-            ? new Date(item.attributes.date_purchased).getTime() 
-            : 0;
-
-          let rate = 0;
-          if (item.is_liability) {
-            const mp = parseFloat(item.attributes?.monthly_payment) || 0;
-            if (mp > 0) rate = mp / (1000 * 60 * 60 * 24 * 30.44); // rate per millisecond
-          }
-          events.push({
-            time: purchasedTime,
-            isLiab: item.is_liability,
-            value: item.current_value,
-            rate
-          });
-        });
-
-        events.sort((a, b) => a.time - b.time);
-
-        const allDates = Array.from(new Set([
-          ...(resEq.history || []).map(h => h.date), 
-          ...(resCr.history || []).map(h => h.date),
-          ...(resCash.history || []).map(h => h.date)
-        ])).sort();
-
-        let eqIdx = 0;
-        let crIdx = 0;
-        let caIdx = 0;
-        const eqHist = resEq.history || [];
-        const crHist = resCr.history || [];
-        const caHist = resCash.history || [];
-        let lastEq = 0;
-        let lastCr = 0;
-        let lastCa = 0;
-
-        const mergedHistory = allDates.map(dateStr => {
-            while (eqIdx < eqHist.length && eqHist[eqIdx].date <= dateStr) {
-                lastEq = eqHist[eqIdx].close;
-                eqIdx++;
-            }
-            while (crIdx < crHist.length && crHist[crIdx].date <= dateStr) {
-                lastCr = crHist[crIdx].close;
-                crIdx++;
-            }
-            while (caIdx < caHist.length && caHist[caIdx].date <= dateStr) {
-              lastCa = caHist[caIdx].close;
-              caIdx++;
-            }
-            return {
-                date: dateStr,
-                close: lastEq + lastCr + lastCa
-            };
-        });
-
-        let eIdx = 0;
-        let activeAssets = 0;
-        let activeLiabBase = 0;
-        let activeRate = 0;
-
-        const combined = mergedHistory.map(point => {
-          const pTime = new Date(point.date).getTime();
-
-          while (eIdx < events.length && events[eIdx].time <= pTime) {
-            const ev = events[eIdx];
-            if (ev.isLiab) {
-              activeLiabBase += ev.value;
-              activeRate += ev.rate;
-            } else {
-              activeAssets += ev.value;
-            }
-            eIdx++;
-          }
-
-          return {
-            date: point.date,
-            assets: point.close + activeAssets,
-            liabilities: activeLiabBase > 0 ? activeLiabBase + ((nowTime - pTime) * activeRate) : 0
-          };
-        });
-
-        setHistoryData(combined);
-      }
+    getPortfolioHistory(timeFrame).then(history => {
+      if (!cancelled) setHistoryData(history);
     }).catch(console.error);
     return () => { cancelled = true; };
   }, [timeFrame, data]);
@@ -236,7 +146,7 @@ export default function Holdings() {
       }
       setIsDeleteModalOpen(false);
     } catch (e) {
-      console.error("Failed to delete", e);
+      alert(e.response?.data?.detail || "Could not delete this item.");
     } finally {
       setIsDeleting(false);
     }
@@ -625,6 +535,7 @@ export default function Holdings() {
         onSuccess={() => {
           refresh();
           refreshAccounts();
+          clearTransactions();
           setSelectedRow(null);
         }}
         initialData={selectedItemData}
@@ -667,8 +578,10 @@ export default function Holdings() {
         onConfirm={confirmDeleteTransaction}
         title="Delete Transaction"
         message={
-          txListLengthForDelete === 1
-            ? "This is the only transaction for this item. Deleting it will effectively zero out the balance and historical records for this account. Are you sure?"
+          transactionToDelete?.link_id
+            ? "This removes both the investment trade and its cash entry. If it is the final trade, the holding will also be removed."
+            : txListLengthForDelete === 1
+            ? "This is the only transaction. Deleting it removes an investment holding or resets a cash balance to zero. Continue?"
             : "Are you sure you want to delete this transaction? This will recalculate the account balance and update the historical graph."
         }
         confirmText="Delete"
@@ -704,20 +617,6 @@ function TransactionDetailList({ transactions, isLoading, category, onDelete }) 
 
   const isCash = category?.startsWith("CASH_");
 
-  // Calculate running balance
-  const processedTransactions = [...transactions]
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || a.id - b.id)
-    .reduce((acc, tx) => {
-      const isPositive = ["DEPOSIT", "BUY"].includes(tx.trade_type);
-      const amount = tx.shares * tx.price;
-      const lastBalance = acc.length > 0 ? acc[acc.length - 1].runningBalance : 0;
-      const newBalance = isPositive ? lastBalance + amount : lastBalance - amount;
-      
-      acc.push({ ...tx, runningBalance: newBalance });
-      return acc;
-    }, [])
-    .reverse();
-
   return (
     <div className="px-14 py-6 border-l-2 border-indigo-500/20 ml-6 my-2 bg-slate-900/15 rounded-r-2xl overflow-hidden relative font-outfit">
       <div className="absolute top-0 right-0 p-8 opacity-5 pointer-events-none">
@@ -746,12 +645,12 @@ function TransactionDetailList({ transactions, isLoading, category, onDelete }) 
               {!isCash && (
                 <th className="pb-3 font-semibold text-right uppercase tracking-tighter opacity-70">Price</th>
               )}
-              <th className="pb-3 font-semibold text-right uppercase tracking-tighter opacity-70">Total Value</th>
+              <th className="pb-3 font-semibold text-right uppercase tracking-tighter opacity-70">{isCash ? "Balance" : "Cost basis"}</th>
               <th className="pb-3 font-semibold text-center uppercase tracking-tighter opacity-70 w-10"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#392e4e]/20">
-            {processedTransactions.map((tx) => {
+            {transactions.map((tx) => {
               const isPositive = ["DEPOSIT", "BUY"].includes(tx.trade_type);
               const actionColor = isCash
                 ? isPositive
@@ -768,11 +667,11 @@ function TransactionDetailList({ transactions, isLoading, category, onDelete }) 
                   </td>
                   <td className="py-3">
                     <span className={`px-2 py-0.5 rounded-full font-bold uppercase tracking-tighter text-[9px] border border-current opacity-80 ${actionColor}`}>
-                        {tx.trade_type?.replace("_", " ")}
+                        {tx.trade_type?.replace("_", " ")}{tx.link_id && " · Linked"}
                     </span>
                   </td>
                   <td className="py-3 text-right text-slate-300 font-mono font-medium tracking-tighter">
-                    {isPositive ? "+" : "-"}{isCash ? formatCurrency(tx.shares) : Number(tx.shares).toLocaleString()}
+                    {isPositive ? "+" : "-"}{isCash ? formatCurrency(tx.shares) : Number(tx.shares).toLocaleString(undefined, { maximumFractionDigits: 16 })}
                   </td>
                   {!isCash && (
                     <td className="py-3 text-right text-slate-400 font-mono tracking-tighter">
@@ -780,13 +679,13 @@ function TransactionDetailList({ transactions, isLoading, category, onDelete }) 
                     </td>
                   )}
                   <td className="py-3 text-right font-bold text-slate-100 font-mono tracking-tighter">
-                    {formatCurrency(tx.runningBalance)}
+                    {formatCurrency(tx.running_balance)}
                   </td>
                   <td className="py-3 text-center">
                     <button 
                       onClick={(e) => {
                         e.stopPropagation();
-                        onDelete(tx, processedTransactions.length);
+                        onDelete(tx, transactions.length);
                       }} 
                       className="text-slate-500 hover:text-rose-400 transition-colors p-1" 
                       title="Delete Transaction"

@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import engine, Base
+from .services.migrations import migrate_transactions
 from .models.user import User
 from .models.ledger import LedgerItem
 from .models.equity import EquityHistory
@@ -39,6 +40,7 @@ def run_all_heartbeats():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    migrate_transactions(engine.url.database)
     Base.metadata.create_all(bind=engine)
     # Auto-seed dummy data into database on application startup
     seed_db()

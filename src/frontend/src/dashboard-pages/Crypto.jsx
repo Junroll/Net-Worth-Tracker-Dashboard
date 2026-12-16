@@ -90,7 +90,7 @@ export default function Crypto() {
             className="max-w-7xl mx-auto pb-20 mt-10 md:mt-24 space-y-8 relative z-10"
         >
             {/* Summary cards */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
                 <div className="bg-[#060010] border border-[#392e4e] p-6 rounded-2xl flex flex-col items-center justify-center">
                     <p className="text-slate-400 text-sm uppercase tracking-wider mb-2">Total Portfolio Value</p>
                     <p className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-400">
@@ -98,10 +98,16 @@ export default function Crypto() {
                     </p>
                 </div>
                 <div className="bg-[#060010] border border-[#392e4e] p-6 rounded-2xl flex flex-col items-center justify-center">
-                    <p className="text-slate-400 text-sm uppercase tracking-wider mb-2">Total P&L</p>
+                    <p className="text-slate-400 text-sm uppercase tracking-wider mb-2">Unrealized P&L</p>
                     <p className={`text-3xl font-bold flex items-center gap-2 ${pnlPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
                         {pnlPositive ? <TrendingUp className="h-6 w-6" /> : <TrendingDown className="h-6 w-6" />}
                         {formatCurrency(Math.abs(summary.total_pnl || 0))}
+                    </p>
+                </div>
+                <div className="bg-[#060010] border border-[#392e4e] p-6 rounded-2xl flex flex-col items-center justify-center">
+                    <p className="text-slate-400 text-sm uppercase tracking-wider mb-2">Realized P&amp;L</p>
+                    <p className={`text-3xl font-bold ${summary.realized_pnl < 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                        {formatCurrency(summary.realized_pnl ?? 0)}
                     </p>
                 </div>
                 <div className="bg-[#060010] border border-[#392e4e] p-6 rounded-2xl flex flex-col items-center justify-center">

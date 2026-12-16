@@ -1,3 +1,4 @@
+import { financialToday } from '../../lib/utils';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -9,7 +10,7 @@ export function BankTradeModal({ isOpen, onClose, onSuccess, initialData }) {
   const [formData, setFormData] = useState({
     trade_type: 'DEPOSIT',
     amount: '',
-    date: new Date().toISOString().split('T')[0],
+    date: financialToday(),
   });
 
   const [errors, setErrors] = useState({});
@@ -20,7 +21,7 @@ export function BankTradeModal({ isOpen, onClose, onSuccess, initialData }) {
       setFormData({
         trade_type: 'DEPOSIT',
         amount: '',
-        date: new Date().toISOString().split('T')[0],
+        date: financialToday(),
       });
       setErrors({});
     }
@@ -42,9 +43,9 @@ export function BankTradeModal({ isOpen, onClose, onSuccess, initialData }) {
       const payload = {
         ledger_item_id: initialData.id,
         trade_type: formData.trade_type,
-        shares: Number(formData.amount), // Map amount to 'shares' column
+        shares: formData.amount, // Map amount to 'shares' column
         price: 1.0,                     // Price is constant 1.0 for cash
-        date: `${formData.date}T12:00:00Z`
+        date: formData.date
       };
       
       await addTransaction(payload);
@@ -125,7 +126,7 @@ export function BankTradeModal({ isOpen, onClose, onSuccess, initialData }) {
               <ValidatedInput 
                 label="Transaction Date" 
                 required 
-                type="date" 
+                type="date" max={financialToday()}
                 value={formData.date} 
                 onChange={(val) => setFormData(p => ({ ...p, date: val }))} 
                 error={errors.date} 

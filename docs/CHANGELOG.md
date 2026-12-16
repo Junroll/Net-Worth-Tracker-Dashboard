@@ -12,11 +12,31 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
 ## [Unreleased]
-- Consolidated current valuations for the portfolio, ledger, goals and market backfills.
-- Protected manually valued assets and loans from balance reconciliation.
-- Simplified the dashboard and settings, removed the classroom extension and retained goals, tasks, alerts and financial calculators.
-- Added synthetic API and portfolio regression tests.
 
+The redesigned Lumen interface will mark **2.0.0**. The current fixed dashboard is temporary.
+
+### Added
+
+- Equity and crypto holdings show weighted-average cost, remaining cost basis and separate realized and unrealized gains.
+- Purchases and sales can move cash through a checking or savings account. Removing either linked transaction reverses both. External funding remains the default.
+- The first upgrade of a legacy development database saves a verified SQLite backup in `src/backend/.lumen-backups/`. See [recovery instructions](README.md#local-data).
+- Added synthetic regression coverage for portfolio valuation, transaction handling and migration.
+
+### Changed
+
+- Initial purchases and later trades use the same transaction rules. Quantities and prices are stored as decimal text in SQLite.
+- Financial entries use calendar dates. Daily charts combine same-day activity into a closing position and retain individual entries in history. Market quotes retain their timestamps.
+- Portfolio, ledger, goals and market updates share valuation logic. Holdings history now comes from the backend.
+- Replaced the configurable dashboard with a temporary layout. Goals, tasks, alerts and financial calculators remain available.
+
+### Fixed
+
+- Partial sales release the proportional cost of the units sold. Trades that oversell historical holdings or leave a negative closing cash balance are rejected.
+- Balance reconciliation preserves manually valued assets and loans.
+
+### Removed
+
+- Removed the local assistant, three-pane dashboard, custom widgets and effects, related settings and the classroom bank automation demo.
 
 ## [1.1.3] - 2026-04-14
 ### Added
