@@ -3,7 +3,7 @@ import { WealthDistributionChart } from "../shared/components/WealthDistribution
 import { EquityGraph } from "../shared/components/EquityGraph";
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
-import { Plus, ChevronDown, ChevronRight, Folder, Edit2, Trash2, ArrowRightLeft, Loader2, CloudDownload } from "lucide-react";
+import { Plus, ChevronDown, ChevronRight, Folder, Edit2, Trash2, ArrowRightLeft } from "lucide-react";
 import { AddItemModal } from "../shared/components/ui/AddItemModal";
 import { TradeModal } from "../shared/components/ui/TradeModal";
 import { BankTradeModal } from "../shared/components/ui/BankTradeModal";
@@ -14,6 +14,7 @@ import React from 'react';
 import { formatLocalDate } from "../shared/lib/utils";
 import { getTransactions } from "../shared/lib/api";
 import { AnimatePresence } from "motion/react";
+import { Loader2 } from "lucide-react";
 
 export default function Holdings() {
   const { settings } = useSettings();
@@ -35,10 +36,6 @@ export default function Holdings() {
   const [transactionToDelete, setTransactionToDelete] = useState(null);
   const [isTxDeleteModalOpen, setIsTxDeleteModalOpen] = useState(false);
   const [txListLengthForDelete, setTxListLengthForDelete] = useState(0);
-
-  // Playwright Sync State
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [syncMessage, setSyncMessage] = useState(null);
 
   const timeFrames = ['1M', '6M', 'YTD', '1Y', '5Y', '15Y'];
 
@@ -284,27 +281,6 @@ export default function Holdings() {
   const totalLiabilities = (data?.items || []).filter(a => a.is_liability).reduce((acc, curr) => acc + curr.current_value, 0);
   const netWorth = totalAssets - totalLiabilities;
 
-  const handleBankSync = async () => {
-    setIsSyncing(true);
-    setSyncMessage(null);
-    try {
-      const response = await fetch(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'}/api/ledger/sync-demo`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ headless: false })
-      });
-      const resData = await response.json();
-      if (!response.ok) throw new Error(resData.detail || 'Sync failed');
-      
-      setSyncMessage(`Successfully synchronized ${resData.account_name}. New Balance: $${resData.balance.toLocaleString()}`);
-      refresh();
-    } catch (err) {
-      setSyncMessage(`Sync Error: ${err.message}`);
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -429,17 +405,6 @@ export default function Holdings() {
               <p className="text-xs text-slate-500 text-center mt-1 w-full">Select an entry or account to update or delete.</p>
             )}
           </div>
-          <button
-            onClick={handleBankSync}
-            disabled={isSyncing}
-            className="group relative bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 hover:text-white p-3 rounded-xl border border-indigo-500/30 transition-all flex items-center justify-center gap-2 h-[50px] whitespace-nowrap overflow-hidden min-w-[140px]"
-          >
-            {isSyncing && (
-              <div className="absolute inset-0 border-t-2 border-indigo-400 rounded-xl animate-spin" style={{ animationDuration: '3s' }} />
-            )}
-            {isSyncing ? <Loader2 className="w-5 h-5 animate-spin" /> : <CloudDownload className="w-5 h-5" />}
-            <span className="font-semibold">{isSyncing ? 'Syncing...' : 'Web Sync'}</span>
-          </button>
           <button
             className="bg-indigo-600/80 hover:bg-indigo-500 text-white p-3 rounded-xl border border-indigo-400/30 shadow-lg shadow-indigo-500/20 transition-all flex items-center gap-2 h-[50px] whitespace-nowrap"
             onClick={() => {
@@ -710,26 +675,6 @@ export default function Holdings() {
         isDeleting={isDeleting}
       />
 
-      {/* Sync Toast Notification */}
-      <AnimatePresence>
-        {syncMessage && (
-          <motion.div
-            initial={{ opacity: 0, y: 50, x: '-50%' }}
-            animate={{ opacity: 1, y: 0, x: '-50%' }}
-            exit={{ opacity: 0, y: 50, x: '-50%' }}
-            className="fixed bottom-6 left-1/2 z-[200] px-6 py-3 rounded-xl bg-[#060010] border border-indigo-500/50 shadow-2xl flex items-center gap-3"
-          >
-            <div className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
-            <p className="text-sm font-medium text-white">{syncMessage}</p>
-            <button 
-              onClick={() => setSyncMessage(null)}
-              className="ml-4 text-slate-400 hover:text-white"
-            >
-              ×
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </motion.div>
   );
 }

@@ -12,7 +12,6 @@ import SettingsAlerts from './dashboard-pages/SettingsAlerts';
 import Analysis from './dashboard-pages/Analysis';
 import CommandCenter from './cc-panes/CommandCenter';
 import TasksBoard from './dashboard-pages/TasksBoard';
-import DemoBank from './dashboard-pages/DemoBank';
 import { AnimatePresence, motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { Bell, Settings as SettingsIcon } from "lucide-react";
@@ -28,7 +27,6 @@ function AppContent() {
   const isHoldingsSection = location.pathname.startsWith('/holdings');
   const isGoalsSection = location.pathname.startsWith('/goals');
   const isCommandCenter = settings.layoutMode === 'command-center' && location.pathname === '/';
-  const isDemo = location.pathname === '/demo';
 
   const navItems = (() => {
     const baseItems = isHoldingsSection ? [
@@ -99,16 +97,6 @@ function AppContent() {
     await markAlertRead(id);
     setAlerts(prev => prev.map(a => a.id === id ? { ...a, read: true } : a));
   };
-
-  if (isDemo) {
-    return (
-      <AnimatePresence mode="wait">
-        <Routes location={location} key={location.pathname}>
-          <Route path="/demo" element={<DemoBank />} />
-        </Routes>
-      </AnimatePresence>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-[var(--color-primary)] text-white p-4 md:p-8 relative overflow-x-hidden">
