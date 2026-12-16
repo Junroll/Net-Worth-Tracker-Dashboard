@@ -84,11 +84,31 @@ function security(){
  let a=A[selected],list=a?[a]:investList(),r=combined(list).find(x=>x.s===ticker)
  return crumbs(a)+heading(ticker,esc(titles[ticker]||'Manual security'),a?.closed?'':act('Trade',`trade(${selected},'Buy','${ticker}')`,'arrow-left-right','primary'))+chart()+(r?stats([['Units',num(r.units)],['Market value',usd(r.value)],['Average cost',usd(r.basis/r.units)],['Unrealized gain',signed(r.gain)]])+block('Positions',list.map(x=>{let h=book(x).rows.find(y=>y.s===ticker);return h?button(`nav(1,${x.id})`,tile(glyph(x),tone(x.id))+`<span>${esc(x.name)}<small>${num(h.units)} units</small></span>${usd(h.value)}`,esc(x.name),'line'):''}).join('')):empty('No open position.'))+activityPanel(true)
 }
+const activityIcons={
+ Deposit:'arrow-down-left',Withdraw:'arrow-up-right',Interest:'percent',Dividend:'coins',
+ Transfer:'arrow-left-right',Buy:'trending-up',Sell:'trending-down',Valuation:'scale',
+ Payment:'banknote',Charge:'credit-card',Borrow:'hand-coins',Repayment:'hand-coins'
+}
+function activityStyle(e,account){
+ // Only sign cash movements when the direction is known for this view.
+ let direction=inflows.includes(e.type)?1:e.type==='Withdraw'?-1:0
+ if(e.type==='Transfer')direction=account===e.id?-1:account===e.other?1:0
+ else if(account!=null&&account===e.other){
+   if(['Buy','Payment'].includes(e.type))direction=-1
+   if(['Sell','Repayment'].includes(e.type))direction=1
+ }
+ const color=direction>0?'#6be1b7':direction<0?'#ffa5b1':e.type==='Transfer'?colors[1]:colors[0]
+ const amount=direction?signed(direction*e.amount):usd(e.amount)
+ const label=(direction>0?'Plus ':direction<0?'Minus ':'')+usd(e.amount)
+ return {badge:tile(activityIcons[e.type]||'receipt',color),amount,label}
+}
 function activity(all=false){
  const rows=transactions(selected<0?null:selected).reverse().filter(e=>(!ticker||e.symbol===ticker)&&(page!==3||((activeFilter==='All'||e.type===activeFilter)&&(selectedCategory==='All'||[e.id,e.other].includes(+selectedCategory))&&[e.symbol,e.type,e.note,A[e.id].name,A[e.other]?.name].join(' ').toLowerCase().includes(search.toLowerCase()))))
  return rows.slice(0,all?undefined:4).map(e=>{
  let j=e.id,n=e.note||e.type+(e.symbol?' '+e.symbol:''),idx=db.events.indexOf(e)
- return button('eventDetails('+idx+')',tile(glyph(A[j]),tone(j))+`<span>${esc(n)}<small>${e.note?esc(e.type)+' · ':''}${fmt(e.date)} · ${esc(A[j].name)}${e.other!=null?' · '+esc(A[e.other].name):e.internal?' · Account cash':''}</small></span>${usd(e.amount)}`,esc(n),'line')
+ const account=page===3?(selectedCategory==='All'?null:+selectedCategory):selected
+ const style=activityStyle(e,account)
+ return button('eventDetails('+idx+')',style.badge+`<span>${esc(n)}<small>${e.note?esc(e.type)+' · ':''}${fmt(e.date)} · ${esc(A[j].name)}${e.other!=null?' · '+esc(A[e.other].name):e.internal?' · Account cash':''}</small></span>${style.amount}`,esc([n,...(e.note?[e.type]:[]),style.label].join(', ')),'line')
  }).join('')||empty('No recorded activity yet.')
 }
 function eventDetails(i){

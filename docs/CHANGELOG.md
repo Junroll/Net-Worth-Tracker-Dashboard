@@ -11,6 +11,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.0.2] - 2026-12-16
+
+- Show action icons and signed cash movements in activity lists. Interest and dividends share the deposit color with distinct icons. Transfers show direction when viewing either account.
+
 ## [2.0.1] - 2026-12-16
 
 - Align allocation legends in responsive columns.
