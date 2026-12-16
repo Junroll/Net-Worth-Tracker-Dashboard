@@ -11,6 +11,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.0.1] - 2026-12-16
+
+- Align allocation legends in responsive columns.
+- Shake account bubbles during a one-second hold. Releasing during the shake cancels navigation.
+- Allow APY updates in checking and savings settings without changing recorded balances.
+- Record dividends and relabel standalone cash deposits as deposits, interest, or dividends without changing ledger amounts or dates.
+
 ## [2.0.0] - 2026-12-16
 
 ### Added

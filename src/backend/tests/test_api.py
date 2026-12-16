@@ -331,3 +331,34 @@ def test_dashboard_payment_and_rollback(api):
     command(op='delete',key=payment['key'])
     assert len(client.get('/api/dashboard').json()['events'])==1
     assert next(i for i in client.get('/api/ledger/').json() if i['name']=='Credit')['value']==60
+
+
+def test_dashboard_rate_and_cash_labels(api):
+    client, _ = api
+    url = '/api/dashboard'
+
+    def write(**fields):
+        response = client.post(url, json=fields)
+        assert response.is_success, response.text
+        return response.json()['key']
+
+    key = write(op='create', name='Bank', type='Savings', apy=3)
+    write(op='edit', key=key, name='Bank', apy=4.125)
+    write(op='edit', key=key, name='Renamed')
+    write(op='transaction', key=key, type='Deposit', amount=23, note='Statement')
+    data = client.get(url).json()
+    assert data['accounts'][0]['apy'] == 4.125
+    event, = data['events']
+    assert event['canClassify']
+    for label in ('Interest', 'Dividend', 'Deposit'):
+        write(op='classify', key=event['key'], type=label)
+        assert client.get(url).json()['events'] == [{**event, 'type': label}]
+    assert client.post(url, json=dict(op='classify', key=event['key'], type='Withdraw')).is_client_error
+    write(op='transaction', key=key, type='Dividend', amount=2)
+    other = write(op='create', name='Checking', type='Checking')
+    write(op='transaction', key=key, type='Transfer', amount=1, other=other)
+    events = client.get(url).json()['events']
+    assert any(e['type'] == 'Dividend' for e in events)
+    linked = next(e for e in events if 'other' in e)
+    assert not linked['canClassify']
+    assert client.post(url, json=dict(op='classify', key=linked['key'], type='Interest')).is_client_error

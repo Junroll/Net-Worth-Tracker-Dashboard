@@ -35,7 +35,7 @@ function actions(id){
  const a=A[id]
  show(esc(a.name),(inv(a)?act('Trade',`trade(${id},'Buy')`,'arrow-left-right')+act('Manage cash',`cashFlow(${id})`,'wallet'):types(a).map(t=>act(t,`trade(${id},'${t}')`,'plus')).join(''))+act('Settings','manage('+id+')','settings-2'))
 }
-function types(a){return inv(a)?['Buy','Sell','Deposit','Withdraw']:cash(a)?['Deposit','Withdraw','Transfer','Interest','Valuation']:debt(a)?[a.type==='Loan'?'Borrow':'Charge','Payment','Valuation']:a.type==='Money owed to me'?['Repayment','Valuation']:['Valuation']}
+function types(a){return inv(a)?['Buy','Sell','Deposit','Withdraw']:cash(a)?['Deposit','Withdraw','Transfer','Interest','Dividend','Valuation']:debt(a)?[a.type==='Loan'?'Borrow':'Charge','Payment','Valuation']:a.type==='Money owed to me'?['Repayment','Valuation']:['Valuation']}
 function cashFlow(id){trade(id,'Deposit','',true)}
 function trade(id=-1,kind='',sym='',cashOnly=false){
  if(sym&&!kind)kind='Buy'
@@ -47,7 +47,7 @@ function trade(id=-1,kind='',sym='',cashOnly=false){
  if(!list.length)return show('No eligible account',act('Create account','create()','plus','primary'))
  const chosen=list.find(a=>a.id===id)||list[0]
  drawer(cashOnly?'Manage cash':sym?'Trade '+esc(sym):kind==='Buy'?'Trade':'Record transaction',pick('Account','id',accountOptions(list),chosen.id)+'<div id="entry"></div><div id="preview"></div>','Save transaction',d=>{
- let a=A[+d.id],e={id:a.id,type:d.type,amount:round(+d.amount),date:d.date,note:d.note.trim()}
+ let a=A[+d.id],e={id:a.id,type:d.income||d.type,amount:round(+d.amount),date:d.date,note:d.note.trim()}
  if(d.symbol){
  e.symbol=symbol(d.symbol);e.price=+d.price;e.units=qty(+d.units)
  if(!e.units||!e.price||Math.abs(round(e.units*e.price)-e.amount)>.009)throw Error('Check the quantity, price and total.')
@@ -84,7 +84,7 @@ function trade(id=-1,kind='',sym='',cashOnly=false){
  const previous=field('symbol')?.value.toUpperCase()
  let initial=sym||(previous&&(!sell||b.rows.some(h=>h.s===previous))?previous:sell?b.rows[0]?.s:'')||''
  let security=sym?`<input type="hidden" name="symbol" value="${esc(sym)}"><div class="instrument"><strong>${esc(sym)}</strong><small>${num(b.rows.find(r=>r.s===sym)?.units||0)} units held</small></div>`:sell?pick('Holding','symbol',b.rows.map(h=>[h.s,h.s+' · '+num(h.units)+' held']),initial,'required'):searchField('Ticker','symbol',initial,'VOO',12)
- $('#specific').innerHTML=(isTrade?security+'<div class="pair">'+input('Price per unit ($)','price',db.quotes[initial]||'','number','step="any" min="0.00000001" required')+input('Units','units','','number','step="any" min="0.0000000001" required')+'</div>':'')+money(t==='Valuation'?'Current value ($)':'Amount ($)','amount',t==='Valuation'?b.value:'',t==='Valuation'?0:.01)+dateField()+
+ $('#specific').innerHTML=(cashOnly&&t==='Deposit'?pick('Type','income',listNames(inflows),'Deposit'):'')+(isTrade?security+'<div class="pair">'+input('Price per unit ($)','price',db.quotes[initial]||'','number','step="any" min="0.00000001" required')+input('Units','units','','number','step="any" min="0.0000000001" required')+'</div>':'')+money(t==='Valuation'?'Current value ($)':'Amount ($)','amount',t==='Valuation'?b.value:'',t==='Valuation'?0:.01)+dateField()+
  (isTrade||['Transfer','Payment','Repayment'].includes(t)?pick(sell?'Sale proceeds to':['Transfer','Repayment'].includes(t)?'Deposit into':'Pay from','other',[...(t==='Transfer'?[]:[[-1,'External / untracked']]),...(isTrade?[['internal','Cash in '+a.name]]:[]),...accountOptions(funding)],-1,'required'):'')+input('Note (optional)','note','','text','maxlength="70" placeholder="Add a description"')
  let last='units',computed='units'
  function preview(changed){
@@ -134,7 +134,7 @@ function create(group='account'){
  })
  function rebuild(){
  let a={type:field('tracking')?.value||field('kind').value}
- $('#attributes').innerHTML=(inv(a)||cash(a)&&a.type!=='Physical cash'||debt(a)?institutionField():'')+money(inv(a)?'Uninvested cash ($)':debt(a)?'Outstanding balance ($)':'Starting value ($)','amount',0)+(a.type==='Savings'?money('APY (%)','apy',0):'')+(inv(a)?'<div id="opening"></div><button type="button" class="sub" onclick="openingRow()">+ Add opening holding</button><p class="info">Use the original average price for cost basis. Until market prices arrive, Lumen uses the opening price.</p>':'')
+ $('#attributes').innerHTML=(inv(a)||cash(a)&&a.type!=='Physical cash'||debt(a)?institutionField():'')+money(inv(a)?'Uninvested cash ($)':debt(a)?'Outstanding balance ($)':'Starting value ($)','amount',0)+rateField(a)+(inv(a)?'<div id="opening"></div><button type="button" class="sub" onclick="openingRow()">+ Add opening holding</button><p class="info">Use the original average price for cost basis. Until market prices arrive, Lumen uses the opening price.</p>':'')
  $('#preferences').innerHTML=visibility({include:a.type!=='Money owed to me',visible:group==='account',remind:inv(a)?90:assetTypes.includes(a.type)?180:30})
  }
  field('kind').onchange=()=>{
@@ -150,9 +150,9 @@ function openingRow(){
 }
 function manage(id=selected){
  let a=A[id]
- drawer('Account settings',(a.type.startsWith('Other ')?input('Custom type (optional)','customLabel',a.customLabel||'','text','maxlength="38"'):'')+input('Name','name',a.name,'text','required maxlength="38"')+institutionField(a.bank)+visibility(a)+(a.closed?'<p>Archived accounts retain their history.</p>':'<p>Archiving removes the current balance from totals starting today. History before today stays intact.</p>')+check('Archived','closed',a.closed),'Save changes',d=>{
+ drawer('Account settings',(a.type.startsWith('Other ')?input('Custom type (optional)','customLabel',a.customLabel||'','text','maxlength="38"'):'')+input('Name','name',a.name,'text','required maxlength="38"')+institutionField(a.bank)+rateField(a)+visibility(a)+(a.closed?'<p>Archived accounts retain their history.</p>':'<p>Archiving removes the current balance from totals starting today. History before today stays intact.</p>')+check('Archived','closed',a.closed),'Save changes',d=>{
  if(!d.name.trim()||A.some(x=>x!==a&&x.name.toLowerCase()===d.name.trim().toLowerCase()))throw Error('Choose a distinct name.')
- commit({op:'edit',key:a.key,name:d.name.trim(),customLabel:d.customLabel?.trim()||'',bank:d.bank.trim(),visible:!!d.visible,include:!!d.include,remind:+d.remind,closed:!!d.closed},'Settings saved')
+ commit({op:'edit',key:a.key,name:d.name.trim(),customLabel:d.customLabel?.trim()||'',bank:d.bank.trim(),...(d.apy!=null?{apy:+d.apy}:{}),visible:!!d.visible,include:!!d.include,remind:+d.remind,closed:!!d.closed},'Settings saved')
  })
 }
 function plan(isGoal){
@@ -164,3 +164,13 @@ function plan(isGoal){
 }
 document.onkeydown=e=>{if(!modal.open&&(e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();quick()}}
 start()
+
+function rateField(a){
+ return ['Savings','Checking'].includes(a.type)?input('Annual percentage yield (APY %)','apy',a.apy??0,'number','min="0" step="any" required')+'<small>Used for estimates only. Record interest when your bank pays it.</small>':''
+}
+function editTransaction(i){
+ const e=db.events[i]
+ drawer('Edit transaction',`<p>${esc(A[e.id].name)} · ${usd(e.amount)} · ${fmt(e.date)}</p>`+pick('Transaction type','type',listNames(inflows),e.type)+'<small>Changing the type keeps your balance, date and note intact.</small>','Save changes',d=>{
+   commit({op:'classify',key:e.key,type:d.type},'Transaction updated')
+ })
+}

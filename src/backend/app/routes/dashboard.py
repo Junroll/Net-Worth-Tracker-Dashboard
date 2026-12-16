@@ -4,21 +4,34 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Literal
 from uuid import uuid4
-from fastapi import APIRouter, Depends, BackgroundTasks, HTTPException
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+
 from app.database import get_db
-from app.models.user import User
 from app.models.account import Account
 from app.models.goal import Goal, GoalType, TermLength
-from app.models.scheduled_task import ScheduledTask, RecurrenceType
-from app.models.transaction import Transaction, TradeType as T
-from app.models.ledger import LedgerItem, LedgerItemType as K
-from app.services.books import decimal, money, signed, today
-from app.services.dashboard import USER, SYMBOL, check, groups, settings, save_settings, snapshot
-from app.services.portfolio import CASH, MARKETS
-from app.services.transactions import record, remove, parse_day
+from app.models.ledger import LedgerItem
+from app.models.ledger import LedgerItemType as K
+from app.models.scheduled_task import RecurrenceType, ScheduledTask
+from app.models.transaction import TradeType as T
+from app.models.transaction import Transaction
+from app.models.user import User
 from app.routes.ledger import background_fetch_crypto_ticker, background_fetch_ticker
+from app.services.books import decimal, money, signed, today
+from app.services.dashboard import (
+    SYMBOL,
+    USER,
+    can_classify,
+    check,
+    groups,
+    save_settings,
+    settings,
+    snapshot,
+)
+from app.services.portfolio import CASH, MARKETS
+from app.services.transactions import parse_day, record, remove
 
 router = APIRouter()
 INV = {
@@ -52,6 +65,7 @@ class Command(BaseModel):
         "edit",
         "confirm",
         "transaction",
+        "classify",
         "delete",
         "preferences",
         "goal",
@@ -64,7 +78,7 @@ class Command(BaseModel):
     type: str = ""
     bank: str = Field("", max_length=100)
     customLabel: str = Field("", max_length=60)
-    apy: float = Field(0, ge=0, allow_inf_nan=False)
+    apy: float | None = Field(None, ge=0, allow_inf_nan=False)
     include: bool = True
     visible: bool = True
     remind: int = Field(30, ge=0, le=3650)
@@ -157,18 +171,24 @@ def revalue(item, events):
     item.value = float(value)
 
 
+def visible_transaction(db, state, key):
+    check(key.startswith("t") and key[1:].isdigit(), "Invalid transaction.")
+    tx = (
+        db.query(Transaction)
+        .join(LedgerItem)
+        .filter(LedgerItem.user_id == USER, Transaction.id == int(key[1:]))
+        .first()
+    )
+    check(
+        tx is not None and not state.get("tx" + str(tx.id), {}).get("hidden"),
+        "Transaction unavailable.",
+    )
+    return tx
+
+
 def erase(db, state, by_key, key):
     if key.startswith("t") and key[1:].isdigit():
-        tx = (
-            db.query(Transaction)
-            .join(LedgerItem)
-            .filter(LedgerItem.user_id == USER, Transaction.id == int(key[1:]))
-            .first()
-        )
-        check(
-            tx is not None and not state.get("tx" + str(tx.id), {}).get("hidden"),
-            "Transaction unavailable.",
-        )
+        tx = visible_transaction(db, state, key)
         related = (
             [tx]
             if not tx.link_id
@@ -229,7 +249,7 @@ def apply(db, c, bg):
     row, state = settings(db)
     parents, by_key = groups(db)
     key = c.key
-    if c.op not in ("create", "preferences", "delete", "task", "complete"):
+    if c.op not in ("create", "preferences", "classify", "delete", "task", "complete"):
         check(key in by_key, "Account unavailable. Refresh the dashboard.")
     items = by_key.get(key, [])
     meta = dict(state.get(key, {}))
@@ -237,6 +257,14 @@ def apply(db, c, bg):
         check(c.name.strip(), "Enter a name.")
     if c.op == "preferences":
         state["preferences"] = {"bubbles": c.bubbles, "pinned": c.pinned}
+    elif c.op == "classify":
+        tx = visible_transaction(db, state, key)
+        check(
+            can_classify(tx, tx.ledger_item) and c.type in ("Deposit", "Interest", "Dividend"),
+            "Only standalone deposits can be reclassified.",
+        )
+        tag = "tx" + str(tx.id)
+        state[tag] = {**state.get(tag, {}), "type": c.type}
     elif c.op == "delete":
         erase(db, state, by_key, key)
     elif c.op == "task":
@@ -278,7 +306,7 @@ def apply(db, c, bg):
                 kind = K.CASH_CHECKING
             else:
                 kind = CATEGORIES[c.type]
-            item = holding(db, items, key, c.name, kind, day, institution=c.bank, apy=c.apy)
+            item = holding(db, items, key, c.name, kind, day, institution=c.bank, apy=c.apy or 0)
             if c.type not in INV:
                 key = f"i{item.id}"
             if kind in CASH:
@@ -291,6 +319,13 @@ def apply(db, c, bg):
             meta = {"type": c.type, "start": str(day), "checked": str(today())}
         else:
             (parents.get(key) or items[0]).name = c.name
+            if c.apy is not None:
+                check(
+                    key not in parents and len(items) == 1 and items[0].category in CASH,
+                    "Choose a bank account.",
+                )
+                item = items[0]
+                item.attributes = {**(item.attributes or {}), "apy": c.apy}
         meta.update(
             bank=c.bank,
             customLabel=c.customLabel,
@@ -312,7 +347,7 @@ def apply(db, c, bg):
         if (
             key in parents
             and not any(i.category in CASH for i in items)
-            and (c.internal or c.type in ("Deposit", "Withdraw"))
+            and (c.internal or c.type in ("Deposit", "Interest", "Dividend", "Withdraw"))
         ):
             holding(db, items, key, parents[key].name, K.CASH_CHECKING, day)
         fund = None
@@ -335,7 +370,7 @@ def apply(db, c, bg):
         elif any(i.category in CASH for i in items):
             item = cash_item(items)
             check(
-                c.type in ("Transfer", "Deposit", "Interest", "Withdraw", "Valuation"),
+                c.type in ("Transfer", "Deposit", "Interest", "Dividend", "Withdraw", "Valuation"),
                 "Choose a cash transaction.",
             )
             amount = c.amount
@@ -392,8 +427,8 @@ def apply(db, c, bg):
             tx = None
         if tx is not None:
             info = {"note": c.note}
-            if c.type == "Interest":
-                info["type"] = "Interest"
+            if c.type in ("Interest", "Dividend"):
+                info["type"] = c.type
             state["tx" + str(tx.id)] = info
         state[key] = {**meta, "checked": str(today())}
     save_settings(db, row, state)

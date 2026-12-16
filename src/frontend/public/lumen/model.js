@@ -1,3 +1,4 @@
+const inflows=['Deposit','Interest','Dividend']
 let TODAY=new Date().toISOString().slice(0,10)
 const day=86400000,ago=d=>new Date(Date.parse(TODAY)-d*day).toISOString().slice(0,10),age=s=>Math.round((Date.parse(TODAY)-Date.parse(s))/day)
 const fmt=s=>new Date(s).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})
@@ -43,7 +44,7 @@ function book(a,d=0){
  if(e.type==='Buy'){h.units=qty(h.units+e.units);h.basis+=e.units*e.price}
  else {let cost=h.units?e.units/h.units*h.basis:0;realized+=e.amount-cost;h.units=qty(h.units-e.units);h.basis=h.units?h.basis-cost:0}
  }else if(e.type==='Valuation')funds=e.amount
- else funds+=['Deposit','Interest','Charge','Borrow'].includes(e.type)?e.amount:-e.amount
+ else funds+=(inflows.includes(e.type)||['Charge','Borrow'].includes(e.type))?e.amount:-e.amount
  funds=round(funds)
  }}
  let rows=Object.values(positions).filter(h=>h.units>0)

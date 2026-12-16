@@ -1,18 +1,26 @@
 """Translate the existing single-user ledger to account groups without rewriting it."""
 
+import re
 from collections import defaultdict
 from datetime import timedelta
-import re
 
 from fastapi import HTTPException
 from sqlalchemy import func
+
 from app.models.account import Account
 from app.models.goal import Goal, GoalType
-from app.models.ledger import LedgerItem, LedgerItemType as K
+from app.models.ledger import LedgerItem
+from app.models.ledger import LedgerItemType as K
 from app.models.scheduled_task import ScheduledTask
 from app.models.setting import UserSettings
+from app.models.transaction import TradeType
 from app.services.books import history_for, money, today
 from app.services.portfolio import CASH, MARKETS, positions
+
+
+def can_classify(t, item):
+    return item.category in CASH and t.trade_type == TradeType.DEPOSIT and not t.link_id
+
 
 USER = 1
 TYPES = {
@@ -170,6 +178,7 @@ def snapshot(db):
         e = dict(
             id=ids[item.id],
             key=f"t{t.id}",
+            canClassify=can_classify(t, item),
             date=str(t.date),
             type=desc.get("type", t.trade_type.value.title()),
             amount=float(money(t.price * t.shares)),

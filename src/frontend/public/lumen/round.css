@@ -108,3 +108,10 @@ aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c
 .cards .wrap:is([data-edge="left"],[data-edge="right"])::after{content:"";position:absolute;inset:0;border-radius:17px;pointer-events:none;backdrop-filter:blur(5px);mask-image:linear-gradient(to var(--toward),transparent var(--edge-start),#000 var(--edge-end))}
 .satellites .orb{user-select:none;-webkit-touch-callout:none}
 .satellites .orb.charging{outline:2px solid var(--c);outline-offset:4px;transition:outline-color .3s}
+
+/* Each legend entry keeps the same column even on the final row. */
+.keys.allocationKeys{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(15rem,24%)),1fr));gap:16px 1%}
+.keys.allocationKeys>span{display:grid;grid-template-columns:9px minmax(0,1fr);gap:4px 9px;margin:0;align-content:start;overflow-wrap:anywhere}
+.keys.allocationKeys i{align-self:start;margin-top:.35em}
+.keys.allocationKeys strong{grid-column:2;margin:0;font-variant-numeric:tabular-nums}
+.removeAction{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}

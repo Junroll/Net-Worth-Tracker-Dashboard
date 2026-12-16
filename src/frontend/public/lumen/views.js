@@ -33,7 +33,7 @@ function allocation(rows=null){
  }
  const parts=Object.entries(bins).sort((x,y)=>y[1]-x[1]),total=sum(Object.values(bins))
  const hue=i=>rows?tone(i):({Cash:tones[2],Equities:tones[0],Crypto:tones[4]})[parts[i][0]]||tone(i)
- return block(rows?'Holdings allocation':'Asset allocation',total?`<div class="mixbar">${parts.map(([,v],i)=>`<div style="width:${v/total*100}%;background:${hue(i)}"></div>`).join('')}</div><div class="keys">${parts.map(([n,v],i)=>`<span><i style="background:${hue(i)}"></i>${esc(n)} <strong>${usd(v)} · ${(100*v/total).toFixed(1)}%</strong></span>`).join('')}</div>`:empty('No positions yet.'),rows?'':selector('Group allocation',['Asset type','Account','Institution'],grouping,'grouping=this.value;render()'))
+ return block(rows?'Holdings allocation':'Asset allocation',total?`<div class="mixbar">${parts.map(([,v],i)=>`<div style="width:${v/total*100}%;background:${hue(i)}"></div>`).join('')}</div><div class="keys allocationKeys">${parts.map(([n,v],i)=>`<span><i style="background:${hue(i)}"></i>${esc(n)} <strong>${usd(v)} · ${(100*v/total).toFixed(1)}%</strong></span>`).join('')}</div>`:empty('No positions yet.'),rows?'':selector('Group allocation',['Asset type','Account','Institution'],grouping,'grouping=this.value;render()'))
 }
 function wealth(){
  const d=days[period],change=totalAt(0)-totalAt(d),market=sum(movers(included().filter(inv)).map(x=>x[1]))
@@ -53,8 +53,8 @@ function details(withChart=true){
  let info
  if(inv(a))info=stats([['Available cash',usd(b.funds)],['Cost basis',usd(sum(b.rows.map(h=>h.basis)))],['Unrealized gain',signed(sum(b.rows.map(h=>h.gain)))],['Realized gain',signed(b.realized)]])+holdings(b.rows,a)+allocation(b.rows)
  else if(cash(a)){
- let flow=tx.map(e=>e.id!==selected?(['Buy','Payment'].includes(e.type)?-1:1)*e.amount:(['Deposit','Interest'].includes(e.type)?1:-1)*e.amount)
- info=stats([['Money in',usd(sum(flow.filter(v=>v>0)))],['Money out',usd(-sum(flow.filter(v=>v<0)))],['Net cash flow',signed(sum(flow))],[a.type==='Savings'?'APY':'Average daily balance',a.type==='Savings'?a.apy+'%':usd(sum(Array.from({length:d},(_,i)=>book(a,i).value))/d)]])
+ let flow=tx.map(e=>e.id!==selected?(['Buy','Payment'].includes(e.type)?-1:1)*e.amount:(inflows.includes(e.type)?1:-1)*e.amount)
+ info=stats([['Money in',usd(sum(flow.filter(v=>v>0)))],['Money out',usd(-sum(flow.filter(v=>v<0)))],['Net cash flow',signed(sum(flow))],[a.type==='Savings'||a.apy?'APY':'Average daily balance',a.type==='Savings'||a.apy?a.apy+'%':usd(sum(Array.from({length:d},(_,i)=>book(a,i).value))/d)]])
  if(a.type==='Savings')info+=block('Savings progress',goals(100,selected)+stats([['Interest recorded',usd(sum(tx.filter(e=>e.type==='Interest').map(e=>e.amount)))],['Estimated yearly interest',usd(b.funds*a.apy/100)]]))
  }else info=stats([[debt(a)?'Opening debt':'Original value',usd(a.opening)],['Change this period',signed(b.value-book(a,d).value)],['Tracking since',fmt(a.start)]])
  return crumbs(a)+`<small>${esc(a.bank||'Independent')} · ${esc(typeLabel(a))}${!a.include?' · Excluded from net worth':''}</small>`+(withChart?chart():'')+info+activityPanel(true)
@@ -88,12 +88,12 @@ function activity(all=false){
  const rows=transactions(selected<0?null:selected).reverse().filter(e=>(!ticker||e.symbol===ticker)&&(page!==3||((activeFilter==='All'||e.type===activeFilter)&&(selectedCategory==='All'||[e.id,e.other].includes(+selectedCategory))&&[e.symbol,e.type,e.note,A[e.id].name,A[e.other]?.name].join(' ').toLowerCase().includes(search.toLowerCase()))))
  return rows.slice(0,all?undefined:4).map(e=>{
  let j=e.id,n=e.note||e.type+(e.symbol?' '+e.symbol:''),idx=db.events.indexOf(e)
- return button('eventDetails('+idx+')',tile(glyph(A[j]),tone(j))+`<span>${esc(n)}<small>${fmt(e.date)} · ${esc(A[j].name)}${e.other!=null?' · '+esc(A[e.other].name):e.internal?' · Account cash':''}</small></span>${usd(e.amount)}`,esc(n),'line')
+ return button('eventDetails('+idx+')',tile(glyph(A[j]),tone(j))+`<span>${esc(n)}<small>${e.note?esc(e.type)+' · ':''}${fmt(e.date)} · ${esc(A[j].name)}${e.other!=null?' · '+esc(A[e.other].name):e.internal?' · Account cash':''}</small></span>${usd(e.amount)}`,esc(n),'line')
  }).join('')||empty('No recorded activity yet.')
 }
 function eventDetails(i){
  const e=db.events[i]
- show(esc(e.type)+' '+(e.symbol||''),`<p>${fmt(e.date)} · ${esc(e.note||e.type)}</p>${stats([['Amount',usd(e.amount)],...(e.symbol?[['Units',num(e.units)],['Price',usd(e.price)]]:[])])}${[e.id,e.other].filter(j=>j!=null).map(j=>act(esc(A[j].name),'modal.close();nav(1,'+j+')')).join('')}<div class="removeAction">${act('Delete transaction','confirmRemoval('+i+')','trash-2','danger')}</div>`)
+ show(esc(e.type)+' '+(e.symbol||''),`<p>${fmt(e.date)} · ${esc(e.note||e.type)}</p>${stats([['Amount',usd(e.amount)],...(e.symbol?[['Units',num(e.units)],['Price',usd(e.price)]]:[])])}${[e.id,e.other].filter(j=>j!=null).map(j=>act(esc(A[j].name),'modal.close();nav(1,'+j+')')).join('')}<div class="removeAction">${e.canClassify?act('Edit transaction','editTransaction('+i+')','pencil'):''}${act('Delete transaction','confirmRemoval('+i+')','trash-2','danger')}</div>`)
 }
 function confirmRemoval(i){
  const e=db.events[i]

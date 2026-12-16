@@ -84,25 +84,30 @@ function makePool(){
  }
  for(const b of bodies.slice(1)){
    const button=b.el.querySelector('button')
-   let swallow=false,hold
+   let swallow=false,hold,startShake,shake
    const account=orbit[b.i-1]
-   const cancelHold=()=>{clearTimeout(hold);button.classList.remove('charging')}
+   const cancelHold=()=>{clearTimeout(hold);clearTimeout(startShake);shake?.cancel();shake=null;button.classList.remove('charging')}
    if(account)button.oncontextmenu=e=>e.preventDefault()
    button.addEventListener('click',e=>{if(swallow&&e.detail){e.stopImmediatePropagation();e.preventDefault()}swallow=false},true)
    button.onpointerdown=e=>{
      if(drag||locked||e.button!==0)return
      swallow=false
      if(account){
-       button.classList.add('charging')
+       // Allow a quick tap to preview before treating the gesture as a hold.
+       startShake=setTimeout(()=>{
+         if(disposed||drag?.b!==b||swallow)return
+         button.classList.add('charging')
+         if(!paused)shake=button.animate([{rotate:'-3deg'},{rotate:'3deg'}],{duration:70,iterations:Infinity,direction:'alternate'})
+       },180)
        hold=setTimeout(async()=>{
          if(disposed||drag?.b!==b||swallow)return
          swallow=true;drag=null;cancelHold()
          if(!paused){
-           const pop=button.animate([0,-4,4,-5,5,-3,3,0].map((deg,i)=>({transform:'rotate('+deg+'deg) scale('+(1+i*.012)+')',offset:i*.09})).concat([{transform:'scale(1.16)',opacity:1,offset:.78},{transform:'scale(.3)',opacity:0}]),{duration:470,fill:'forwards'})
+           const pop=button.animate([{transform:'scale(1.06)'},{transform:'scale(1.16)',opacity:1,offset:.3},{transform:'scale(.3)',opacity:0}],{duration:180,fill:'forwards'})
            await pop.finished
          }
          if(!disposed)nav(1,account.id)
-       },1600)
+       },1000)
      }
      drag={b,id:e.pointerId,x:e.clientX,y:e.clientY,ox:b.x,oy:b.y,time:e.timeStamp}
      button.setPointerCapture(e.pointerId);b.vx=b.vy=0
@@ -128,6 +133,7 @@ function makePool(){
        b.ax=clamp(b.x+b.vx*.16,b.r,w-b.r);b.ay=clamp(b.y+b.vy*.16,b.r,h-b.r)
        for(const other of bodies.slice(1))if(other!==b){other.ax=other.x;other.ay=other.y}
      }
+     if(account&&(e.type!=='pointerup'||e.timeStamp-drag.time>=180))swallow=true
      drag=null
    }
  }
