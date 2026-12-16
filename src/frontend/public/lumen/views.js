@@ -9,7 +9,7 @@ const selector=(label,arr,v,js)=>`<select aria-label="${label}" onchange="${js}"
 const stale=a=>a.remind>0&&age(a.checked)>=a.remind
 const reminders=()=>live().filter(stale)
 const status=a=>a&&(!inv(a)||a.closed)?act((a.closed?'Archived ':'Confirmed ')+fmt(a.closed||a.checked),a.closed?'manage()':'confirmCurrent('+a.id+')','clock','status'):act(db.latest?'Latest quote · '+new Date(db.latest).toLocaleString():'No market quotes yet','quotesInfo()','clock','status')
-function quotesInfo(){show('Price history','<p>Daily prices come from your local market history. Where no previous quote is available, holdings use their transaction price.</p>')}
+function quotesInfo(){show('Price history','<p>One-day investment charts use current units and recorded quotes from the latest US session or the past 24 hours for crypto. Times are Eastern. Changes start at the first available quote for all holdings.</p><p>Daily prices come from your local market history. Where no previous quote is available, holdings use their transaction price.</p>')}
 function chart(){return `<div class="hero"><div class="between"><div>${title()}</div><div class="timebox">${status(A[selected])}<div class="row">${rangeButtons()}${!page?act('Chart series','chartSettings()','sliders-horizontal','squared'):''}</div></div></div>${plot}</div>`}
 function chartSettings(){show('Chart series','<p>Net worth stays visible in lavender.</p>'+['Assets','Liabilities'].map(k=>`<label class="check"><input type="checkbox" ${extras.includes(k)?'checked':''} onchange="toggleSeries('${k}',this.checked)">${k}<i style="background:${k==='Assets'?'#63dbb4':'#fb8290'}"></i></label>`).join(''))}
 function toggleSeries(k,v){extras=v?[...extras,k]:extras.filter(n=>n!==k);try{localStorage.setItem('lumen.series',JSON.stringify(extras))}catch{}draw()}
@@ -62,12 +62,12 @@ function details(withChart=true){
 function tradeIcon(id,s){
  return `<button type="button" class="tradeIcon" aria-label="Trade ${s}" title="Trade ${s}" onclick="event.stopPropagation();trade(${id},'Buy','${s}')">${icon('arrow-left-right')}</button>`
 }
-function holdings(rows,a){
+function holdings(rows,a,kind=''){
  const total=sum(rows.map(r=>r.value))
- return block('Holdings',rows.length?`<div class="scroll"><table class="holdingsTable"><thead><tr><th>Symbol</th>${a?.closed?'':'<th class="tradeSlot" aria-label="Trade"></th>'}${['Units','Avg. cost','Price','Value','Gain / loss','Weight'].map(n=>'<th>'+n+'</th>').join('')}</tr></thead><tbody>${rows.map(h=>`<tr onclick="nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')"><td><div class="symbolRow">${act(h.s,`event.stopPropagation();nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')`)}</div><small>${a?esc(titles[h.s]||'Manual security'):h.ids.length+' account'+(h.ids.length===1?'':'s')}</small></td>${a?.closed?'':'<td class="tradeSlot">'+tradeIcon(a?a.id:-1,h.s)+'</td>'}<td>${num(h.units)}</td><td>${usd(h.basis/h.units)}</td><td>${usd(h.price)}</td><td>${usd(h.value)}</td><td>${signed(h.gain)}</td><td>${(100*h.value/total).toFixed(1)}%</td></tr>`).join('')}</tbody></table></div>`:empty('No holdings yet. Record a purchase to get started.'),a?.closed?'':act('Add holding',`trade(${a?a.id:-1},'Buy')`,'plus'))
+ return block('Holdings',rows.length?`<div class="scroll"><table class="holdingsTable"><thead><tr><th>Symbol</th>${a?.closed?'':'<th class="tradeSlot" aria-label="Trade"></th>'}${['Units','Avg. cost','Price','Value','Gain / loss','Weight'].map(n=>'<th>'+n+'</th>').join('')}</tr></thead><tbody>${rows.map(h=>`<tr onclick="nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')"><td><div class="symbolRow">${act(h.s,`event.stopPropagation();nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')`)}</div><small>${a?esc(titles[h.s]||'Manual security'):h.ids.length+' account'+(h.ids.length===1?'':'s')}</small></td>${a?.closed?'':'<td class="tradeSlot">'+tradeIcon(a?a.id:-1,h.s)+'</td>'}<td>${num(h.units)}</td><td>${usd(h.basis/h.units)}</td><td>${usd(h.price)}</td><td>${usd(h.value)}</td><td>${signed(h.gain)}</td><td>${(100*h.value/total).toFixed(1)}%</td></tr>`).join('')}</tbody></table></div>`:empty('No holdings yet. Record a purchase to get started.'),a?.closed?'':act('Add holding',`trade(${a?a.id:-1},'Buy','',false,'${kind}')`,'plus'))
 }
-function movers(list){
- let d=days[period],out=new Map()
+function movers(list,d=days[period]){
+ let out=new Map()
  for(let a of list){
  let start=book(a,d).rows,end=book(a).rows
  for(let h of start)out.set(h.s,(out.get(h.s)||0)-h.value)
@@ -75,10 +75,6 @@ function movers(list){
  for(let e of transactions(a.id))if(e.id===a.id&&e.symbol&&age(e.date)<d)out.set(e.symbol,(out.get(e.symbol)||0)+(e.type==='Sell'?1:-1)*e.amount)
  }
  return [...out].sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))
-}
-function investments(){
- const list=investList(),rows=combined(list)
- return chart()+stats([['Cost basis',usd(sum(rows.map(r=>r.basis)))],['Unrealized gain',signed(sum(rows.map(r=>r.gain)))],['Realized gain',signed(sum(list.map(a=>book(a).realized)))],['Accounts',list.length]])+holdings(rows)+allocation(rows)+block('Largest movers',movers(list).slice(0,5).map(([s,v])=>button(`nav(2,null,'${s}')`,`<span>${s}<small>${esc(titles[s]||'Manual security')}</small></span>${signed(v)}`,s+' performance','line')).join('')||empty('No positions.'),'<small>Excludes purchases and sales</small>')
 }
 function security(){
  let a=A[selected],list=a?[a]:investList(),r=combined(list).find(x=>x.s===ticker)

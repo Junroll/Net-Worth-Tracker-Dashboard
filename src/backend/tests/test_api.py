@@ -362,3 +362,57 @@ def test_dashboard_rate_and_cash_labels(api):
     linked = next(e for e in events if 'other' in e)
     assert not linked['canClassify']
     assert client.post(url, json=dict(op='classify', key=linked['key'], type='Interest')).is_client_error
+
+
+def test_equity_window_selects_last_regular_session_and_latest_duplicate(api):
+    from datetime import UTC
+    from app.models.equity import EquityHistory
+    from app.models.ledger import LedgerItemType
+    from app.services.intraday import intraday, millis
+
+    _, db = api
+    def stamp(hour, minute):
+        return datetime(2026, 12, 11, hour, minute, tzinfo=UTC)
+
+    for h, m, price in [(14, 29, 1), (14, 30, 2), (14, 30, 3), (21, 0, 4), (21, 1, 5)]:
+        db.add(EquityHistory(ticker='XYZ', date=stamp(h, m), close_price=price))
+    db.add(EquityHistory(ticker='XYZ', date=stamp(5, 0) + timedelta(days=3), close_price=99))
+    db.commit()
+    monday_premarket = stamp(14, 0) + timedelta(days=3)
+    result = intraday(db, LedgerItemType.EQUITY, ['XYZ'], monday_premarket)
+    assert result['start'] == millis(stamp(14, 30))
+    assert result['end'] == millis(stamp(21, 0))
+    assert result['prices']['XYZ'] == [[result['start'], 3], [result['end'], 4]]
+
+
+def test_crypto_window_is_exactly_24_hours_across_dst(api):
+    from datetime import UTC
+    from app.models.crypto import CryptoHistory
+    from app.models.ledger import LedgerItemType
+    from app.services.intraday import intraday, millis
+
+    _, db = api
+    now = datetime(2026, 11, 1, 17, tzinfo=UTC)
+    for minutes in (1441, 1440, 720, 0, -1):
+        db.add(CryptoHistory(ticker='BTC', date=now-timedelta(minutes=minutes), close_price=10))
+    db.commit()
+    window = intraday(db, LedgerItemType.CRYPTO, ['BTC'], now)
+    assert window['end'] == millis(now)
+    assert window['end'] - window['start'] == 86400000
+    assert len(window['prices']['BTC']) == 3
+
+
+def test_equity_summer_and_early_close(api):
+    from datetime import UTC
+    from app.models.equity import EquityHistory
+    from app.models.ledger import LedgerItemType
+    from app.services.intraday import intraday, millis
+
+    _, db = api
+    for month, day, hour, length in [(6, 15, 13, 390), (11, 27, 14, 210)]:
+        start = datetime(2026, month, day, hour, 30, tzinfo=UTC)
+        db.add(EquityHistory(ticker='XYZ', date=start, close_price=10))
+        db.commit()
+        window = intraday(db, LedgerItemType.EQUITY, ['XYZ'], start+timedelta(hours=8))
+        assert window['start'] == millis(start)
+        assert window['end'] - window['start'] == length * 60000

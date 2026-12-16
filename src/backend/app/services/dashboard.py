@@ -2,7 +2,7 @@
 
 import re
 from collections import defaultdict
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import func
@@ -15,6 +15,7 @@ from app.models.scheduled_task import ScheduledTask
 from app.models.setting import UserSettings
 from app.models.transaction import TradeType
 from app.services.books import history_for, money, today
+from app.services.intraday import intraday
 from app.services.portfolio import CASH, MARKETS, positions
 
 
@@ -201,7 +202,10 @@ def snapshot(db):
     for e in events:
         if "funding" in e and e["funding"] in ids:
             e["other"] = ids[e["funding"]]
+    windows = {}
+    now = datetime.now(UTC)
     for kind, tickers in symbols.items():
+        windows["crypto" if kind == K.CRYPTO else "investments"] = intraday(db, kind, tickers, now)
         for s, dt, price in quote_series(db, kind, tickers):
             prices[s].append([stamp(dt), price])
             latest = max(latest or dt, dt)
@@ -222,6 +226,7 @@ def snapshot(db):
         events=events,
         quotes=quotes,
         prices=prices,
+        windows=windows,
         goals=goals,
         tasks=tasks,
         latest=latest.isoformat() + "Z" if latest else None,

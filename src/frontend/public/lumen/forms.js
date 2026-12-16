@@ -37,12 +37,12 @@ function actions(id){
 }
 function types(a){return inv(a)?['Buy','Sell','Deposit','Withdraw']:cash(a)?['Deposit','Withdraw','Transfer','Interest','Dividend','Valuation']:debt(a)?[a.type==='Loan'?'Borrow':'Charge','Payment','Valuation']:a.type==='Money owed to me'?['Repayment','Valuation']:['Valuation']}
 function cashFlow(id){trade(id,'Deposit','',true)}
-function trade(id=-1,kind='',sym='',cashOnly=false){
+function trade(id=-1,kind='',sym='',cashOnly=false,market=''){
  if(sym&&!kind)kind='Buy'
 
  const owns=a=>book(a).rows.some(h=>h.s===sym)
  const crypto=sym&&(titles[sym]?['BTC','ETH'].includes(sym):live().some(a=>a.type==='Crypto'&&owns(a)))
- const list=live().filter(a=>cashOnly?a.id===id:(!kind||types(a).includes(kind))&&(!sym||owns(a)||(a.type==='Crypto')===crypto))
+ const list=live().filter(a=>!market||marketKind(a)===market).filter(a=>cashOnly?a.id===id:(!kind||types(a).includes(kind))&&(!sym||owns(a)||(a.type==='Crypto')===crypto))
  if(sym)list.sort((a,b)=>Number(owns(b))-Number(owns(a)))
  if(!list.length)return show('No eligible account',act('Create account','create()','plus','primary'))
  const chosen=list.find(a=>a.id===id)||list[0]

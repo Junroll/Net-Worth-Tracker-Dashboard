@@ -1,6 +1,5 @@
 const $=s=>document.querySelector(s), icon=n=>'<i data-lucide="'+n+'"></i>', usd=(v,d=2)=>v.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:d,maximumFractionDigits:d}),pages=['Overview','Accounts','Investments','Activity','Goals'],icons=['house','wallet','chart-no-axes-combined','arrow-left-right','target'],colors=['#b5a1ff','#79c7ff','#62dfbf','#ffc080'],ranges=['1D','1W','1M','6M','YTD','1Y','5Y','15Y'],days=[1,7,30,183,1,365,1825,5475],sum=a=>a.reduce((x,y)=>x+y,0),paint=()=>lucide.createIcons({nameAttr:'data-lucide'} ),modal=$('dialog')
 const logo='<button class="logo" aria-label="Lumen overview" onclick="nav(0)"><svg viewBox="0 0 32 48" fill="none"><defs><linearGradient id="brand" x1="0%" x2="80%" y1="15%" y2="95%"><stop stop-color="#15dfbb"/><stop offset=".52" stop-color="#168cf7"/><stop offset="1" stop-color="#8c3ce7"/></linearGradient></defs><path stroke="url(#brand)" stroke-width="2.7" d="M16 3V25L28.6 15 23 9.5 16 21M21 8L16 2.8 10 9V22L3 15 7 11 M2.5 21V35L13.5 45V35Q13.5 30 9 27ZM3 35L8 30 M29.5 21V35L18.5 45V35Q18.5 30 23 27ZM29 35L24 30"/></svg><span>Lumen</span></button>'
-const dateAt=(i,year=false)=>new Date(Date.parse(TODAY)-Math.round((1-i)*days[period])*86400000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:year?'numeric':undefined,timeZone:'UTC'})
 let orbit=[],bubbleHome=false
 const targets=[]
 let bubble=false,selected=-1,period=2,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,added=[],locked=false
@@ -26,8 +25,8 @@ async function pin(v){
  shell();paint()
  $('.avatar').focus()
 }
-function pathFor(vals,h,w,lo,hi){
- let pts=vals.map((v,k)=>[w*k/(vals.length-1),h*(hi-v)/(hi-lo)])
+function pathFor(vals,h,w,lo,hi,xs){
+ let pts=vals.map((v,k)=>[w*(xs?.[k]??k/(vals.length-1)),h*(hi-v)/(hi-lo)])
  let s='M'+pts[0].join(' ')
  for(let i=1;i<pts.length;i++){
  let a=pts[i-1],b=pts[i],x=(b[0]-a[0])*.32
@@ -45,38 +44,52 @@ function range(k){
  period=k
  $('.ranges').outerHTML=rangeButtons()
  document.querySelectorAll('.satellites:not(.wishes) .spark').forEach((el,i)=>el.outerHTML=spark(orbit[i].id))
- updateBubbleBody();draw();paint()
+ updateBubbleBody();drawCharts();paint()
 }
-function draw(){
- let p=$('.plot'),n=Math.min(days[period],240),a=Array.from({length:n+1},(_,i)=>seriesAt(i/n)),low=Math.min(...a),high=Math.max(...a),unit=(high-low)/4
+function draw(root=document,kRange=period,at=seriesAt,series=null,kind=''){
+ const find=selector=>root.querySelector(selector)
+ const p=find('.plot')
+ const dateLabel=(t,year=false)=>new Date(ago(Math.round((1-t)*days[kRange]))).toLocaleDateString('en-US',{month:'short',day:'numeric',year:year?'numeric':undefined,timeZone:'UTC'})
+ const count=Math.min(days[kRange],240)
+ const a=series?.values??Array.from({length:count+1},(_,i)=>at(i/count))
+ const n=a.length-1,xs=series?.x
+ let low=Math.min(...a),high=Math.max(...a),unit=(high-low)/4
  let overlays=[]
  if(!page&&selected<0)for(const kind of extras){
- let values=a.map((_,i)=>totalAt(Math.round((1-i/n)*days[period]),kind))
+ let values=a.map((_,i)=>totalAt(Math.round((1-i/n)*days[kRange]),kind))
  overlays.push([kind,values]);low=Math.min(low,...values);high=Math.max(high,...values)}
  unit=(high-low)/4
  if(high-low<.01){let padding=Math.max(.1,Math.abs(high)*.04);high+=padding;low-=padding;unit=(high-low)/4}
  let step=[.01,.05,.1,.25,.5,1,2,5,10,20,25,50,100,200,250,500,1000,1500,2000,2500,3000,4000,5000,7500,10000,12500,15000].find(v=>v>=unit)||Math.ceil(unit/10000)*10000
  let lo=Math.floor(low/step)*step,hi=Math.ceil(high/step)*step
  if(hi===lo){hi+=step;lo-=step}
- let line=pathFor(a,300,1100,lo,hi),axes='',grid=''
+ let line=pathFor(a,300,1100,lo,hi,xs),axes='',grid=''
  for(let tick=0;tick<=Math.round((hi-lo)/step);tick++){let v=round(lo+tick*step)
  let y=100*(hi-v)/(hi-lo)
  axes+=`<span class="axis" style="top:${y}%">${Math.abs(v)>=1000000?'$'+round(v/1000000)+'m':Math.abs(v)>=1000?'$'+round(v/1000)+'k':usd(v,step<1?2:0)}</span>`
  grid+=`<path d="M0 ${y*3}H1100" stroke="#bebce51e" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`
  }
- p.innerHTML=`${axes}<svg class="graph" viewBox="0 0 1100 300" preserveAspectRatio="none"><defs><linearGradient id="shade" x2="0" y2="100%"><stop stop-color="var(--accent)" stop-opacity=".32"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>${grid}${overlays.map(([kind,v])=>`<path d="${pathFor(v,300,1100,lo,hi)}" fill="none" stroke="${kind==='Assets'?'#63dbb4':'#fb8290'}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>`).join('')}<path class="fill" d="${line} V300H0Z" fill="url(#shade)"/><path class="trace" d="${line}" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke" fill="none"/></svg><div class="guide"></div><div class="point"></div><div class="tip"></div><div class="dates">${Array.from({length:period===0?2:7},(_,i)=>'<span>'+(period>=6?ago(Math.round((1-i/6)*days[period])).slice(0,4):dateAt(period===0?i:i/6))+'</span>').join('')}</div>`
+ p.innerHTML=`${axes}<svg class="graph" viewBox="0 0 1100 300" preserveAspectRatio="none"><defs><linearGradient id="shade${kind}" x2="0" y2="100%"><stop stop-color="var(--accent)" stop-opacity=".32"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>${grid}${overlays.map(([kind,v])=>`<path d="${pathFor(v,300,1100,lo,hi)}" fill="none" stroke="${kind==='Assets'?'#63dbb4':'#fb8290'}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>`).join('')}<path class="fill" d="${line} V300H${1100*(xs?.[0]??0)}Z" fill="url(#shade${kind})"/><path class="trace" d="${line}" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke" fill="none"/></svg><div class="guide"></div><div class="point"></div><div class="tip"></div><div class="dates">${series?intradayLabels(series,kind):Array.from({length:7},(_,i)=>{
+ const label=kRange>=6?ago(Math.round((1-i/6)*days[kRange])).slice(0,4):dateLabel(i/6)
+ return '<span>'+label+'</span>'
+ }).join('')}</div>`
+ p.classList.toggle('intraday',!!series)
  let index=n
  function set(k){
  index=Math.min(n,Math.max(0,k))
- let v=a[index],delta=v-a[0],sign=delta<0?'−':'+',x=100*index/n
- $('.number').textContent=usd(v)
- $('.gain').innerHTML=`<b style="color:${delta<0?'#ffa5bb':'#69dfb8'}">${sign}${usd(Math.abs(delta))} ${a[0]>0?`(${sign}${Math.abs(100*delta/a[0]).toFixed(2)}%)`:""}</b> <span>${index===n?['past day','past week','past month','past 6 months','year to date','past year','past 5 years','past 15 years'][period]:'since '+dateAt(0)}</span>`
- $('.point').style.cssText=`left:${x}%;top:${100*(hi-v)/(hi-lo)}%`
- $('.guide').style.cssText=`left:${x}%;opacity:${index===n?0:1}`
- $('.tip').style.cssText=`left:clamp(50px,${x}%,100% - 50px);opacity:${index===n?0:1}`
- $('.tip').style.left=overlays.length?'50%':$('.tip').style.left;$('.tip').textContent=dateAt(index/n,true)+overlays.map(([kind,v])=>' · '+kind+' '+usd(v[index],0)).join('')
+ let v=a[index],delta=v-a[0],sign=delta<0?'−':'+',x=100*(xs?.[index]??index/n)
+ find('.number').textContent=usd(v)
+ find('.gain').innerHTML=`<b style="color:${delta<0?'#ffa5bb':'#69dfb8'}">${sign}${usd(Math.abs(delta))} ${a[0]>0?`(${sign}${Math.abs(100*delta/a[0]).toFixed(2)}%)`:""}</b> <span>${series?(kind==='crypto'?'past 24 hours · ET':easternDay.format(series.start)+' session · ET'):index===n?['past day','past week','past month','past 6 months','year to date','past year','past 5 years','past 15 years'][kRange]:'since '+dateLabel(0)}</span>`
+ find('.point').style.cssText=`left:${x}%;top:${100*(hi-v)/(hi-lo)}%`
+ find('.guide').style.cssText=`left:${x}%;opacity:${index===n?0:1}`
+ find('.tip').style.cssText=`left:clamp(50px,${x}%,100% - 50px);opacity:${index===n?0:1}`
+ find('.tip').style.left=overlays.length?'50%':find('.tip').style.left;find('.tip').textContent=(series?quoteTime(series.times[index]):dateLabel(index/n,true))+overlays.map(([kind,v])=>' · '+kind+' '+usd(v[index],0)).join('')
  }
- p.onpointermove=p.onpointerdown=e=>{let r=p.getBoundingClientRect();set(Math.round(n*(e.clientX-r.left)/r.width))}
+ p.onpointermove=p.onpointerdown=e=>{let r=p.getBoundingClientRect();const t=(e.clientX-r.left)/r.width
+ if(!xs)return set(Math.round(n*t))
+ let left=0,right=n
+ while(left<right){const mid=(left+right)>>1;if(xs[mid]<t)left=mid+1;else right=mid}
+ set(left&&t-xs[left-1]<xs[left]-t?left-1:left)}
  p.onpointerleave=p.onblur=()=>set(n)
  p.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();set(index+(e.key==='ArrowLeft'?-1:1))}}
  set(n)
@@ -138,7 +151,7 @@ async function choose(j){
  $('.globe').outerHTML=`<div class="orb globe"><div>${title()}${plot}</div></div>`
  document.querySelectorAll('.satellites:not(.wishes) button').forEach((b,k)=>b.classList.toggle('chosen',j===orbit[k].id))
  updateBubbleBody()
- draw();paint()
+ drawCharts();paint()
  if(innerWidth<=760) $('.focus').scrollIntoView({block:'center',behavior:paused?'instant':'smooth'})
 }
 let page=0,ticker='',grouping='Asset type',extras=[]
@@ -150,7 +163,6 @@ function seriesAt(t){
  let d=Math.round((1-t)*days[period])
  if(bubble)return balance(t,selected)
  if(ticker)return priceAt(ticker,d)
- if(page===2)return combined(investList(),d).reduce((x,h)=>x+h.value,0)
  return balance(t,selected)
 }
 function title(){return `<div class="kicker">${ticker?ticker+' · Price':selected<0?page===2?'Invested value':'Net worth':esc(A[selected].name)} ${bubble&&selected>=0?button('choose(-1)',icon('x'),'Show net worth'):''}</div><div class="number"></div><div class="gain"></div>`}
@@ -201,7 +213,7 @@ function render(){
  shell()
  const html=bubble?sea():ticker?security():selected>=0?details():[overview,directory,investments,activityPage,goalPage][page]()
  $('#app').innerHTML=`<main style="--accent:${selected<0?'#af99ff':tone(selected)}">${html}<footer>Lumen &nbsp; · &nbsp; ${fmt(TODAY)}</footer></main>`
- if($('.plot'))draw()
+ drawCharts()
  paint()
  setupRail()
  if(bubble)physics=makePool()

@@ -8,7 +8,9 @@ from sqlalchemy import func
 
 from app.models.equity import EquityHistory
 from app.models.ledger import LedgerItem
+from app.models.ledger import LedgerItemType as Kind
 from app.services.books import EASTERN, ZERO, decimal, history_for, money, replay, signed, today
+from app.services.intraday import intraday
 from app.services.portfolio import CASH, MARKETS, latest_prices, positions
 
 DAYS = {"1D": 1, "1W": 7, "1M": 30, "6M": 180, "1Y": 365, "5Y": 1825, "15Y": 5475}
@@ -34,18 +36,17 @@ def quotes(db, model, symbols, period):
     start = datetime.combine(first_day(period), time.min, EASTERN)
     end = now
     if period == "1D":
-        if model is EquityHistory:
-            session = (
-                db.query(func.max(model.date))
-                .filter(model.ticker.in_(symbols), model.date <= now.astimezone(timezone.utc))
-                .scalar()
-            )
-            if not session:
-                return {}
-            start = eastern(session).replace(hour=9, minute=30, second=0, microsecond=0)
-            end = start.replace(hour=16, minute=5)
-        else:
-            start = now - timedelta(days=1)
+        kind = Kind.EQUITY if model is EquityHistory else Kind.CRYPTO
+        window = intraday(db, kind, symbols, now.astimezone(timezone.utc))
+        if not window:
+            return {}
+        return {
+            symbol: [
+                {"date": datetime.fromtimestamp(ms / 1000, EASTERN).isoformat(), "close": price}
+                for ms, price in points
+            ]
+            for symbol, points in window["prices"].items()
+        }
     rows = (
         db.query(model.ticker, model.date, model.close_price)
         .filter(
@@ -55,9 +56,7 @@ def quotes(db, model, symbols, period):
         )
         .order_by(model.date, model.id)
     )
-    interval = {"1D": "%Y%m%d%H%M", "1W": "%Y%m%d%H", "5Y": "%G%V", "15Y": "%Y%m"}.get(
-        period, "%Y%m%d"
-    )
+    interval = {"1W": "%Y%m%d%H", "5Y": "%G%V", "15Y": "%Y%m"}.get(period, "%Y%m%d")
     buckets = defaultdict(dict)
     for ticker, stamp, price in rows:
         local = eastern(stamp)

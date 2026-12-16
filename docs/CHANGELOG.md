@@ -11,6 +11,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.2.0] - 2026-12-16
+
+- Separate investments and crypto into independent charts, metrics, holdings, allocations and movers.
+- Use timestamped quotes for the latest observed US regular session and a rolling 24-hour crypto window. Show times in Eastern time and leave unobserved endpoints unfilled.
+- Reprice current quantities for intraday views because trades are date-only. Keep longer-range charts on daily history.
+
 ## [2.1.0] - 2026-12-16
 
 - Add independent transaction history filters for accounts, securities and Activity, including custom calendar ranges, search, transaction type and sort order.

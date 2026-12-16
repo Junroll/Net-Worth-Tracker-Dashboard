@@ -148,3 +148,9 @@ aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c
  .historyFoot{justify-content:space-between}
  .historyFoot nav{margin:auto}
 }
+
+.marketPanel+.marketPanel{border-top:1px solid var(--line);margin-top:28px;padding-top:16px}
+.marketPanel h2.kicker{font:inherit;color:var(--mute);letter-spacing:normal;margin:0}
+.marketPanel .hero .gain span{white-space:normal}
+.intraday .dates span:last-child{display:inline}
+@media(max-width:620px){.intraday .dates span:nth-child(even){display:none}}
