@@ -37,6 +37,7 @@ td:first-child .symbolRow button{margin-bottom:0}
 @media(max-width:440px){.reviewActions{grid-template-columns:1fr}.timebox .ranges button{font-size:.75rem}.reviewActions button{padding:12px}}
 #notifications{width:min(338px,94vw);max-height:calc(100dvh - 100px);overflow-y:auto;overscroll-behavior:contain}
 #notifications h2{font:1.55rem News,serif;letter-spacing:-.03em;margin:11px 13px 6px}
+#notifications .empty{text-align:center}
 #notifications .notices{margin:0}
 #notifications .line{padding:14px 13px;gap:12px;font-size:.91rem;border-radius:10px}
 #notifications .line small{margin-top:4px;font-size:.8rem}
