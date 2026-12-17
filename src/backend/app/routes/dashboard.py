@@ -66,6 +66,7 @@ class Command(BaseModel):
         "confirm",
         "transaction",
         "classify",
+        "link_payment",
         "delete",
         "delete_account",
         "preferences",
@@ -91,6 +92,8 @@ class Command(BaseModel):
     symbol: str = ""
     units: Decimal = Field(Decimal(0), ge=0, le=10**12)
     price: Decimal = Field(Decimal(0), ge=0, le=10**12)
+    statement: str = ""
+    payment: str = ""
     note: str = Field("", max_length=200)
     internal: bool = False
     pinned: bool = False
@@ -160,11 +163,21 @@ def revalue(item, events):
     attrs = item.attributes or {}
     opening = attrs.get("lumen_opening", item.value)
     value = decimal(opening)
+    remaining = {}
     for e in sorted(events, key=lambda x: x["date"]):
         amt = decimal(e["amount"])
+        if e["type"] == "Statement":
+            remaining[e["key"]] = amt
+        elif e.get("statement"):
+            ref = e["statement"]
+            check(
+                ref in remaining and amt <= remaining[ref],
+                "Check the statement date and remaining amount.",
+            )
+            remaining[ref] -= amt
         if e["type"] == "Valuation":
             value = amt
-        elif e["type"] in ("Charge", "Borrow"):
+        elif e["type"] in ("Statement", "Charge", "Borrow"):
             value += amt
         else:
             value -= amt
@@ -268,6 +281,10 @@ def erase(db, state, by_key, key):
                     )
                     state.pop("tx" + str(tx.id))
                     remove(db, tx)
+                check(
+                    not any(x.get("statement") == key for x in events),
+                    "Unlink its payments before deleting this statement.",
+                )
                 events.remove(e)
                 revalue(item, events)
                 return
@@ -301,6 +318,19 @@ def apply(db, c, bg):
         check(c.name.strip(), "Enter a name.")
     if c.op == "preferences":
         state["preferences"] = {"bubbles": c.bubbles, "pinned": c.pinned}
+    elif c.op == "link_payment":
+        check(len(items) == 1 and items[0].category == K.CREDIT_CARD, "Choose a credit card.")
+        item = items[0]
+        events = [dict(e) for e in (item.attributes or {}).get("lumen_events", [])]
+        payment = next(
+            (e for e in events if e["key"] == c.payment and e["type"] == "Payment"), None
+        )
+        check(payment, "Payment unavailable.")
+        if c.statement:
+            payment["statement"] = c.statement
+        else:
+            payment.pop("statement", None)
+        revalue(item, events)
     elif c.op == "classify":
         tx = visible_transaction(db, state, key)
         check(
@@ -457,15 +487,21 @@ def apply(db, c, bg):
         else:
             check(len(items) == 1 and items[0].category not in MARKETS, "Invalid account type.")
             item = items[0]
-            check(
-                c.type
-                in (
-                    {"Charge", "Borrow", "Payment", "Valuation"}
-                    if item.is_liability
-                    else {"Repayment", "Valuation"}
-                ),
-                "Invalid balance change.",
-            )
+            if item.category == K.CREDIT_CARD:
+                check(
+                    c.type in {"Statement", "Charge", "Payment", "Valuation"},
+                    "Invalid card transaction.",
+                )
+            else:
+                check(
+                    c.type
+                    in (
+                        {"Charge", "Borrow", "Payment", "Valuation"}
+                        if item.is_liability
+                        else {"Repayment", "Valuation"}
+                    ),
+                    "Invalid balance change.",
+                )
             e = dict(
                 type=c.type,
                 amount=float(c.amount),
@@ -473,6 +509,11 @@ def apply(db, c, bg):
                 note=c.note,
                 key="m" + uuid4().hex,
             )
+            if c.statement:
+                check(
+                    item.category == K.CREDIT_CARD and c.type == "Payment", "Choose a card payment."
+                )
+                e["statement"] = c.statement
             if c.other and c.type in ("Payment", "Repayment"):
                 side = record(
                     db,

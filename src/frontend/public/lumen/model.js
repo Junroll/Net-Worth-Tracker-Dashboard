@@ -44,7 +44,7 @@ function book(a,d=0){
  if(e.type==='Buy'){h.units=qty(h.units+e.units);h.basis+=e.units*e.price}
  else {let cost=h.units?e.units/h.units*h.basis:0;realized+=e.amount-cost;h.units=qty(h.units-e.units);h.basis=h.units?h.basis-cost:0}
  }else if(e.type==='Valuation')funds=e.amount
- else funds+=(inflows.includes(e.type)||['Charge','Borrow'].includes(e.type))?e.amount:-e.amount
+ else funds+=(inflows.includes(e.type)||['Statement','Charge','Borrow'].includes(e.type))?e.amount:-e.amount
  funds=round(funds)
  }}
  let rows=Object.values(positions).filter(h=>h.units>0)
@@ -65,4 +65,23 @@ function totalAt(d,what='Net worth'){
  if(!a.include||a.closed&&d<=age(a.closed)||what==='Assets'&&debt(a)||what==='Liabilities'&&!debt(a))continue
  total+=book(a,d).value*(debt(a)&&what==='Net worth'?-1:1)
  }return round(total)
+}
+
+function openStatements(id,skip=null){
+ const pending=new Map()
+ for(const e of transactions(id)){
+  if(e.id!==id||e===skip)continue
+  if(e.type==='Statement')pending.set(e.key,{...e,remaining:e.amount})
+  if(e.type==='Payment'&&pending.has(e.statement)){
+   const bill=pending.get(e.statement)
+   bill.remaining=round(bill.remaining-e.amount)
+  }
+ }
+ return [...pending.values()].filter(b=>b.remaining>0)
+}
+function statementOptions(bills){
+ return [['','No linked statement'],...bills.map(b=>[b.key,fmt(b.date)+' · '+usd(b.remaining)+' remaining'])]
+}
+function cardNote(date,type){
+ return new Date(date).toLocaleDateString('en-US',{month:'long',timeZone:'UTC'})+' '+type
 }

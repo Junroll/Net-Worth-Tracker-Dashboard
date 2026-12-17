@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import engine, Base
 from .services.migrations import migrate_transactions
+from .services.card_statements import migrate_cards
 from .models.user import User
 from .models.ledger import LedgerItem
 from .models.equity import EquityHistory
@@ -41,6 +42,7 @@ def run_all_heartbeats():
 async def lifespan(app: FastAPI):
     migrate_transactions(engine.url.database)
     Base.metadata.create_all(bind=engine)
+    migrate_cards(engine.url.database)
     
     # Run gap fill in background thread so it doesn't block startup
     threading.Thread(target=run_all_startup_gap_fills, daemon=True).start()

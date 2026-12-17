@@ -43,11 +43,11 @@ function wealth(){
 function directory(){
  return heading('Accounts & assets','All balances in USD · '+live().length+' active',act('New account','create()','plus','primary'))+stats([['Assets',usd(totalAt(0,'Assets'))],['Liabilities',usd(totalAt(0,'Liabilities'))],['Net worth',usd(totalAt(0))]])+['Cash','Investments','Other assets','Liabilities','Archived'].map(k=>{
  let list=A.filter(a=>a.closed?k==='Archived':category(a)===k)
- return list.length?block(k,list.map(a=>button('nav(1,'+a.id+')',tile(glyph(a),tone(a.id))+`<span>${esc(a.name)}<small>${esc(a.bank||typeLabel(a))}${!a.include?' · Excluded from net worth':''}${stale(a)&&!a.closed?' · Review balance':''}</small></span>${usd(book(a).value)}`,esc(a.name),'line')).join(''),k==='Archived'?'':`<small>${usd(sum(list.filter(a=>a.include).map(a=>book(a).value)))} included</small>`):''
+ return list.length?block(k,list.map(a=>'<div class="directoryRow">'+button('nav(1,'+a.id+')',tile(glyph(a),tone(a.id))+`<span>${esc(a.name)}<small>${esc(a.bank||typeLabel(a))}${!a.include?' · Excluded from net worth':''}${stale(a)&&!a.closed?' · Review balance':''}</small></span>${usd(book(a).value)}`,esc(a.name),'line')+directoryActions(a)+'</div>').join(''),k==='Archived'?'':`<small>${usd(sum(list.filter(a=>a.include).map(a=>book(a).value)))} included</small>`):''
  }).join('')
 }
 function crumbs(a){
- return `<div class="between crumb"><div class="row">${act(page===2?'Investments':'Accounts','nav('+(bubble?1:page)+')')}${a?' / <select aria-label="Switch account" onchange="nav(1,this.value)">'+options(A.map(x=>[x.id,x.name]),selected)+'</select>':''}${ticker?' / '+ticker:''}</div><div class="row">${a&&!ticker?act('Settings','manage()','settings-2')+(!a.closed?(inv(a)?act('Cash','cashFlow('+selected+')','wallet')+act('Trade',`trade(${selected},'Buy')`,'arrow-left-right','primary'):act(cash(a)||debt(a)?'Transaction':'Update value','trade('+selected+')','plus','primary')):''):''}</div></div>`
+ return `<div class="between crumb"><div class="row">${act(page===2?'Investments':'Accounts','nav('+(bubble?1:page)+')')}${a?' / <select aria-label="Switch account" onchange="nav(1,this.value)">'+options(A.map(x=>[x.id,x.name]),selected)+'</select>':''}${ticker?' / '+ticker:''}</div><div class="row">${a&&!ticker?act('Settings','manage()','settings-2')+(!a.closed?(a.type==='Credit card'?act('Statement',`trade(${selected},'Statement')`,'receipt')+act('Payment',`trade(${selected},'Payment')`,'banknote','primary'):inv(a)?act('Cash','cashFlow('+selected+')','wallet')+act('Trade',`trade(${selected},'Buy')`,'arrow-left-right','primary'):act(cash(a)||debt(a)?'Transaction':'Update value','trade('+selected+')','plus','primary')):''):''}</div></div>`
 }
 function details(withChart=true){
  const a=A[selected],b=book(a),d=days[period],tx=transactions(selected).filter(e=>age(e.date)<d)
@@ -56,7 +56,8 @@ function details(withChart=true){
  else if(cash(a)){
  let flow=tx.map(e=>e.id!==selected?(['Buy','Payment'].includes(e.type)?-1:1)*e.amount:(inflows.includes(e.type)?1:-1)*e.amount)
  info=stats([['Money in',usd(sum(flow.filter(v=>v>0)))],['Money out',usd(-sum(flow.filter(v=>v<0)))],['Net cash flow',signed(sum(flow))],[a.type==='Savings'||a.apy?'APY':'Average daily balance',a.type==='Savings'||a.apy?a.apy+'%':usd(cashAverages(a,d,0).average)]])
- }else info=stats([[debt(a)?'Opening debt':'Original value',usd(a.opening)],['Change this period',signed(b.value-book(a,d).value)],['Tracking since',fmt(a.start)]])
+ }else if(a.type==='Credit card')info=cardStats(tx)
+ else info=stats([[debt(a)?'Opening debt':'Original value',usd(a.opening)],['Change this period',signed(b.value-book(a,d).value)],['Tracking since',fmt(a.start)]])
  if(inv(a)||cash(a))info+=earningsPanel([a],period,a)
  if(db.goals.some(([,id])=>id===selected))info+=block('Linked goals',goals(Infinity,selected))
  return crumbs(a)+`<small>${esc(a.bank||'Independent')} · ${esc(typeLabel(a))}${!a.include?' · Excluded from net worth':''}</small>`+(withChart?chart():'')+info+activityPanel(true)
@@ -85,7 +86,7 @@ function security(){
 const activityIcons={
  Deposit:'arrow-down-left',Withdraw:'arrow-up-right',Interest:'percent',Dividend:'coins',
  Transfer:'arrow-left-right',Buy:'trending-up',Sell:'trending-down',Valuation:'scale',
- Payment:'banknote',Charge:'credit-card',Borrow:'hand-coins',Repayment:'hand-coins'
+ Statement:'receipt',Payment:'banknote',Charge:'credit-card',Borrow:'hand-coins',Repayment:'hand-coins'
 }
 function activityStyle(e,account){
  // Only sign cash movements when the direction is known for this view.
@@ -108,7 +109,7 @@ function activityRow({e,idx}){
 }
 function eventDetails(i){
  const e=db.events[i]
- show(esc(e.type)+' '+(e.symbol||''),`<p>${fmt(e.date)} · ${esc(e.note||e.type)}</p>${stats([['Amount',usd(e.amount)],...(e.symbol?[['Units',num(e.units)],['Price',usd(e.price)]]:[])])}${[e.id,e.other].filter(j=>j!=null).map(j=>act(esc(A[j].name),'modal.close();nav(1,'+j+')')).join('')}<div class="removeAction">${e.canClassify?act('Edit transaction','editTransaction('+i+')','pencil'):''}${act('Delete transaction','confirmRemoval('+i+')','trash-2','danger')}</div>`)
+ show(esc(e.type)+' '+(e.symbol||''),`<p>${fmt(e.date)} · ${esc(e.note||e.type)}</p>${stats([['Amount',usd(e.amount)],...(e.symbol?[['Units',num(e.units)],['Price',usd(e.price)]]:[])])}${[e.id,e.other].filter(j=>j!=null).map(j=>act(esc(A[j].name),'modal.close();nav(1,'+j+')')).join('')}<div class="removeAction">${e.type==='Payment'&&A[e.id].type==='Credit card'?act(e.statement?'Change linked statement':'Link statement','linkPayment('+i+')','link'):''}${e.canClassify?act('Edit transaction','editTransaction('+i+')','pencil'):''}${act('Delete transaction','confirmRemoval('+i+')','trash-2','danger')}</div>`)
 }
 function confirmRemoval(i){
  const e=db.events[i]
@@ -144,4 +145,25 @@ function updateBalance(id){
  })
  const refresh=()=>{$('#preview').innerHTML=`<p>Balance change ${signed(+field('amount').value-book(a,age(field('date').value||TODAY)).value)}</p>`}
  field('amount').oninput=field('date').oninput=refresh;refresh();field('amount').focus();field('amount').select()
+}
+
+function directoryActions(a){
+ if(a.closed)return ''
+ const id=a.id
+ const [name,glyphName,run]=a.type==='Credit card'?
+  (book(a).value>0?['Record payment','banknote',`trade(${id},'Payment')`]:['Record statement','receipt',`trade(${id},'Statement')`]):
+  inv(a)?['Trade','arrow-left-right',`trade(${id},'Buy')`]:
+  cash(a)?['Deposit or withdraw','arrow-down-up',`cashFlow(${id})`]:
+  debt(a)?['Record payment','banknote',`trade(${id},'Payment')`]:
+  ['Update valuation','pencil',`trade(${id},'Valuation')`]
+ return `<button class="rowShortcut" title="${name}" aria-label="${name} for ${esc(a.name)}" onclick="${run}">${icon(glyphName)}</button>`+
+  button('actions('+id+')',icon('ellipsis'),'Actions for '+esc(a.name),'rowMenu')
+}
+function cardStats(tx){
+ const bills=tx.filter(e=>e.type==='Statement').map(e=>e.amount)
+ const paid=tx.filter(e=>e.type==='Payment')
+ return stats([['Average statement',bills.length?usd(sum(bills)/bills.length):'—'],
+  ['Highest statement',bills.length?usd(Math.max(...bills)):'—'],
+  ['Last payment',paid.length?usd(paid.at(-1).amount):'—'],
+  ['Total payments',usd(sum(paid.map(e=>e.amount)))]])
 }

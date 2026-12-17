@@ -496,3 +496,35 @@ def test_rate_history_backdating_and_corrections(api):
     assert before['events'] == after['events']
     assert after['accounts'][0]['apy'] == 3.5
     assert after['accounts'][0]['apyHistory'] == {day(60):4, day(30):3.75, day(10):3.5}
+
+
+def test_card_statement_links(api):
+    client, _ = api
+    def write(op, expected=200, **data):
+        response = client.post('/api/dashboard', json=dict(op=op, **data))
+        assert response.status_code == expected, response.text
+        return response.json().get('key')
+    def events():
+        return client.get('/api/dashboard').json()['events']
+    card = write('create', name='Card', type='Credit card', day='2026-01-01')
+    bank = write('create', name='Bank', type='Checking', amount=500, day='2026-01-01')
+    write('transaction', key=card, type='Statement', amount=75, day='2026-01-10')
+    bill = next(e['key'] for e in events() if e['type']=='Statement')
+    write('transaction', key=card, type='Charge', amount=40, day='2026-01-11')
+    def pay(amount, status=200):
+        write('transaction', status, key=card, type='Payment', amount=amount, statement=bill,
+              day='2026-02-01', other=bank)
+    pay(25)
+    payment = next(e for e in events() if e['type']=='Payment')
+    assert payment['statement']==bill and 'other' in payment
+    before = events()
+    pay(51,409)
+    write('delete',409,key=bill)
+    assert events()==before
+    write('link_payment', key=card, payment=payment['key'])
+    assert 'statement' not in next(e for e in events() if e['type']=='Payment')
+    write('link_payment', key=card, payment=payment['key'], statement=bill)
+    assert events()==before
+    pay(50)
+    pay(1,409)
+    assert sorted(i['value'] for i in client.get('/api/ledger/').json())==[40,425]

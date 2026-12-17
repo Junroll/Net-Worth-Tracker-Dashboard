@@ -11,6 +11,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.6.0] - 2026-12-17
+
+- Record credit card statements separately from purchases. Autofill payment amounts, statement-month notes and the previous funding account. Dates and amounts remain editable.
+- Link or unlink full and partial payments from transaction details. Block overpayments against a linked statement and deletion of a statement with linked payments.
+- Show average and highest statements, last payment and total payments for the selected chart period. Add contextual account actions on hover and keyboard focus, with a menu on touch devices.
+- On first startup, treat all existing credit card charges in this development ledger as statements. Link unambiguous payments without creating new withdrawals. Verify event history and balances before committing. Keep the local backup under src/backend/.lumen-backups until the first startup after seven days.
+
 ## [2.5.0] - 2026-12-16
 
 - Record bank APY changes by effective date, including backdated entries and same-day corrections. Preserve existing rates with unknown start dates.

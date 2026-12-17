@@ -38,7 +38,7 @@ function actions(id){
  const a=A[id]
  show(esc(a.name),(inv(a)?act('Trade',`trade(${id},'Buy')`,'arrow-left-right')+act('Manage cash',`cashFlow(${id})`,'wallet'):types(a).map(t=>act(t,`trade(${id},'${t}')`,'plus')).join(''))+act('Settings','manage('+id+')','settings-2'))
 }
-function types(a){return inv(a)?['Buy','Sell','Deposit','Withdraw']:cash(a)?['Deposit','Withdraw','Transfer','Interest','Dividend','Valuation']:debt(a)?[a.type==='Loan'?'Borrow':'Charge','Payment','Valuation']:a.type==='Money owed to me'?['Repayment','Valuation']:['Valuation']}
+function types(a){return inv(a)?['Buy','Sell','Deposit','Withdraw']:cash(a)?['Deposit','Withdraw','Transfer','Interest','Dividend','Valuation']:a.type==='Credit card'?['Statement','Payment','Charge','Valuation']:debt(a)?[a.type==='Loan'?'Borrow':'Charge','Payment','Valuation']:a.type==='Money owed to me'?['Repayment','Valuation']:['Valuation']}
 function cashFlow(id){trade(id,'Deposit','',true)}
 function trade(id=-1,kind='',sym='',cashOnly=false,market=''){
  if(sym&&!kind)kind='Buy'
@@ -51,6 +51,7 @@ function trade(id=-1,kind='',sym='',cashOnly=false,market=''){
  const chosen=list.find(a=>a.id===id)||list[0]
  drawer(cashOnly?'Manage cash':sym?'Trade '+esc(sym):kind==='Buy'?'Trade':'Record transaction',pick('Account','id',accountOptions(list),chosen.id)+'<div id="entry"></div><div id="preview"></div>','Save transaction',d=>{
  let a=A[+d.id],e={id:a.id,type:d.income||d.type,amount:round(+d.amount),date:d.date,note:d.note.trim()}
+ if(d.statement)e.statement=d.statement
  if(d.symbol){
  e.symbol=symbol(d.symbol);e.price=+d.price;e.units=qty(+d.units)
  if(!e.units||!e.price||Math.abs(round(e.units*e.price)-e.amount)>.009)throw Error('Check the quantity, price and total.')
@@ -84,6 +85,7 @@ function trade(id=-1,kind='',sym='',cashOnly=false,market=''){
  let t=field('type').value,isTrade=['Buy','Sell'].includes(t),sell=t==='Sell',funding=live().filter(x=>cash(x)&&x!==a)
  $('#entry').querySelectorAll('[data-side]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.side===t)))
  modal.querySelector('.end button').textContent=sides?'Record '+t.toLowerCase():'Save transaction'
+ if(a.type==='Credit card'&&['Statement','Payment'].includes(t))return cardFields(a,t,funding)
  const previous=field('symbol')?.value.toUpperCase()
  let initial=sym||(previous&&(!sell||b.rows.some(h=>h.s===previous))?previous:sell?b.rows[0]?.s:'')||''
  let security=sym?`<input type="hidden" name="symbol" value="${esc(sym)}"><div class="instrument"><strong>${esc(sym)}</strong><small>${num(b.rows.find(r=>r.s===sym)?.units||0)} units held</small></div>`:sell?pick('Holding','symbol',b.rows.map(h=>[h.s,h.s+' · '+num(h.units)+' held']),initial,'required'):searchField('Ticker','symbol',initial,'VOO',12)
@@ -202,5 +204,43 @@ function editTransaction(i){
  const e=db.events[i]
  drawer('Edit transaction',`<p>${esc(A[e.id].name)} · ${usd(e.amount)} · ${fmt(e.date)}</p>`+pick('Transaction type','type',listNames(inflows),e.type)+'<small>Changing the type keeps your balance, date and note intact.</small>','Save changes',d=>{
    commit({op:'classify',key:e.key,type:d.type},'Transaction updated')
+ })
+}
+
+function cardFields(a,t,funding){
+ const pay=t==='Payment'
+ const bills=pay?openStatements(a.id):[]
+ const last=transactions(a.id).filter(e=>e.type==='Payment').at(-1)
+ const source=funding.find(x=>x.id===last?.other)
+ const balance=book(a).value
+ const chosen=bills.length===1?bills[0].key:''
+ const form=$('#specific')
+ form.innerHTML=(pay?pick('Statement','statement',statementOptions(bills),chosen):'')+
+  money(pay?'Payment amount ($)':'Statement amount ($)','amount','',.01)+dateField(t+' date')+
+  (pay?pick('Pay from','other',[[-1,'External / untracked'],...accountOptions(funding)],source?.id??-1):'')+
+  input('Note (optional)','note','','text','maxlength="70"')
+ const amount=field('amount'),note=field('note')
+ let custom=false
+ function update(reset){
+  const bill=bills.find(b=>b.key===field('statement')?.value)
+  const date=field('date').value
+  if(!custom)note.value=cardNote(bill?.date||date,t)
+  if(reset&&pay)amount.value=bill?.remaining??(bills.length?'':balance||'')
+  amount.max=String(bill?.remaining??999999999)
+  const after=round(balance+(pay?-1:1)*Number(amount.value))
+  $('#preview').innerHTML='<p>Balance after entry <b>'+usd(after)+'</b></p><small>'+
+    (pay?'Records a payment in Lumen only. Choose External / untracked if you already recorded the withdrawal.':'Enter only new charges for this cycle. Exclude previous balances and individually recorded purchases.')+'</small>'
+ }
+ modal.querySelector('.end button').textContent='Record '+t.toLowerCase()
+ form.oninput=e=>{if(e.target===note)custom=true;update(e.target.name==='statement')}
+ update(true)
+}
+function linkPayment(i){
+ const e=db.events[i]
+ const bills=openStatements(e.id,e).filter(b=>b.date<=e.date&&b.remaining>=e.amount)
+ drawer('Link payment','<p>'+esc(A[e.id].name)+' · '+fmt(e.date)+' · '+usd(e.amount)+'</p>'+
+  pick('Statement','statement',statementOptions(bills),e.statement||'')+
+  '<small>Linking keeps your balances and funding account unchanged.</small>','Save changes',d=>{
+   commit({op:'link_payment',key:A[e.id].key,payment:e.key,statement:d.statement},'Payment updated')
  })
 }
