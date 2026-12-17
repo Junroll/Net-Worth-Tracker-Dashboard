@@ -154,11 +154,8 @@ function manage(id=selected){
  if(!d.name.trim()||A.some(x=>x!==a&&x.name.toLowerCase()===d.name.trim().toLowerCase()))throw Error('Choose a distinct name.')
  commit({op:'edit',key:a.key,name:d.name.trim(),customLabel:d.customLabel?.trim()||'',bank:d.bank.trim(),...(d.apy!=null?{apy:+d.apy}:{}),visible:!!d.visible,include:!!d.include,remind:+d.remind,closed:!!d.closed},'Settings saved')
  })
- modal.querySelector('form').insertAdjacentHTML('beforeend',`<div style="margin-top:12px">${act('Delete account','confirmAccountDeletion('+id+')','trash-2','danger')}</div>`)
- const deleteButton=modal.querySelector('form > div:last-child button')
- deleteButton.style.width='100%'
- deleteButton.style.justifyContent='center'
- deleteButton.style.minHeight=modal.querySelector('.end button').getBoundingClientRect().height+'px'
+ modal.classList.add('account-settings-drawer')
+ modal.insertAdjacentHTML('beforeend',`<div class="account-delete-footer">${act('Delete account','confirmAccountDeletion('+id+')','trash-2','danger')}</div>`)
  paint()
 }
 function confirmAccountDeletion(id){
