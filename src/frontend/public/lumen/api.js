@@ -39,6 +39,7 @@ async function commit(payload,message,destination){
   selected=A.findIndex(a=>a.key===key)
   if(payload.op==='create')destination=result.key
   if(ticker&&!Object.hasOwn(db.quotes,ticker))ticker=''
+  if(payload.op==='delete_account'){modal.close();nav(1);done(message);return}
   done(message,destination?A.findIndex(a=>a.key===destination):null)
   if(['goal','task'].includes(payload.op))nav(4)
  }catch(err){failure(err)}
