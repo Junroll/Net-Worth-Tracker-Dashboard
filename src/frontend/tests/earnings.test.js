@@ -132,3 +132,32 @@ test('net worth rolls only changed digits and respects motion preferences',()=>{
  run('paused=true;rollWorth(node,119,120.34)')
  assert.equal(run('node.innerHTML'),null)
 })
+
+test('rail follows the bell on Overview without changing the active tab',()=>{
+ const run=dashboard()
+ run(`let tick,open,label
+ const setTimeout=fn=>{tick=fn;return 1},clearTimeout=()=>{}
+ Date.now=()=>Date.parse('2026-12-17T14:29Z')
+ document.querySelector=()=>({classList:{toggle:(_,v)=>open=v},setAttribute:(_,v)=>label=v,querySelector:()=>({})})
+ watchSession(false)`)
+ assert.doesNotMatch(run('badge(pages[2],2)'),/marketOpen/)
+ run("Date.now=()=>Date.parse('2026-12-17T14:30Z');tick()")
+ assert.equal(run('open'),true)
+ assert.equal(run('label'),'Investments · Market open')
+ assert.match(run('badge(pages[2],2)'),/marketOpen/)
+ assert.doesNotMatch(run('badge(pages[0],0)'),/marketOpen/)
+ run("Date.now=()=>Date.parse('2026-12-17T21:00Z');tick()")
+ assert.equal(run('open'),false)
+ assert.equal(run('page'),0)
+})
+
+test('narrow charts keep exact samples and monotone joins across unequal intervals',()=>{
+ const run=dashboard()
+ const path=run('pathFor([0,2,6,4,4],200,368,0,8,[0,.125,.375,.75,1])')
+ const parts=path.split(' C').slice(1).map(s=>s.split(' ').map(Number))
+ assert.deepEqual(parts.map(p=>p.slice(4)),[[46,150],[138,50],[276,100],[368,100]])
+ assert.ok(parts[0][3]>150&&parts[1][1]<150)
+ assert.equal(parts[1][3],50)
+ assert.equal(parts[2][1],50)
+ assert.deepEqual(parts[3].filter((_,i)=>i%2),[100,100,100])
+})

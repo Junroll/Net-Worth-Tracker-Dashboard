@@ -40,17 +40,25 @@ function syncSession(now=Date.now()){
 }
 function watchSession(entering){
  if(sessionTimer)clearTimeout(sessionTimer)
- if(page!==2)return
- if(entering){
+ if(page===2&&entering){
   activeMarket='investments'
   marketPeriods.crypto=2
   manualRange=false
   sessionOpen=undefined
  }
  syncSession()
- if(ticker)return
  sessionTimer=setTimeout(()=>{
-  if(syncSession()&&activeMarket==='investments'&&$('#investments')){
+  const changed=syncSession()
+  if(changed){
+   const item=$('aside nav button:nth-child(3)')
+   if(item){
+    const label=railLabel(pages[2],sessionOpen)
+    item.classList.toggle('marketOpen',sessionOpen)
+    item.setAttribute('aria-label',label)
+    item.querySelector('span').textContent=label
+   }
+  }
+  if(changed&&page===2&&!ticker&&activeMarket==='investments'&&$('#investments')){
    const data=marketData(activeMarket)
    $('#investments').outerHTML=marketSection(data)
    drawMarket(data)

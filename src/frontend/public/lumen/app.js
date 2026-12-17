@@ -6,7 +6,13 @@ let bubble=false,selected=-1,period=2,paused=matchMedia('(prefers-reduced-motion
 const tones=[colors[0],colors[1],colors[2],'#ffa4bb',colors[3]]
 const button=(action,inner,label,cls='')=>`<button class="${cls}" onclick="${action}" aria-label="${label}">${inner}</button>`
 const tile=(i,c)=>`<span class="tile" style="--c:${c}">${icon(i)}</span>`
-const badge=(n,i)=>button(`nav(${i})`,icon(icons[i])+`<span>${n}</span>`,n,i===page?'active':'')
+const railLabel=(n,open)=>open?n+' · Market open':n
+function badge(n,i){
+ const open=i===2&&sessionOpen
+ const label=railLabel(n,open)
+ return button(`nav(${i})`,icon(icons[i])+`<span>${label}</span>`,label,
+  [i===page?'active':'',open?'marketOpen':''].filter(Boolean).join(' '))
+}
 function shell(){
  $('aside').innerHTML=logo+`<nav>${pages.map(badge).join('')}</nav>${button('quick()',icon('plus')+'<span>Quick add</span>','Quick add','plus')}`
  const switcher=`<div class="modes">${button('mode(false)',icon('chart-spline')+'Portfolio','Portfolio',bubbleHome?'':'active')}${button('mode(true)',icon('orbit')+'Bubbles','Bubbles',bubbleHome?'active':'')}</div>`
@@ -27,11 +33,19 @@ async function pin(v){
 }
 function pathFor(vals,h,w,lo,hi,xs){
  let pts=vals.map((v,k)=>[w*(xs?.[k]??k/(vals.length-1)),h*(hi-v)/(hi-lo)])
+ // Share a tangent across each join. The harmonic mean keeps each
+ // segment monotone, even when quotes are spaced unevenly.
+ const slopes=pts.slice(1).map(([x,y],i)=>x===pts[i][0]?0:(y-pts[i][1])/(x-pts[i][0]))
+ const tangents=pts.map((_,i)=>{
+  const left=slopes[i-1]??slopes[i],right=slopes[i]??left
+  return left*right>0?2*left*right/(left+right):0
+ })
  let s='M'+pts[0].join(' ')
  for(let i=1;i<pts.length;i++){
- let a=pts[i-1],b=pts[i],x=(b[0]-a[0])*.32
- s+=` C${a[0]+x} ${a[1]} ${b[0]-x} ${b[1]} ${b[0]} ${b[1]}`
- }return s
+  const [x,y]=pts[i-1],[u,v]=pts[i],dx=(u-x)/3
+  s+=` C${x+dx} ${y+dx*tangents[i-1]} ${u-dx} ${v-dx*tangents[i]} ${u} ${v}`
+ }
+ return s
 }
 function spark(j){
  let a=Array.from({length:42},(_,k)=>balance(k/41,j))
