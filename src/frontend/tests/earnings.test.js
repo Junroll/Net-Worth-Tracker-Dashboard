@@ -253,3 +253,23 @@ test('account quote indicators follow the relevant market and ignore unrelated q
  assert.doesNotMatch(run('status(A[1])'),/marketPing/)
  assert.match(run('status(A[3])'),/marketQuote crypto.*marketPing/)
 })
+
+test('1D bubbles follow actual session and crypto timestamps and refresh with the ledger',()=>{
+ const run=dashboard()
+ run(`period=0;bubble=true
+ A[1].stocks={ABC:[2,10]}
+ A[3].stocks={BTC:[1,10]}
+ const equity={start:0,end:400,prices:{ABC:[[0,10],[40,13],[200,11]]}}
+ const crypto={start:0,end:800,prices:{BTC:[[0,10],[600,8],[800,11]]}}
+ db.windows={investments:equity,crypto}
+ const first=accountIntraday(A[1])`)
+ assert.deepEqual([...run('first.values')],[1024,1030,1026])
+ assert.equal(run('first===accountIntraday(A[1])'),true)
+ const stock=run('spark(1)')
+ assert.equal(stock.match(/ C/g).length,2)
+ assert.match(stock,/ 12 0 C.* 60 [\d.]+"/)
+ assert.match(run('spark(3)'),/ 90 28 C.* 120 0"/)
+ assert.doesNotMatch(run('db.windows.investments=null;spark(1)'),/<path/)
+ assert.match(run('period=2;spark(1)'),/<path/)
+ assert.match(run('period=0;equity.prices.ABC.push([300,15]);db.windows.investments=equity;cache.clear();spark(1)'),/ 90 0"/)
+})

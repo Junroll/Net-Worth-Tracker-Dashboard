@@ -48,8 +48,15 @@ function pathFor(vals,h,w,lo,hi,xs){
  return s
 }
 function spark(j){
- let a=Array.from({length:42},(_,k)=>balance(k/41,j))
- return `<svg class="spark" viewBox="0 0 120 32" preserveAspectRatio="none"><path d="${pathFor(a,28,120,Math.min(...a),Math.max(...a)+.00001)}" stroke="currentColor" stroke-width="1.65" fill="none" vector-effect="non-scaling-stroke"/></svg>`
+ const svg='<svg class="spark" viewBox="0 0 120 32" preserveAspectRatio="none">'
+ const intraday=period===0&&inv(A[j])
+ const series=intraday?accountIntraday(A[j]):null
+ if(intraday&&!series)return svg+'<title>Intraday quotes unavailable</title></svg>'
+ const values=series?.values??Array.from({length:42},(_,k)=>balance(k/41,j))
+ const low=Math.min(...values),high=Math.max(...values)
+ const pad=low===high?1:0
+ const path=pathFor(values,28,120,low-pad,high+pad,series?.x)
+ return `${svg}<path d="${path}" stroke="currentColor" stroke-width="1.65" fill="none" vector-effect="non-scaling-stroke"/></svg>`
 }
 function shortRanges(){return page===2||selected>=0&&inv(A[selected])}
 function rangeButtons(){return `<div class="ranges">${ranges.map((n,k)=>k<2&&!shortRanges()?'':button('range('+k+')',n,n,k===period?'active':'')).join('')}</div>`}

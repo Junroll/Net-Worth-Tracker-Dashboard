@@ -136,6 +136,17 @@ function intradaySeries(window,rows,cash=0){
 function marketWindow(kind){
  return db.windows?.[kind]
 }
+// The focus chart, account card and bubble share the same quote timeline.
+// Installing a new snapshot replaces the book and its cached series.
+const accountSeries=new WeakMap()
+function accountIntraday(account,window=marketWindow(marketKind(account))){
+ const position=book(account)
+ const cached=accountSeries.get(position)
+ if(cached&&cached.window===window)return cached.series
+ const series=intradaySeries(window,position.rows,position.funds)
+ accountSeries.set(position,{window,series})
+ return series
+}
 function marketValue(list,d){
  return round(sum(list.map(a=>book(a,d).value)))
 }
@@ -217,7 +228,7 @@ function drawCharts(){
   const kind=account?marketKind(account):'investments'
   const rows=ticker?[{s:ticker,units:1,price:priceAt(ticker,0)}]:book(account).rows
   const window=marketWindow(kind),cash=ticker?0:book(account).funds
-  const series=intradaySeries(window,rows,cash)
+  const series=ticker?intradaySeries(window,rows):accountIntraday(account,window)
   if(series){
    series.daily=dailyPerformance(rows,kind,window,cash)
    return draw(document,0,seriesAt,series,kind)
