@@ -150,10 +150,17 @@ function openingRow(){
 }
 function manage(id=selected){
  let a=A[id]
- drawer('Account settings',(a.type.startsWith('Other ')?input('Custom type (optional)','customLabel',a.customLabel||'','text','maxlength="38"'):'')+input('Name','name',a.name,'text','required maxlength="38"')+institutionField(a.bank)+rateField(a)+visibility(a)+(a.closed?'<p>Archived accounts retain their history.</p>':'<p>Archiving removes the current balance from totals starting today. History before today stays intact.</p>')+check('Archived','closed',a.closed),'Save changes',d=>{
+ drawer('Account settings',(a.type.startsWith('Other ')?input('Custom type (optional)','customLabel',a.customLabel||'','text','maxlength="38"'):'')+input('Name','name',a.name,'text','required maxlength="38"')+institutionField(a.bank)+rateField(a)+visibility(a)+(a.closed?'<p>Archived accounts retain their history.</p>':'<p>Archiving removes the current balance from totals starting today. History before today stays intact.</p>')+check('Archived','closed',a.closed)+`<div class="removeAction" style="border-top:1px solid var(--border, #444);padding-top:16px;margin-top:16px">${act('Delete account','confirmAccountDeletion('+id+')','trash-2','danger')}</div>`,'Save changes',d=>{
  if(!d.name.trim()||A.some(x=>x!==a&&x.name.toLowerCase()===d.name.trim().toLowerCase()))throw Error('Choose a distinct name.')
  commit({op:'edit',key:a.key,name:d.name.trim(),customLabel:d.customLabel?.trim()||'',bank:d.bank.trim(),...(d.apy!=null?{apy:+d.apy}:{}),visible:!!d.visible,include:!!d.include,remind:+d.remind,closed:!!d.closed},'Settings saved')
  })
+}
+function confirmAccountDeletion(id){
+ const a=A[id]
+ show('Delete account?',`<p><strong>${esc(a.name)}</strong></p><p>This permanently deletes this account, its holdings, transactions and historical balances. This cannot be undone.</p><div role="alert"></div><div class="reviewActions">${act('Cancel','manage('+id+')','x')}${act('Delete account','deleteFinancialAccount('+id+')','trash-2','danger')}</div>`)
+}
+function deleteFinancialAccount(id){
+ commit({op:'delete_account',key:A[id].key},'Account deleted')
 }
 function plan(isGoal){
  if(isGoal&&!live().some(a=>!debt(a)))return create()
