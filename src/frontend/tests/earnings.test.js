@@ -216,3 +216,40 @@ test('1D gains include overnight movement on the chart, in movers and in individ
  assert.doesNotMatch(run("nodes['.plot'].innerHTML"),/previousClose/)
  assert.match(run("nodes['.gain'].innerHTML"),/Previous close unavailable/)
 })
+
+test('cash counts once in combined charts, balances and weights without changing security gains',()=>{
+ const run=dashboard()
+ run(`A[1].stocks={ABC:[10,90]}
+ db.quotes.ABC=100
+ db.prices.ABC=[[1,95],[0,100]]
+ const bell=Date.parse('2026-12-16T14:30Z')
+ db.windows={investments:{start:bell,end:bell+390*60000,prices:{ABC:[[bell,98],[bell+60000,100]]}}}
+ marketPeriods.investments=0
+ const combinedData=marketData('investments')
+ const individual=book(A[1])`)
+ assert.equal(run('individual.value'),2004)
+ assert.equal(run('combinedData.daily.cash'),2006)
+ assert.equal(run('combinedData.daily.value'),3006)
+ assert.equal(run('combinedData.daily.baseline'),2956)
+ assert.equal(run('combinedData.daily.delta'),50)
+ assert.equal(run('combinedData.series.values.at(-1)'),3006)
+ assert.equal(run('marketValue(combinedData.list,0)'),3006)
+ assert.equal(run('marketValue(combinedData.list,1)'),2956)
+ assert.match(run('marketSection(combinedData)'),/cashHolding.*\$2,006\.00.*66\.7%/s)
+ assert.match(run('holdings(individual.rows,A[1])'),/cashHolding.*\$1,004\.00.*50\.1%/)
+ assert.match(run('allocation(individual.rows,individual.funds)'),/Cash.*50\.1%/)
+ assert.match(run("marketSection(marketData('crypto'))"),/cashHolding.*100\.0%/s)
+ assert.doesNotMatch(run("holdings(combinedData.rows,null,'investments')"),/cashHolding/)
+})
+
+test('account quote indicators follow the relevant market and ignore unrelated quotes',()=>{
+ const run=dashboard()
+ run(`A[1].stocks={ABC:[1,10]}
+ db.windows={investments:{prices:{ABC:[[Date.parse('2026-12-16T15:00Z'),10]],XYZ:[[Date.parse('2026-12-16T17:00Z'),5]]}}}
+ syncSession(Date.parse('2026-12-16T15:00Z'))`)
+ assert.match(run('status(A[1])'),/marketQuote investments.*10:00 AM ET.*marketPing/)
+ assert.doesNotMatch(run('status(A[0])'),/marketPing/)
+ run("syncSession(Date.parse('2026-12-16T21:00Z'))")
+ assert.doesNotMatch(run('status(A[1])'),/marketPing/)
+ assert.match(run('status(A[3])'),/marketQuote crypto.*marketPing/)
+})

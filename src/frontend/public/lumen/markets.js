@@ -58,6 +58,10 @@ function watchSession(entering){
     item.querySelector('span').textContent=label
    }
   }
+  if(changed&&(selected>=0||ticker)){
+   const quote=$('.marketQuote.investments')
+   if(quote){quote.outerHTML=status(A[selected]);paint()}
+  }
   if(changed&&page===2&&!ticker&&activeMarket==='investments'&&$('#investments')){
    const data=marketData(activeMarket)
    $('#investments').outerHTML=marketSection(data)
@@ -100,9 +104,9 @@ function dailyPerformance(rows,kind,window,cash=0){
  const gains=new Map(rows.map(h=>[h.s,dailyGain(h,kind,window)]))
  const changes=[...gains].filter(([,gain])=>gain!==null).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))
  const complete=rows.length>0&&changes.length===rows.length
- const value=round(cash+sum(rows.map(h=>round(h.units*h.price))))
+ const value=round(cash+sum(rows.map(h=>h.value??round(h.units*h.price))))
  const delta=complete?round(sum(changes.map(([,gain])=>gain))):null
- return {gains,changes,value,delta,baseline:complete?round(value-delta):null}
+ return {gains,changes,value,cash,delta,baseline:complete?round(value-delta):null}
 }
 
 // Trades are date-only. Reprice today's units throughout the window rather
@@ -132,31 +136,38 @@ function intradaySeries(window,rows,cash=0){
 function marketWindow(kind){
  return db.windows?.[kind]
 }
+function marketValue(list,d){
+ return round(sum(list.map(a=>book(a,d).value)))
+}
 function marketData(kind){
  const list=investList().filter(a=>marketKind(a)===kind)
  const rows=combined(list),k=marketPeriods[kind]
  const window=marketWindow(kind)
  const stale=kind==='investments'&&sessionOpen&&window&&Date.now()>=window.end
- const series=k===0&&!stale?intradaySeries(window,rows):null
- const daily=dailyPerformance(rows,kind,window)
+ const funds=round(sum(list.map(a=>book(a).funds)))
+ const series=k===0&&!stale?intradaySeries(window,rows,funds):null
+ const daily=dailyPerformance(rows,kind,window,funds)
  if(series)series.daily=daily
  return {list,rows,k,kind,series,window,daily}
 }
-function marketSection(data){
- const {list,rows,k,kind,series,window,daily}=data
- const name=kind==='crypto'?'Crypto':'Investments'
+function marketStatus(kind,rows,window=marketWindow(kind)){
  const times=rows.map(r=>window?.prices[r.s]?.at(-1)?.[0]).filter(Boolean)
  const stamp=times.length?quoteTime(Math.max(...times)):'No recent quotes'
  const open=kind==='crypto'||sessionOpen
  const ping=open?'<span class="marketPing" aria-hidden="true"></span>':''
+ return button('quotesInfo()',icon('clock')+stamp+ping,stamp+(open?' · Market open':''),'status marketQuote '+kind)
+}
+function marketSection(data){
+ const {list,rows,k,kind,series,window,daily}=data
+ const name=kind==='crypto'?'Crypto':'Investments'
  const controls=ranges.map((r,i)=>`<button aria-pressed="${i===k}" class="${i===k?'active':''}" onclick="setMarketPeriod('${kind}',${i})">${r}</button>`).join('')
- const header=`<div class="hero"><div class="between"><div>${marketSwitcher(kind,name)}<div class="number" data-live="headline">${usd(sum(rows.map(h=>h.value)))}</div><div class="gain"></div></div>
- <div class="timebox">${button('quotesInfo()',icon('clock')+stamp+ping,stamp+(open?' · Market open':''),'status')}<div class="row"><div class="ranges" role="group" aria-label="${name} timeframe">${controls}</div></div></div></div>
- ${k===0&&!series?empty('Waiting for intraday quotes for all holdings.'):plot.replace('Balance chart',name+' chart')}</div>`
+ const header=`<div class="hero"><div class="between"><div>${marketSwitcher(kind,name)}<div class="number" data-live="headline">${usd(daily.value)}</div><div class="gain"></div></div>
+ <div class="timebox">${marketStatus(kind,rows,window)}<div class="row"><div class="ranges" role="group" aria-label="${name} timeframe">${controls}</div></div></div></div>
+ ${k===0&&!series?empty(rows.length?'Waiting for intraday quotes for all holdings.':'No securities held. The balance is entirely cash.'):plot.replace('Balance chart',name+' chart')}</div>`
  const summary=stats([['Cost basis',usd(sum(rows.map(r=>r.basis)))],['Unrealized gain',signed(sum(rows.map(r=>r.gain)))],['Realized gain',signed(sum(list.map(a=>book(a).realized)))],['Accounts',list.length]])
  const movement=k===0?daily.changes:movers(list,days[k])
  const leaders=block('Largest movers',movement.slice(0,5).map(([s,v])=>button(`nav(2,null,'${s}')`,`<span>${s}<small>${esc(titles[s]||'Manual security')}</small></span>${signed(v,'mover:'+s)}`,s+' performance','line')).join('')||empty('No price movements available.'),'<small>'+(k===0?(kind==='crypto'?'Past 24 hours':'Since previous close'):'Excludes purchases and sales')+'</small>')
- return `<div class="marketPanel" id="${kind}" style="--accent:${kind==='crypto'?'#ffc080':'#af99ff'}">${header}${summary}${holdings(rows,null,kind,daily)}${rows.length?allocation(rows)+leaders:''}${earningsPanel(list,k)}</div>`
+ return `<div class="marketPanel" id="${kind}" style="--accent:${kind==='crypto'?'#ffc080':'#af99ff'}">${header}${summary}${holdings(rows,null,kind,daily)}${allocation(rows,daily.cash)+(rows.length?leaders:'')}${earningsPanel(list,k)}</div>`
 }
 let activeMarket='investments',pendingMarket
 function marketSwitcher(kind,name){
@@ -193,7 +204,7 @@ function setMarketPeriod(kind,k){
 function drawMarket({kind,list,k,series}){
  const root=$('#'+kind)
  if(!root?.querySelector('.plot'))return
- const at=t=>sum(combined(list,Math.round((1-t)*days[k])).map(h=>h.value))
+ const at=t=>marketValue(list,Math.round((1-t)*days[k]))
  draw(root,k,at,series,kind)
 }
 function drawCharts(){

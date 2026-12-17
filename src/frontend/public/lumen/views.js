@@ -8,7 +8,12 @@ const options=(arr,v)=>arr.map(([id,n])=>`<option value="${esc(id)}" ${String(v)
 const selector=(label,arr,v,js)=>`<select aria-label="${label}" onchange="${js}">${options(arr.map(n=>[n,n]),v)}</select>`
 const stale=a=>a.remind>0&&age(a.checked)>=a.remind
 const reminders=()=>live().filter(stale)
-const status=a=>a&&(!inv(a)||a.closed)?act((a.closed?'Archived ':'Confirmed ')+fmt(a.closed||a.checked),a.closed?'manage()':'confirmCurrent('+a.id+')','clock','status'):act(db.latest?'Latest quote · '+new Date(db.latest).toLocaleString():'No market quotes yet','quotesInfo()','clock','status')
+function status(a){
+ if(a&&(!inv(a)||a.closed))return act((a.closed?'Archived ':'Confirmed ')+fmt(a.closed||a.checked),a.closed?'manage()':'confirmCurrent('+a.id+')','clock','status')
+ const account=a||(ticker&&investList().find(item=>book(item).rows.some(h=>h.s===ticker)))
+ if(account)return marketStatus(marketKind(account),ticker?[{s:ticker}]:book(account).rows)
+ return act(db.latest?'Latest quote · '+new Date(db.latest).toLocaleString():'No market quotes yet','quotesInfo()','clock','status')
+}
 function quotesInfo(){show('Price history','<p>One-day investment charts use current units and recorded quotes from the latest US session or the past 24 hours for crypto. Times are Eastern. The dashed line marks the previous recorded close for current units. Stock gains include overnight moves. Crypto compares the last 24 hours.</p><p>Daily prices come from your local market history. Where no previous quote is available, holdings use their transaction price.</p>')}
 function chart(){return `<div class="hero"><div class="between"><div>${title()}</div><div class="timebox">${status(A[selected])}<div class="row">${rangeButtons()}${!page?act('Chart series','chartSettings()','sliders-horizontal','squared'):''}</div></div></div>${plot}</div>`}
 function chartSettings(){show('Chart series','<p>Net worth stays visible in lavender.</p>'+['Assets','Liabilities'].map(k=>`<label class="check"><input type="checkbox" ${extras.includes(k)?'checked':''} onchange="toggleSeries('${k}',this.checked)">${k}<i style="background:${k==='Assets'?'#63dbb4':'#fb8290'}"></i></label>`).join(''))}
@@ -21,10 +26,14 @@ function card(a){
  let j=a.id
  return `<div class="wrap">${button(bubble?`focusAccount(${j})`:`nav(1,${j})`,`<div style="--c:${tone(j)}"><div class="row">${tile(glyph(a),tone(j))}<span>${esc(a.name)}</span></div><b data-live="card:${esc(a.key)}">${debt(a)?'−':''}${usd(book(a).value)}</b>${spark(j)}</div>`,esc(a.name),bubble&&selected===j?'account chosen':'account')}${button('actions('+j+')',icon('ellipsis'),'Actions for '+esc(a.name),'more')}</div>`
 }
-function allocation(rows=null){
+function allocation(rows=null,funds=0){
  let bins=Object.create(null)
  const add=(s,n)=>{if(n>0)bins[s]=(bins[s]||0)+n}
- if(rows)rows.forEach(h=>add(h.s,h.value))
+ if(rows){
+  rows.forEach(h=>add(h.s,h.value))
+  add('Cash',funds)
+  if(!Object.keys(bins).length)return ''
+ }
  else for(let a of included().filter(a=>!debt(a))){
  const b=book(a)
  if(grouping==='Account')add(a.name,b.value)
@@ -52,7 +61,7 @@ function crumbs(a){
 function details(withChart=true){
  const a=A[selected],b=book(a),d=days[period],tx=transactions(selected).filter(e=>age(e.date)<d)
  let info
- if(inv(a))info=stats([['Available cash',usd(b.funds)],['Cost basis',usd(sum(b.rows.map(h=>h.basis)))],['Unrealized gain',signed(sum(b.rows.map(h=>h.gain)))],['Realized gain',signed(b.realized)]])+holdings(b.rows,a)+allocation(b.rows)
+ if(inv(a))info=stats([['Available cash',usd(b.funds)],['Cost basis',usd(sum(b.rows.map(h=>h.basis)))],['Unrealized gain',signed(sum(b.rows.map(h=>h.gain)))],['Realized gain',signed(b.realized)]])+holdings(b.rows,a)+allocation(b.rows,b.funds)
  else if(cash(a)){
  let flow=tx.map(e=>e.id!==selected?(['Buy','Payment'].includes(e.type)?-1:1)*e.amount:(inflows.includes(e.type)?1:-1)*e.amount)
  info=stats([['Money in',usd(sum(flow.filter(v=>v>0)))],['Money out',usd(-sum(flow.filter(v=>v<0)))],['Net cash flow',signed(sum(flow))],[a.type==='Savings'||a.apy?'APY':'Average daily balance',a.type==='Savings'||a.apy?a.apy+'%':usd(cashAverages(a,d,0).average)]])
@@ -66,16 +75,18 @@ function tradeIcon(id,s){
  return `<button type="button" class="tradeIcon" aria-label="Trade ${s}" title="Trade ${s}" onclick="event.stopPropagation();trade(${id},'Buy','${s}')">${icon('arrow-left-right')}</button>`
 }
 function holdings(rows,a,kind='',daily=null){
- const total=sum(rows.map(r=>r.value))
  const market=kind||marketKind(a)
- daily??=dailyPerformance(rows,market,marketWindow(market))
+ daily??=dailyPerformance(rows,market,marketWindow(market),a?book(a).funds:0)
+ const weight=value=>daily.value>0?(100*value/daily.value).toFixed(1)+'%':'—'
+ const cashRow=daily.cash?`<tr class="cashHolding"><td>Cash</td>${a?.closed?'':'<td></td>'}${'<td>—</td>'.repeat(4)}<td data-live="holdingCash">${usd(daily.cash)}</td><td>—</td><td>—</td><td data-live="cashWeight">${weight(daily.cash)}</td></tr>`:''
+
  const label=market==='crypto'?'24h gain / loss':'Today’s gain / loss'
  const hint=market==='crypto'?'Current units × price change over the last 24 hours':'Current units × price change since the previous trading close'
  const dailyCell=h=>{
   const gain=daily.gains.get(h.s)
   return gain===null?'<td title="Insufficient price history">—</td>':`<td>${signed(gain,'daily:'+h.s)}</td>`
  }
- return block('Holdings',rows.length?`<div class="scroll"><table class="holdingsTable"><thead><tr><th>Symbol</th>${a?.closed?'':'<th class="tradeSlot" aria-label="Trade"></th>'}${['Units','Avg. cost','Price','Total cost','Value',label,'Total gain / loss','Weight'].map(n=>n===label?`<th title="${hint}">${n}</th>`:'<th>'+n+'</th>').join('')}</tr></thead><tbody>${rows.map(h=>`<tr onclick="nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')"><td><div class="symbolRow">${act(h.s,`event.stopPropagation();nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')`)}</div><small>${a?esc(titles[h.s]||'Manual security'):h.ids.length+' account'+(h.ids.length===1?'':'s')}</small></td>${a?.closed?'':'<td class="tradeSlot">'+tradeIcon(a?a.id:-1,h.s)+'</td>'}<td>${num(h.units)}</td><td>${usd(h.basis/h.units)}</td><td data-live="price:${h.s}">${usd(h.price)}</td><td>${usd(h.basis)}</td><td data-live="value:${h.s}">${usd(h.value)}</td>${dailyCell(h)}<td>${signed(h.gain,'gain:'+h.s)}</td><td data-live="weight:${h.s}">${(100*h.value/total).toFixed(1)}%</td></tr>`).join('')}</tbody></table></div>`:empty('No holdings yet. Record a purchase to get started.'),a?.closed?'':act('Add holding',`trade(${a?a.id:-1},'Buy','',false,'${kind}')`,'plus'))
+ return block('Holdings',rows.length||cashRow?`<div class="scroll"><table class="holdingsTable"><thead><tr><th>Symbol</th>${a?.closed?'':'<th class="tradeSlot" aria-label="Trade"></th>'}${['Units','Avg. cost','Price','Total cost','Value',label,'Total gain / loss','Weight'].map(n=>n===label?`<th title="${hint}">${n}</th>`:'<th>'+n+'</th>').join('')}</tr></thead><tbody>${rows.map(h=>`<tr onclick="nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')"><td><div class="symbolRow">${act(h.s,`event.stopPropagation();nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')`)}</div><small>${a?esc(titles[h.s]||'Manual security'):h.ids.length+' account'+(h.ids.length===1?'':'s')}</small></td>${a?.closed?'':'<td class="tradeSlot">'+tradeIcon(a?a.id:-1,h.s)+'</td>'}<td>${num(h.units)}</td><td>${usd(h.basis/h.units)}</td><td data-live="price:${h.s}">${usd(h.price)}</td><td>${usd(h.basis)}</td><td data-live="value:${h.s}">${usd(h.value)}</td>${dailyCell(h)}<td>${signed(h.gain,'gain:'+h.s)}</td><td data-live="weight:${h.s}">${weight(h.value)}</td></tr>`).join('')}${cashRow}</tbody></table></div>`:empty('No holdings yet. Record a purchase to get started.'),a?.closed?'':act('Add holding',`trade(${a?a.id:-1},'Buy','',false,'${kind}')`,'plus'))
 }
 function movers(list,d=days[period]){
  let out=new Map()

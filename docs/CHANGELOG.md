@@ -11,6 +11,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.9.2] - 2026-12-17
+
+- Include uninvested cash in combined investment and crypto balances, charts and allocation weights. Show nonzero cash separately in holdings without attributing investment gains to it.
+- Share the market status indicator with individual accounts and securities, using quote times for their own holdings.
+
 ## [2.9.1] - 2026-12-17
 
 - Compare 1D stock gains against the previous recorded close across Investments, accounts, securities and Largest movers. Show a dashed previous-close line without changing intraday quotes. Keep crypto on a rolling 24-hour comparison.
