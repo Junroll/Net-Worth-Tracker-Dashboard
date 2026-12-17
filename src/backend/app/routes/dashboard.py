@@ -79,6 +79,7 @@ class Command(BaseModel):
     type: str = ""
     bank: str = Field("", max_length=100)
     customLabel: str = Field("", max_length=60)
+    apyEffective: date | None = None
     apy: float | None = Field(None, ge=0, allow_inf_nan=False)
     include: bool = True
     visible: bool = True
@@ -362,6 +363,8 @@ def apply(db, c, bg):
             for s, (units, price) in c.stocks.items():
                 add_trade(db, items, key, c.type, s, units, price, day, None, False, bg)
             meta = {"type": c.type, "start": str(day), "checked": str(today())}
+            if c.type in ("Checking", "Savings") and c.apy is not None:
+                meta["apyHistory"] = {str(day): c.apy}
         else:
             (parents.get(key) or items[0]).name = c.name
             if c.apy is not None:
@@ -370,7 +373,20 @@ def apply(db, c, bg):
                     "Choose a bank account.",
                 )
                 item = items[0]
-                item.attributes = {**(item.attributes or {}), "apy": c.apy}
+                attrs = item.attributes or {}
+                if c.apyEffective is not None or c.apy != attrs.get("apy"):
+                    effective = c.apyEffective or today()
+                    opened = meta.get("start") or attrs.get("date_purchased")
+                    check(
+                        effective <= today() and (not opened or str(effective) >= str(opened)[:10]),
+                        "Choose an effective date between account opening and today.",
+                    )
+                    rates = dict(meta.get("apyHistory", {}))
+                    if not rates and attrs.get("apy") is not None:
+                        meta["undatedApy"] = attrs["apy"]
+                    rates[str(effective)] = c.apy
+                    meta["apyHistory"] = rates
+                    item.attributes = {**attrs, "apy": rates[max(rates)]}
         meta.update(
             bank=c.bank,
             customLabel=c.customLabel,

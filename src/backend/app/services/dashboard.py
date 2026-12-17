@@ -124,6 +124,8 @@ def snapshot(db):
             customLabel=meta.get("customLabel", ""),
             bank=meta.get("bank", attrs.get("institution") or ""),
             apy=attrs.get("apy") or 0,
+            apyHistory=meta.get("apyHistory", {}),
+            undatedApy=meta.get("undatedApy"),
             start=meta.get("start", stamp(main.created_at)),
             checked=meta.get("checked", stamp(main.updated_at)),
             visible=meta.get("visible", True),

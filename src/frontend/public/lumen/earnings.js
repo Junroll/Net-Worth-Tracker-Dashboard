@@ -45,54 +45,122 @@ function incomeMonths({first,end,months}){
  while(date.toISOString().slice(0,7)<=end.slice(0,7)){
   const key=date.toISOString().slice(0,7)
   const {interest,dividends}=months.get(key)||{interest:0,dividends:0}
-  points.push({label:date.toLocaleDateString('en-US',{month:'short',year:'2-digit',timeZone:'UTC'}),interest:interest/100,dividends:dividends/100})
+  points.push({key,label:date.toLocaleDateString('en-US',{month:'short',year:'2-digit',timeZone:'UTC'}),interest:interest/100,dividends:dividends/100})
   date.setUTCMonth(date.getUTCMonth()+1)
  }
  return points
 }
 const expandedIncome=new Set()
-function incomeChart(income,key,note){
- const points=incomeMonths(income)
- const peak=Math.max(...points.map(p=>p.interest+p.dividends))
- const bars=points.map(({label,interest,dividends})=>{
-  const description=label+' · Interest '+usd(interest)+' · Dividends '+usd(dividends)
-  return `<div class="incomeBar" tabindex="0" aria-label="${description}" title="${description}" onfocus="inspectIncome(this)" onpointerenter="inspectIncome(this)">
-    <div><i style="height:${100*dividends/peak}%"></i><i style="height:${100*interest/peak}%"></i></div><small>${label}</small></div>`
+function breakdownWindow(k,first,end,opened){
+ const [y,m]=end.split('-').map(Number)
+ const months=[0,0,1,6,m,12,60,180][k]
+ const start=months?new Date(Date.UTC(y,m-months,1)).toISOString().slice(0,10):first
+ return start<opened?opened:start
+}
+
+function balancePoints(list,income,aggregate){
+ const bank=cash(list[0])
+ return incomeMonths(income).map(point=>{
+  const start=point.key+'-01'
+  const [year,month]=point.key.split('-').map(Number)
+  const last=new Date(Date.UTC(year,month,0)).toISOString().slice(0,10)
+  const firstDay=age(start<income.first?income.first:start)
+  const lastDay=age(last>income.end?income.end:last)
+  let value=0
+  for(let d=firstDay;d>=lastDay;d--){
+   for(const a of list){
+    const b=book(a,d)
+    value+=aggregate?b.value-b.funds:b.value
+   }
+  }
+  const count=firstDay-lastDay+1
+  const average=value/count
+  const rate=bank&&point.interest&&average>0&&count>=28&&last<=income.end&&start>=income.first
+   ?Math.expm1(Math.log1p(point.interest/average)*365/count):null
+  return {...point,average,rate:Number.isFinite(rate)?rate:null,partial:last>income.end||start<income.first}
+ })
+}
+
+function incomeChart(list,income,aggregate){
+ const points=balancePoints(list,income,aggregate)
+ const lineName=cash(list[0])?'Average balance':'Average portfolio value'
+ const series=[]
+ if(income.interest)series.push(['interest','Interest'])
+ if(income.dividends)series.push(['dividends','Dividends'])
+ series.push(['average',lineName])
+ const legend=series.map(([id,name])=>`<button data-series="${id}" aria-pressed="true" onclick="toggleSeriesVisibility(this)">${name}</button>`).join('')
+ const peak=Math.max(...points.map(p=>p.interest+p.dividends),0)
+ const max=Math.max(0,...points.map(p=>p.average)),min=Math.min(0,...points.map(p=>p.average))
+ const heights=points.map(p=>100*(max-p.average)/(max-min||1))
+ const n=points.length
+ const path=heights.map((h,i)=>(i?'L':'M')+(i+.5)+' '+h).join(' ')
+ const bars=points.map((p,i)=>{
+  const label=p.label+(p.partial?' · Partial month':'')
+  const text=[label,...series.map(([id,name])=>name+' '+usd(p[id])),...(p.rate==null?[]:['Est. annualized yield '+(100*p.rate).toFixed(2)+'%'])].join(' · ')
+  return `<button class="incomeBar ${p.partial?'partial':''}" aria-label="${esc(text)}" onfocus="inspectIncome(this)" onpointerenter="inspectIncome(this)" onclick="inspectIncome(this)">
+   <span class="barStack">${['dividends','interest'].map(id=>p[id]?`<i class="${id}" style="height:${100*p[id]/peak}%"></i>`:'').join('')}
+   <b style="top:${heights[i]}%"></b></span><small>${p.label}${p.partial?'*':''}</small></button>`
  }).join('')
- return `<details class="incomeChart" ${expandedIncome.has(key)?'open':''} ontoggle="toggleIncome(this,'${key}')">
-  <summary>Monthly breakdown ${icon('chevron-down')}</summary>
-  <div class="incomeKey"><span>Interest</span>${income.dividends?'<span>Dividends</span>':''}<small>Peak ${usd(peak)}</small></div>
-  <div class="incomeBars">${bars}</div><small class="incomeReadout"></small>${note}
- </details>`
+ return `<div class="incomeKey">${legend}<small>${fmt(income.first)} – ${fmt(income.end)}</small></div>
+ <div class="incomeScroll"><div class="incomeBars" style="min-width:${n*66}px">${bars}
+ <svg aria-hidden="true" viewBox="0 0 ${n} 100" preserveAspectRatio="none"><path d="${path}" pathLength="1" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+ </div></div><small class="incomeReadout"></small><div class="incomeTip" hidden></div>
+ <small class="incomeCaption">${points.some(p=>p.partial)?'* Partial month · ':''}Line scaled separately${peak?' · Peak '+usd(peak):''}</small>`
+}
+function toggleSeriesVisibility(btn){
+ const chart=btn.closest('.incomeChart')
+ const hide=btn.getAttribute('aria-pressed')==='true'
+ if(hide&&chart.querySelectorAll('[aria-pressed=true]').length===1)return
+ btn.setAttribute('aria-pressed',String(!hide))
+ chart.classList.toggle('hide-'+btn.dataset.series,hide)
 }
 function inspectIncome(bar){
- bar.closest('details').querySelector('.incomeReadout').textContent=bar.title
+ const panel=bar.closest('.incomeChart'),tip=panel.querySelector('.incomeTip')
+ const text=bar.getAttribute('aria-label')
+ panel.querySelector('.incomeReadout').textContent=text
+ tip.textContent=text
+ tip.hidden=false
+ const rect=bar.getBoundingClientRect(),base=panel.getBoundingClientRect()
+ tip.style.left=Math.max(0,Math.min(base.width-tip.offsetWidth,rect.x-base.x+(rect.width-tip.offsetWidth)/2))+'px'
+ tip.style.top=(rect.top-base.top-tip.offsetHeight-5)+'px'
 }
 function toggleIncome(el,key){
  if(!el.isConnected)return
  if(!el.open){expandedIncome.delete(key);return}
  expandedIncome.add(key)
- const bars=el.querySelector('.incomeBars')
- bars.scrollLeft=bars.scrollWidth
- inspectIncome(bars.lastElementChild)
+ const list=el.dataset.ids.split(',').map(id=>A[+id])
+ const {start,end}=el.dataset
+ const income=recordedIncome(list,age(start)-age(end)+1,end)
+ el.querySelector('.incomeBody').innerHTML=incomeChart(list,income,!key.startsWith('account'))
+ const scroll=el.querySelector('.incomeScroll')
+ scroll.scrollLeft=scroll.scrollWidth
+ el.querySelector('.incomeReadout').textContent=scroll.querySelector('.incomeBar:last-of-type').getAttribute('aria-label')
+ scroll.onpointerleave=scroll.onfocusout=scroll.onscroll=()=>{el.querySelector('.incomeTip').hidden=true}
 }
 function earningsPanel(list,k,account=null){
  const savings=account&&cash(account)
- const d=days[k]
  const session=k===0&&!savings&&marketKind(list[0])==='investments'?marketWindow('investments'):null
  const end=session?new Date(session.start).toISOString().slice(0,10):TODAY
- const span=Math.min(d,Math.max(...list.map(a=>age(a.start)+1))-age(end))
+ const opened=list.map(a=>a.start).sort()[0]
+ const span=Math.min(days[k],age(opened)-age(end)+1)
  if(span<1)return ''
  const income=recordedIncome(list,span,end)
  if(!income.total)return ''
  const key=account?'account'+account.id:marketKind(list[0])
- const title=savings?(income.dividends?'Interest & dividends':'Interest earnings'):'Investment income'
- const metrics=[['Interest earned',usd(income.interest)]]
- if(!savings||income.dividends)metrics.push(['Dividends',usd(income.dividends)])
- if(savings){
-  const {average,yieldRate}=cashAverages(account,d,income.interest)
+ const both=income.interest&&income.dividends
+ const title=both?(savings?'Interest & dividends':'Investment income'):income.interest?'Interest earnings':'Dividend earnings'
+ const metrics=[]
+ if(income.interest)metrics.push(['Interest earned',usd(income.interest)])
+ if(income.dividends)metrics.push(['Dividends',usd(income.dividends)])
+ if(both)metrics.push(['Total income',usd(income.total)])
+ if(savings&&income.interest){
+  const {average,yieldRate}=cashAverages(account,span,income.interest)
   metrics.push(['Monthly avg. interest',span<30?'—':usd(income.interest*365/(12*span))],['Average daily balance',usd(average)],['Est. annualized yield',yieldRate==null?'—':(yieldRate*100).toFixed(2)+'%'])
- }else metrics.push(['Total income',usd(income.total)])
- const note=savings?'<small class="incomeNote">Based on recorded credits. Monthly interest is normalized to an average month. Yield compounds the period’s interest relative to the average daily balance. Both estimates require 30 days of history.</small>':''
- return block(title,stats(metrics)+incomeChart(income,key,note),'<small>'+fmt(income.first)+(income.first===income.end?'':' – '+fmt(income.end))+'</small>')
+ }
+ const start=breakdownWindow(k,income.first,end,opened)
+ const note='Totals follow the chart period and include only recorded credits. The monthly breakdown uses calendar months. The line averages daily closing values on its own scale.'+(savings&&income.interest?' Monthly interest uses an average month. Annualized yield compounds recorded interest relative to average daily balance. Summary estimates require 30 days.':'')
+ const help=`<button class="incomeInfo" aria-label="About ${title}" popovertarget="incomeHelp">${icon('info')}</button><div popover id="incomeHelp">${note}</div>`
+ const breakdown=`<details class="incomeChart" data-start="${start}" data-end="${end}" data-ids="${list.map(a=>a.id).join(',')}" ${expandedIncome.has(key)?'open':''} ontoggle="toggleIncome(this,'${key}')">
+ <summary>Monthly breakdown ${icon('chevron-down')}</summary><div class="incomeBody"></div></details>`
+ return block(title+' '+help,stats(metrics)+breakdown,'<small>'+fmt(income.first)+(income.first===end?'':' – '+fmt(end))+'</small>')
 }

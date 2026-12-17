@@ -473,3 +473,26 @@ def test_delete_account_dependencies(api, dependency):
     for target in blocked:
         assert client.post(url, json=dict(op='delete_account', key=target)).status_code == 409
         assert client.get(url).json() == before
+
+
+def test_rate_history_backdating_and_corrections(api):
+    from app.services.books import today
+    client, _ = api
+    url = '/api/dashboard'
+    day = lambda n: str(today() - timedelta(days=n))
+    created = client.post(url, json=dict(op='create', name='Savings', type='Savings',
+                                         day=day(60), amount=100, apy=4)).json()
+    def edit(rate, n):
+        return client.post(url, json=dict(op='edit', name='Savings', key=created['key'],
+                                          apy=rate, apyEffective=day(n)))
+
+    before = client.get(url).json()
+    assert edit(3.5, 10).is_success
+    assert edit(3.8, 30).is_success
+    assert edit(3.75, 30).is_success
+    assert edit(4.5, 61).status_code == 409
+    assert edit(4, -1).status_code == 409
+    after = client.get(url).json()
+    assert before['events'] == after['events']
+    assert after['accounts'][0]['apy'] == 3.5
+    assert after['accounts'][0]['apyHistory'] == {day(60):4, day(30):3.75, day(10):3.5}

@@ -11,6 +11,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.5.0] - 2026-12-16
+
+- Record bank APY changes by effective date, including backdated entries and same-day corrections. Preserve existing rates with unknown start dates.
+- Show calendar months in earnings breakdowns, flag partial months and keep summary totals aligned with the selected graph dates.
+- Add independently scaled monthly average balance and portfolio value lines, interactive legends and monthly details. Hide income categories with no activity in the period.
+- Adapt chart labels and cash balance ranges for small changes. Increase the spacing below the Investments and Crypto switcher.
+
 ## [2.4.0] - 2026-12-16
 
 - Add permanent account deletion from lumen-dev-free, with a confirmation dialog and a full-width button pinned below the scrolling account settings form.

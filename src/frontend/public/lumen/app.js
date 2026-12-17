@@ -46,6 +46,18 @@ function range(k){
  document.querySelectorAll('.satellites:not(.wishes) .spark').forEach((el,i)=>el.outerHTML=spark(orbit[i].id))
  updateBubbleBody();drawCharts();paint()
 }
+function axisLabel(value,step){
+ const v=round(value)
+ if(step>=10000&&Math.abs(v)>=1e6)return '$'+round(v/1e6)+'m'
+ if(step>=100&&Math.abs(v)>=1000)return '$'+round(v/1000)+'k'
+ return usd(v,step<1?2:0)
+}
+function chartBounds(low,high,bank){
+ const center=(low+high)/2
+ const minimum=bank?Math.max(.1,Math.abs(center)*.015):high-low<.01?Math.max(.2,Math.abs(center)*.08):0
+ if(high-low<minimum){low=center-minimum/2;high=center+minimum/2}
+ return [low,high]
+}
 function draw(root=document,kRange=period,at=seriesAt,series=null,kind=''){
  const find=selector=>root.querySelector(selector)
  const p=find('.plot')
@@ -53,20 +65,22 @@ function draw(root=document,kRange=period,at=seriesAt,series=null,kind=''){
  const count=Math.min(days[kRange],240)
  const a=series?.values??Array.from({length:count+1},(_,i)=>at(i/count))
  const n=a.length-1,xs=series?.x
- let low=Math.min(...a),high=Math.max(...a),unit=(high-low)/4
+ let low=Math.min(...a),high=Math.max(...a)
  let overlays=[]
  if(!page&&selected<0)for(const kind of extras){
  let values=a.map((_,i)=>totalAt(Math.round((1-i/n)*days[kRange]),kind))
  overlays.push([kind,values]);low=Math.min(low,...values);high=Math.max(high,...values)}
- unit=(high-low)/4
- if(high-low<.01){let padding=Math.max(.1,Math.abs(high)*.04);high+=padding;low-=padding;unit=(high-low)/4}
+ ;[low,high]=chartBounds(low,high,selected>=0&&cash(A[selected]))
+ const unit=(high-low)/4
  let step=[.01,.05,.1,.25,.5,1,2,5,10,20,25,50,100,200,250,500,1000,1500,2000,2500,3000,4000,5000,7500,10000,12500,15000].find(v=>v>=unit)||Math.ceil(unit/10000)*10000
  let lo=Math.floor(low/step)*step,hi=Math.ceil(high/step)*step
  if(hi===lo){hi+=step;lo-=step}
+ const width=Math.max(axisLabel(lo,step).length,axisLabel(hi,step).length)
+ p.style.setProperty('--axis-space',Math.max(60,width*8+16)+'px')
  let line=pathFor(a,300,1100,lo,hi,xs),axes='',grid=''
  for(let tick=0;tick<=Math.round((hi-lo)/step);tick++){let v=round(lo+tick*step)
  let y=100*(hi-v)/(hi-lo)
- axes+=`<span class="axis" style="top:${y}%">${Math.abs(v)>=1000000?'$'+round(v/1000000)+'m':Math.abs(v)>=1000?'$'+round(v/1000)+'k':usd(v,step<1?2:0)}</span>`
+ axes+=`<span class="axis" style="top:${y}%">${axisLabel(v,step)}</span>`
  grid+=`<path d="M0 ${y*3}H1100" stroke="#bebce51e" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`
  }
  p.innerHTML=`${axes}<svg class="graph" viewBox="0 0 1100 300" preserveAspectRatio="none"><defs><linearGradient id="shade${kind}" x2="0" y2="100%"><stop stop-color="var(--accent)" stop-opacity=".32"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>${grid}${overlays.map(([kind,v])=>`<path d="${pathFor(v,300,1100,lo,hi)}" fill="none" stroke="${kind==='Assets'?'#63dbb4':'#fb8290'}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>`).join('')}<path class="fill" d="${line} V300H${1100*(xs?.[0]??0)}Z" fill="url(#shade${kind})"/><path class="trace" d="${line}" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke" fill="none"/></svg><div class="guide"></div><div class="point"></div><div class="tip"></div><div class="dates">${series?intradayLabels(series,kind):Array.from({length:7},(_,i)=>{

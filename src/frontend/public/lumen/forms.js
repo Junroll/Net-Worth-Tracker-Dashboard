@@ -155,8 +155,9 @@ function manage(id=selected){
  let a=A[id]
  drawer('Account settings',(a.type.startsWith('Other ')?input('Custom type (optional)','customLabel',a.customLabel||'','text','maxlength="38"'):'')+input('Name','name',a.name,'text','required maxlength="38"')+institutionField(a.bank)+rateField(a)+visibility(a)+(a.closed?'<p>Archived accounts retain their history.</p>':'<p>Archiving removes the current balance from totals starting today. History before today stays intact.</p>')+check('Archived','closed',a.closed),'Save changes',d=>{
  if(!d.name.trim()||A.some(x=>x!==a&&x.name.toLowerCase()===d.name.trim().toLowerCase()))throw Error('Choose a distinct name.')
- commit({op:'edit',key:a.key,name:d.name.trim(),customLabel:d.customLabel?.trim()||'',bank:d.bank.trim(),...(d.apy!=null?{apy:+d.apy}:{}),visible:!!d.visible,include:!!d.include,remind:+d.remind,closed:!!d.closed},'Settings saved')
+ commit({op:'edit',key:a.key,name:d.name.trim(),customLabel:d.customLabel?.trim()||'',bank:d.bank.trim(),...rateEdit(a,d),visible:!!d.visible,include:!!d.include,remind:+d.remind,closed:!!d.closed},'Settings saved')
  })
+ if(field('apy'))field('apy').oninput=editRate
  modal.classList.add('account-settings-drawer')
  modal.insertAdjacentHTML('beforeend',`<div class="account-delete-footer">${act('Delete account','confirmAccountDeletion('+id+')','trash-2','danger')}</div>`)
  paint()
@@ -179,7 +180,23 @@ document.onkeydown=e=>{if(!modal.open&&(e.metaKey||e.ctrlKey)&&e.key==='k'){e.pr
 start()
 
 function rateField(a){
- return ['Savings','Checking'].includes(a.type)?input('Annual percentage yield (APY %)','apy',a.apy??0,'number','min="0" step="any" required')+'<small>Current bank rate. Record interest when your bank pays it.</small>':''
+ if(!['Savings','Checking'].includes(a.type))return ''
+ const entry=input(a.id==null?'Opening APY (%)':'Annual percentage yield (APY %)','apy',a.apy??0,'number','min="0" step="any" required')
+ if(a.id==null)return entry
+ const rates=Object.entries(a.apyHistory||{}).sort(([a],[b])=>b.localeCompare(a))
+ const prior=a.undatedApy??(rates.length?null:a.apy)
+ const history=rates.map(([day,value])=>`<div class="between"><span>${fmt(day)}</span><strong>${value}%</strong></div>`).join('')
+ return entry+`<div class="rateChange" hidden>${dateField('Effective date')}<small>A change replaces any rate for the same date. Your latest dated rate is current.</small></div>
+ <details class="rateHistory"><summary>APY history</summary>${history}${prior==null?'':'<div class="between"><span>Start date unknown</span><strong>'+esc(prior)+'%</strong></div>'}
+ <button class="sub" type="button" onclick="editRate()">Record a dated rate</button></details>`
+}
+function editRate(){
+ $('.rateChange').hidden=false
+}
+function rateEdit(a,d){
+ if(d.apy==null||$('.rateChange').hidden&&+d.apy===+a.apy)return {}
+ if(d.date<a.start||d.date>TODAY)throw Error('Choose a date between account opening and today.')
+ return {apy:+d.apy,apyEffective:d.date}
 }
 function editTransaction(i){
  const e=db.events[i]
