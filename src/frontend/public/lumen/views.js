@@ -37,7 +37,8 @@ function allocation(rows=null){
 }
 function wealth(){
  const d=days[period],change=totalAt(0)-totalAt(d),market=sum(movers(included().filter(inv)).map(x=>x[1]))
- return block('Change in wealth',stats([['Investment price movement',signed(market)],['Cash flows & other changes',signed(change-market)],['Net change',signed(change)]]),`<small>${fmt(ago(d))} – ${fmt(TODAY)}</small>`)
+ const earnings=recordedIncome(included(),d).total
+ return block('Change in wealth',stats([['Investment price movement',signed(market)],['Interest & dividends',signed(earnings)],['Cash flows & other changes',signed(round(change-market-earnings))],['Net change',signed(change)]]),`<small>${fmt(ago(d))} – ${fmt(TODAY)}</small>`)
 }
 function directory(){
  return heading('Accounts & assets','All balances in USD · '+live().length+' active',act('New account','create()','plus','primary'))+stats([['Assets',usd(totalAt(0,'Assets'))],['Liabilities',usd(totalAt(0,'Liabilities'))],['Net worth',usd(totalAt(0))]])+['Cash','Investments','Other assets','Liabilities','Archived'].map(k=>{
@@ -54,9 +55,10 @@ function details(withChart=true){
  if(inv(a))info=stats([['Available cash',usd(b.funds)],['Cost basis',usd(sum(b.rows.map(h=>h.basis)))],['Unrealized gain',signed(sum(b.rows.map(h=>h.gain)))],['Realized gain',signed(b.realized)]])+holdings(b.rows,a)+allocation(b.rows)
  else if(cash(a)){
  let flow=tx.map(e=>e.id!==selected?(['Buy','Payment'].includes(e.type)?-1:1)*e.amount:(inflows.includes(e.type)?1:-1)*e.amount)
- info=stats([['Money in',usd(sum(flow.filter(v=>v>0)))],['Money out',usd(-sum(flow.filter(v=>v<0)))],['Net cash flow',signed(sum(flow))],[a.type==='Savings'||a.apy?'APY':'Average daily balance',a.type==='Savings'||a.apy?a.apy+'%':usd(sum(Array.from({length:d},(_,i)=>book(a,i).value))/d)]])
- if(a.type==='Savings')info+=block('Savings progress',goals(100,selected)+stats([['Interest recorded',usd(sum(tx.filter(e=>e.type==='Interest').map(e=>e.amount)))],['Estimated yearly interest',usd(b.funds*a.apy/100)]]))
+ info=stats([['Money in',usd(sum(flow.filter(v=>v>0)))],['Money out',usd(-sum(flow.filter(v=>v<0)))],['Net cash flow',signed(sum(flow))],[a.type==='Savings'||a.apy?'APY':'Average daily balance',a.type==='Savings'||a.apy?a.apy+'%':usd(cashAverages(a,d,0).average)]])
  }else info=stats([[debt(a)?'Opening debt':'Original value',usd(a.opening)],['Change this period',signed(b.value-book(a,d).value)],['Tracking since',fmt(a.start)]])
+ if(inv(a)||cash(a))info+=earningsPanel([a],period,a)
+ if(db.goals.some(([,id])=>id===selected))info+=block('Linked goals',goals(Infinity,selected))
  return crumbs(a)+`<small>${esc(a.bank||'Independent')} · ${esc(typeLabel(a))}${!a.include?' · Excluded from net worth':''}</small>`+(withChart?chart():'')+info+activityPanel(true)
 }
 function tradeIcon(id,s){
@@ -117,7 +119,7 @@ function removeEntry(i){commit({op:'delete',key:db.events[i].key},'Transaction d
 function goals(limit=100,id=-1){return db.goals.map(([n,i,m,ic],k)=>{
  let v=book(A[i]).value
  return id>=0&&id!==i?'':button('goal('+k+')',tile(ic,tone(k))+`<span>${esc(n)}<small>${usd(v,0)} of ${usd(m,0)}</small><div class="track"><div style="width:${Math.min(100,v/m*100)}%;background:${tone(k)}"></div></div></span>${Math.round(v/m*100)}%`,esc(n),'line')
- }).slice(0,limit).join('')||empty('No linked goals.')
+ }).filter(Boolean).slice(0,limit).join('')||empty('No linked goals.')
 }
 function goal(k){let [n,i,m]=db.goals[k];show(esc(n),`<p>${usd(Math.max(0,m-book(A[i]).value))} remaining</p>${act(esc(A[i].name),'modal.close();nav(1,'+i+')','wallet','primary')}`)}
 function upcoming(){

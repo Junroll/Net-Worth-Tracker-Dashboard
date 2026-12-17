@@ -166,7 +166,7 @@ document.onkeydown=e=>{if(!modal.open&&(e.metaKey||e.ctrlKey)&&e.key==='k'){e.pr
 start()
 
 function rateField(a){
- return ['Savings','Checking'].includes(a.type)?input('Annual percentage yield (APY %)','apy',a.apy??0,'number','min="0" step="any" required')+'<small>Used for estimates only. Record interest when your bank pays it.</small>':''
+ return ['Savings','Checking'].includes(a.type)?input('Annual percentage yield (APY %)','apy',a.apy??0,'number','min="0" step="any" required')+'<small>Current bank rate. Record interest when your bank pays it.</small>':''
 }
 function editTransaction(i){
  const e=db.events[i]

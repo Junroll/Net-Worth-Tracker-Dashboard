@@ -56,19 +56,36 @@ function marketSection(data){
  const times=rows.map(r=>window?.prices[r.s]?.at(-1)?.[0]).filter(Boolean)
  const stamp=times.length?quoteTime(Math.max(...times)):'No recent quotes'
  const controls=ranges.map((r,i)=>`<button aria-pressed="${i===k}" class="${i===k?'active':''}" onclick="setMarketPeriod('${kind}',${i})">${r}</button>`).join('')
- const header=`<div class="hero"><div class="between"><div><h2 class="kicker">${name}</h2><div class="number">${usd(sum(rows.map(h=>h.value)))}</div><div class="gain"></div></div>
+ const header=`<div class="hero"><div class="between"><div>${marketSwitcher(kind,name)}<div class="number">${usd(sum(rows.map(h=>h.value)))}</div><div class="gain"></div></div>
  <div class="timebox">${act(stamp,'quotesInfo()','clock','status')}<div class="row"><div class="ranges" role="group" aria-label="${name} timeframe">${controls}</div></div></div></div>
  ${k===0&&!series?empty('Waiting for intraday quotes for all holdings.'):plot.replace('Balance chart',name+' chart')}</div>`
  const summary=stats([['Cost basis',usd(sum(rows.map(r=>r.basis)))],['Unrealized gain',signed(sum(rows.map(r=>r.gain)))],['Realized gain',signed(sum(list.map(a=>book(a).realized)))],['Accounts',list.length]])
  const movement=k===0?series?.changes||[]:movers(list,days[k])
  const leaders=block('Largest movers',movement.slice(0,5).map(([s,v])=>button(`nav(2,null,'${s}')`,`<span>${s}<small>${esc(titles[s]||'Manual security')}</small></span>${signed(v)}`,s+' performance','line')).join('')||empty('No price movements available.'),'<small>'+(k===0?'Current units · price movement':'Excludes purchases and sales')+'</small>')
- return `<div class="marketPanel" id="${kind}" style="--accent:${kind==='crypto'?'#ffc080':'#af99ff'}">${header}${summary}${holdings(rows,null,kind)}${rows.length?allocation(rows)+leaders:''}</div>`
+ return `<div class="marketPanel" id="${kind}" style="--accent:${kind==='crypto'?'#ffc080':'#af99ff'}">${header}${summary}${holdings(rows,null,kind)}${rows.length?allocation(rows)+leaders:''}${earningsPanel(list,k)}</div>`
 }
-// Reuse the same data for markup and plotting in a single render.
-let marketPanels=[]
+let activeMarket='investments',pendingMarket
+function marketSwitcher(kind,name){
+ if(!investList().some(a=>marketKind(a)!==kind))return `<h2 class="kicker">${name}</h2>`
+ return `<div class="marketSwitch" role="group" aria-label="Asset class">
+ ${Object.keys(marketPeriods).map(id=>`<button aria-pressed="${id===kind}" onclick="switchMarket('${id}')">${id==='crypto'?'Crypto':'Investments'}</button>`).join('')}</div>`
+}
+function switchMarket(kind){
+ if(activeMarket===kind)return
+ const previous=$('#'+activeMarket)
+ activeMarket=kind
+ const data=marketData(kind)
+ previous.outerHTML=marketSection(data)
+ drawMarket(data)
+ paint()
+ $('.marketSwitch [aria-pressed=true]').focus({preventScroll:true})
+}
 function investments(){
- marketPanels=Object.keys(marketPeriods).map(marketData).filter(data=>data.list.length)
- return marketPanels.map(marketSection).join('')||empty('Add an investment or crypto account to see your holdings.')+act('Create account','create()','plus','primary')
+ const list=investList()
+ if(!list.length)return empty('Add an investment or crypto account to see your holdings.')+act('Create account','create()','plus','primary')
+ if(!list.some(a=>marketKind(a)===activeMarket))activeMarket=marketKind(list[0])
+ pendingMarket=marketData(activeMarket)
+ return marketSection(pendingMarket)
 }
 function setMarketPeriod(kind,k){
  marketPeriods[kind]=k
@@ -86,8 +103,8 @@ function drawMarket({kind,list,k,series}){
 }
 function drawCharts(){
  if(page===2&&!ticker){
-  marketPanels.forEach(drawMarket)
-  marketPanels=[]
+  if(pendingMarket)drawMarket(pendingMarket)
+  pendingMarket=null
  }else if($('.plot')){
   if(period!==0||!ticker&&selected<0)return draw()
   const account=A[selected]||investList().find(a=>book(a).rows.some(r=>r.s===ticker))

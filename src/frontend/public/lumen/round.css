@@ -149,8 +149,31 @@ aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c
  .historyFoot nav{margin:auto}
 }
 
-.marketPanel+.marketPanel{border-top:1px solid var(--line);margin-top:28px;padding-top:16px}
+
 .marketPanel h2.kicker{font:inherit;color:var(--mute);letter-spacing:normal;margin:0}
 .marketPanel .hero .gain span{white-space:normal}
 .intraday .dates span:last-child{display:inline}
 @media(max-width:620px){.intraday .dates span:nth-child(even){display:none}}
+
+.marketSwitch{display:inline-flex;border:1px solid var(--line);padding:4px;gap:3px;border-radius:30px;background:#ffffff03}
+.marketSwitch button{padding:9px 18px;border-radius:24px;font-size:.89rem;color:var(--mute);font-weight:500;transition:background .2s,color .2s}
+.marketSwitch button:hover{color:white}
+.marketSwitch [aria-pressed=true]{background:color-mix(in srgb,var(--accent) 18%,#17171f);color:white;box-shadow:inset 0 0 0 1px #ffffff09}
+.incomeNote{display:block;font-size:.8rem;line-height:1.5;margin-top:16px;max-width:88ch}
+.incomeChart{margin-top:16px}
+.incomeChart summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;width:fit-content;color:#c2b2ff;font-size:.9rem;padding:6px 0}
+.incomeChart summary::-webkit-details-marker{display:none}
+.incomeChart summary svg{width:16px;height:16px;transition:transform .2s}
+.incomeChart[open] summary svg{transform:rotate(180deg)}
+.incomeKey{display:flex;gap:16px;margin:18px 0 12px;align-items:center;font-size:.83rem;color:#cfccda;flex-wrap:wrap}
+.incomeKey small{margin-left:auto}
+.incomeKey span:before{content:'';display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#6be1b7}
+.incomeKey span+span:before{background:#b5a1ff}
+.incomeBars{display:flex;overflow-x:auto;gap:4px;padding:4px 2px 10px;scrollbar-width:thin;scrollbar-color:#494454 transparent}
+.incomeBar{flex:1 0 60px;text-align:center;padding:4px 0;border-radius:8px}
+.incomeBar:hover,.incomeBar:focus-visible{background:#ffffff08}
+.incomeBar>div{height:114px;display:flex;flex-direction:column;justify-content:end;align-items:center;border-bottom:1px solid var(--line);margin-bottom:6px}
+.incomeBar i{width:55%;max-width:36px;background:#b5a1ff}
+.incomeBar i:last-child{background:#6be1b7}
+.incomeBar small{font-size:.77rem}
+.incomeReadout{display:block;margin-top:5px;font-variant-numeric:tabular-nums}
