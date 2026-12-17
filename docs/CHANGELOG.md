@@ -11,6 +11,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.8.3] - 2026-12-17
+
+- Open Investments on 1D during scheduled U.S. trading hours and 1M otherwise. Keep Crypto on 1M by default and preserve manual selections during refreshes.
+- Show a mint indicator beside the quote time during trading hours and around the clock for Crypto. Respect reduced motion.
+
 ## [2.8.2] - 2026-12-17
 
 - Center the empty balance reminder in Notifications.

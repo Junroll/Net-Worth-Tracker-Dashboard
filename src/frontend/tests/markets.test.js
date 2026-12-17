@@ -21,3 +21,10 @@ test('missing or single quotes cannot produce a one-day curve',()=>{
  assert.equal(context.intradaySeries(window,[...rows,{s:'DEF',units:1}]),null)
  assert.equal(context.intradaySeries({...window,prices:{ABC:[[1,10]]}},rows.slice(0,1)),null)
 })
+
+test('scheduled market hours use Eastern time, holidays and shortened sessions',()=>{
+ for(const stamp of ['2026-12-17T14:30','2026-07-06T13:30','2026-11-27T17:59','2027-03-25T19:59'])
+  assert.equal(context.equityOpen(Date.parse(stamp+'Z')),true,stamp)
+ for(const stamp of ['2026-12-17T14:29','2026-12-17T21:00','2026-07-06T20:00','2026-07-03T16:00','2026-11-26T15:00','2026-11-27T18:00','2026-12-19T16:00','2027-03-26T16:00','2026-04-03T15:00','2026-12-24T18:00'])
+  assert.equal(context.equityOpen(Date.parse(stamp+'Z')),false,stamp)
+})

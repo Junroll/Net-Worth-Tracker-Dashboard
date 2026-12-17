@@ -182,9 +182,11 @@ function seriesAt(t){
 function title(){return `<div class="kicker">${ticker?ticker+' · Price':selected<0?page===2?'Invested value':'Net worth':esc(A[selected].name)} ${bubble&&selected>=0?button('choose(-1)',icon('x'),'Show net worth'):''}</div><div class="number"></div><div class="gain"></div>`}
 function route(){
  const [p,id,sym]=location.hash.slice(1).split('/')
+ const entering=page!==2
  page=pages.indexOf(p);if(page<0)page=0
  selected=page===1?A.findIndex(a=>a.key===id):-1
  ticker=page===1&&selected>=0&&Object.hasOwn(db.quotes,sym)?sym:page===2&&Object.hasOwn(db.quotes,id)?id:''
+ watchSession(entering)
  bubble=p==='Bubbles'||(!p&&bubbleHome);if(period<2&&!shortRanges())period=2;resetHistory()
  modal.close();render();window.scrollTo(0,0)
 }

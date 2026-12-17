@@ -100,3 +100,18 @@ test('axis labels stay distinct at small intervals, with padding only on cash ch
  assert.ok(high-low>=22)
  assert.deepEqual([...run('chartBounds(1520,1523.94,false)')],[1520,1523.94])
 })
+
+test('market defaults, quote indicators and user choices follow the session',()=>{
+ const run=dashboard()
+ run(`page=2;Date.now=()=>Date.parse('2026-12-17T14:30Z')
+ const setTimeout=()=>1,clearTimeout=()=>{}
+ watchSession(true)`)
+ assert.match(run('investments()'),/marketPing.*class="active"[^>]+>1D/s)
+ assert.match(run("activeMarket='crypto';investments()"),/marketPing.*class="active"[^>]+>1M/s)
+ run("activeMarket='investments';document.querySelector=()=>({focus(){}});drawMarket=()=>{};setMarketPeriod('investments',3);syncSession(Date.parse('2026-12-17T21:00Z'))")
+ assert.equal(run('marketPeriods.investments'),3)
+ run("Date.now=()=>Date.parse('2026-12-17T21:00Z');watchSession(true)")
+ assert.doesNotMatch(run('investments()'),/marketPing/)
+ assert.equal(run('marketPeriods.investments'),2)
+ assert.match(run("activeMarket='crypto';investments()"),/marketPing/)
+})

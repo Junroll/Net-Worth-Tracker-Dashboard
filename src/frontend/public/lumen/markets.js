@@ -4,6 +4,62 @@ const easternClock=new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-dig
 const easternDay=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'America/New_York'})
 const quoteTime=ms=>easternDay.format(ms)+' · '+easternClock.format(ms)+' ET'
 
+
+// Scheduled NYSE core hours. Quote timestamps can lag behind the session.
+const sessionClock=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',
+ year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',hourCycle:'h23'})
+function equityOpen(now=Date.now()){
+ const {year:y,month:m,day:d,hour,minute}=Object.fromEntries(sessionClock.formatToParts(now).map(p=>[p.type,+p.value]))
+ const weekday=new Date(Date.UTC(y,m-1,d)).getUTCDay(),time=hour*60+minute
+ if(!weekday||weekday===6||time<570||time>=960)return false
+ const observed=n=>d===n||(weekday===5&&d===n-1)||(weekday===1&&d===n+1)
+ const monday=weekday===1,thirdMonday=monday&&d>=15&&d<=21
+ if(m===1&&(d===1||(monday&&d===2)||thirdMonday))return false
+ if(m===2&&thirdMonday||m===5&&monday&&d>=25||m===9&&monday&&d<=7)return false
+ if(m===6&&observed(19)||m===7&&observed(4)||m===12&&observed(25))return false
+ // Good Friday, calculated from Gregorian Easter (Meeus/Jones/Butcher).
+ if((m===3||m===4)&&weekday===5){
+  const a=y%19,b=Math.floor(y/100),c=y%100
+  const h=(19*a+b-Math.floor(b/4)-Math.floor((b-Math.floor((b+8)/25)+1)/3)+15)%30
+  const l=(32+2*(b%4)+2*Math.floor(c/4)-h-c%4)%7
+  const easter=h+l-7*Math.floor((a+11*h+22*l)/451)+114
+  if(Date.UTC(y,m-1,d)===Date.UTC(y,Math.floor(easter/31)-1,easter%31-1))return false
+ }
+ if(m===11&&weekday===4&&d>=22&&d<=28)return false
+ const early=m===7&&d===3||m===12&&d===24||m===11&&weekday===5&&d>=23&&d<=29
+ return !early||time<780
+}
+
+let sessionOpen,manualRange=false,sessionTimer
+function syncSession(now=Date.now()){
+ const open=equityOpen(now)
+ if(open===sessionOpen)return false
+ sessionOpen=open
+ if(!manualRange)marketPeriods.investments=open?0:2
+ return true
+}
+function watchSession(entering){
+ if(sessionTimer)clearTimeout(sessionTimer)
+ if(page!==2)return
+ if(entering){
+  activeMarket='investments'
+  marketPeriods.crypto=2
+  manualRange=false
+  sessionOpen=undefined
+ }
+ syncSession()
+ if(ticker)return
+ sessionTimer=setTimeout(()=>{
+  if(syncSession()&&activeMarket==='investments'&&$('#investments')){
+   const data=marketData(activeMarket)
+   $('#investments').outerHTML=marketSection(data)
+   drawMarket(data)
+   paint()
+  }
+  watchSession(false)
+ },60010-Date.now()%60000)
+}
+
 function intradayLabels({start,end},kind){
  const minutes=(end-start)/60000
  const offsets=kind==='crypto'?[0,360,720,1080,1440]:minutes===210?[0,60,105,150,210]:[0,90,180,270,390]
@@ -47,7 +103,8 @@ function marketData(kind){
  const list=investList().filter(a=>marketKind(a)===kind)
  const rows=combined(list),k=marketPeriods[kind]
  const window=marketWindow(kind)
- const series=k===0?intradaySeries(window,rows):null
+ const stale=kind==='investments'&&sessionOpen&&window&&Date.now()>=window.end
+ const series=k===0&&!stale?intradaySeries(window,rows):null
  return {list,rows,k,kind,series,window}
 }
 function marketSection(data){
@@ -55,9 +112,11 @@ function marketSection(data){
  const name=kind==='crypto'?'Crypto':'Investments'
  const times=rows.map(r=>window?.prices[r.s]?.at(-1)?.[0]).filter(Boolean)
  const stamp=times.length?quoteTime(Math.max(...times)):'No recent quotes'
+ const open=kind==='crypto'||sessionOpen
+ const ping=open?'<span class="marketPing" aria-hidden="true"></span>':''
  const controls=ranges.map((r,i)=>`<button aria-pressed="${i===k}" class="${i===k?'active':''}" onclick="setMarketPeriod('${kind}',${i})">${r}</button>`).join('')
  const header=`<div class="hero"><div class="between"><div>${marketSwitcher(kind,name)}<div class="number">${usd(sum(rows.map(h=>h.value)))}</div><div class="gain"></div></div>
- <div class="timebox">${act(stamp,'quotesInfo()','clock','status')}<div class="row"><div class="ranges" role="group" aria-label="${name} timeframe">${controls}</div></div></div></div>
+ <div class="timebox">${button('quotesInfo()',icon('clock')+stamp+ping,stamp+(open?' · Market open':''),'status')}<div class="row"><div class="ranges" role="group" aria-label="${name} timeframe">${controls}</div></div></div></div>
  ${k===0&&!series?empty('Waiting for intraday quotes for all holdings.'):plot.replace('Balance chart',name+' chart')}</div>`
  const summary=stats([['Cost basis',usd(sum(rows.map(r=>r.basis)))],['Unrealized gain',signed(sum(rows.map(r=>r.gain)))],['Realized gain',signed(sum(list.map(a=>book(a).realized)))],['Accounts',list.length]])
  const movement=k===0?series?.changes||[]:movers(list,days[k])
@@ -88,6 +147,7 @@ function investments(){
  return marketSection(pendingMarket)
 }
 function setMarketPeriod(kind,k){
+ if(kind==='investments')manualRange=true
  marketPeriods[kind]=k
  const data=marketData(kind)
  $('#'+kind).outerHTML=marketSection(data)
