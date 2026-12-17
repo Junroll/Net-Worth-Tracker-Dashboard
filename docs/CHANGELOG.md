@@ -11,6 +11,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.8.0] - 2026-12-17
+
+- Add portfolio-wide Activity charts for card spending, earned income and interest and dividends. Show period totals, monthly averages, prior-period changes and source breakdowns. Exclude card payments and ordinary deposits from spending and earned income respectively.
+- Start Activity at six calendar months including the current month. Share the timeframe with history and use weekly, monthly, quarterly or adaptive intervals. Select a chart point to filter history by date and category, with independently removable filters.
+- Apply the 12px account-row inset to transactions, recent activity, goals, upcoming tasks, reminders, notifications, movers, holding details and outer table cells.
+
 ## [2.7.1] - 2026-12-17
 
 - Add 12px of horizontal padding at both ends of each account row while keeping the full row highlighted.

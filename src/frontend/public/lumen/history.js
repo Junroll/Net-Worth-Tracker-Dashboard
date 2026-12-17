@@ -30,12 +30,16 @@ function historyMatches(e,account){
 function historyRows(recent=false){
  const account=historyAccount()
  const {range,type,query,sort}=historyState
- const [start,end]=historyBounds(recent?'All':range)
+ const overview=!recent&&page===3&&historyState.analytics
+ const [start,end]=overview?activityDates(range):historyBounds(recent?'All':range)
+ const drill=overview&&historyState.drill
  const needle=query.trim().toLowerCase()
  const rows=[]
  db.events.forEach((e,idx)=>{
   if(!historyMatches(e,account))return
   if(!recent){
+   if(drill?.first&&(e.date<drill.first||e.date>drill.last))return
+   if(drill?.i!=null&&!activityMatches(drill.i,e))return
    if((start&&e.date<start)||(end&&e.date>end)||(type!=='All'&&e.type!==type))return
    if(needle&&![e.symbol,e.type,e.note,e.source,A[e.id].name,A[e.other]?.name,e.amount,e.date].join(' ').toLowerCase().includes(needle))return
   }
@@ -51,7 +55,8 @@ function activityPanel(full=false){
  return block('Recent activity',rows.map(activityRow).join('')||empty('No recorded activity yet.'),act('View all','nav(3)'))
 }
 function activityPage(){
- return heading('Activity','Transactions across your portfolio',act('Transaction','trade()','plus','primary'))+transactionHistory()
+ if(!historyState.analytics){historyState.analytics=true;historyState.range='6M'}
+ return heading('Activity','Transactions across your portfolio',act('Transaction','trade()','plus','primary'))+'<div id="activitySummary">'+activitySummary()+'</div>'+transactionHistory()
 }
 function transactionHistory(){
  const h=historyState
@@ -65,14 +70,14 @@ function transactionHistory(){
   ${selector('Sort transactions',['Newest first','Oldest first'],h.sort,"filterHistory('sort',this.value)")}
  </div>`
  return `<section id="transactionHistory" aria-label="Transaction history">
-  <div class="between"><h2>Transaction history</h2>${historyTabs()}</div>
+  <div class="between"><h2>Transaction history</h2>${h.analytics?'':historyTabs()}</div>
   <div id="historyDates" popover role="dialog" aria-label="Custom date range"></div>
-  ${filters}<div id="historyResults">${historyResults()}</div>
+  ${h.analytics?'<div id="activityChips">'+activityChips()+'</div>':''}${filters}<div id="historyResults">${historyResults()}</div>
  </section>`
 }
 function historyTabs(){
  const {range,start,end}=historyState
- return `<div class="ranges historyTabs" role="group" aria-label="Transaction timeframe">${historyRanges.map(t=>{
+ return `<div class="ranges historyTabs" role="group" aria-label="Transaction timeframe">${(historyState.analytics?['1M','3M','6M','YTD','1Y','5Y','All','Custom']:historyRanges).map(t=>{
   const active=t===range,custom=t==='Custom'
   const label=custom&&active?fmt(start)+' – '+fmt(end):t
   return `<button class="${active?'active':''}" aria-pressed="${active}" ${custom?'aria-haspopup="dialog"':''} onclick="${custom?'openHistoryDates(this)':"filterHistory('range','"+t+"')"}">${custom?icon('calendar-days'):''}${label}</button>`
@@ -101,7 +106,11 @@ function historyResults(){
 function filterHistory(key,value){
  if(!['size','sort'].includes(key))historyState.picks?.clear()
  historyState[key]=value
- if(key==='range')$('.historyTabs').outerHTML=historyTabs()
+ if(key==='range'&&historyState.analytics){
+  historyState.drill=null
+  $('#activityChips').innerHTML=''
+  $('#activitySummary').innerHTML=activitySummary()
+ }else if(key==='range')$('.historyTabs').outerHTML=historyTabs()
  historyPage(1,key==='size')
 }
 function historyPage(n,scroll=true){
@@ -118,7 +127,8 @@ function historyPage(n,scroll=true){
 function openHistoryDates(trigger){
  const pane=$('#historyDates')
  if(pane.matches(':popover-open'))return pane.hidePopover()
- let dates=historyBounds(historyState.range==='All'?'1M':historyState.range)
+ const initial=historyState.range==='All'?'1M':historyState.range
+ let dates=historyState.analytics?activityDates(initial):historyBounds(initial)
  pane.innerHTML=`<div class="quickDates">${['This month','Last month','This year','Last year'].map(t=>`<button data-range="${t}">${t}</button>`).join('')}</div>
  <div class="dateEnds"><button><small>Start date</small><span></span></button><button><small>End date</small><span></span></button></div>
  <div class="historyMonth"></div><div role="alert"></div>

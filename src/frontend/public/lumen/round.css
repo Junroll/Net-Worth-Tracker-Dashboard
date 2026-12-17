@@ -232,3 +232,51 @@ aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c
 .pickRow input,.bulkTools input{width:17px;height:17px;accent-color:#ad95ff;cursor:pointer}
 #editPicked:disabled{opacity:.45;cursor:default}
 .drawer label[hidden]{display:none}
+
+/* Shared horizontal inset on list rows and table edges. */
+.line,#notifications .line{padding-inline:12px}
+.pickRow{padding-inline-start:12px}
+th:first-child,td:first-child{padding-inline-start:12px}
+th:last-child,td:last-child{padding-inline-end:12px}
+#activitySummary{margin:24px 0 28px}
+.flowHead{flex-wrap:wrap;gap:16px}
+.flowHead small{line-height:1.55}
+.flowHead .historyTabs{max-width:100%;flex-wrap:wrap;border-radius:21px}
+.flowGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:24px 0 18px;padding-top:24px;border-top:1px solid var(--line)}
+.flowGrid article{min-width:0;padding-inline:clamp(16px,2vw,36px);border-left:1px solid var(--line)}
+.flowGrid article:first-child{padding-left:0;border:none}
+.flowGrid article:last-child{padding-right:0}
+.flowName{display:flex;align-items:center;gap:9px;color:#dddbe6;font-size:.92rem}
+.flowName:before,.flowFoot span:before{content:'';display:inline-block;border-radius:50%;width:8px;height:8px;background:var(--key,var(--ink))}
+.flowTotal{font:clamp(1.7rem,3.15vw,3.65rem)/1.14 News,serif;letter-spacing:-.035em;margin:9px 0 5px;overflow-wrap:anywhere}
+.flowGrid small{font-size:.8rem}
+.activityPlot,.noFlow{margin-top:16px;height:118px}
+.noFlow{display:grid;place-items:center;color:var(--mute);font-size:.86rem;height:141px}
+.activityPlot{display:flex;position:relative;color:var(--ink);background:linear-gradient(var(--line),var(--line)) 0 94%/100% 1px no-repeat}
+.activityPlot svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;color:inherit}
+.activityPlot button{position:relative;padding:0;flex:1;min-width:0;gap:0;flex-direction:column;justify-content:flex-end;border-radius:5px;color:inherit}
+.activityPlot button:after{content:'';height:6%}
+.activityPlot i{width:min(54%,26px);flex:none}
+.activityPlot .dot{position:absolute;transform:translateY(-50%);width:6px;height:6px;border-radius:50%;background:var(--ink)}
+.activityPlot button:is(:hover,:focus) .dot{box-shadow:0 0 0 5px #ffffff25}
+.periodLabels{height:23px;position:relative;font-size:.71rem;color:var(--mute)}
+.periodLabels span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.periodLabels span:first-child:nth-last-child(-n+3):not(:only-child){left:0!important;transform:none}
+.periodLabels span:last-child:nth-child(-n+3):not(:only-child){left:auto!important;right:0;transform:none}
+.pointTip{position:absolute;bottom:95%;max-width:100%;z-index:4;pointer-events:none;white-space:pre-line;padding:11px 14px;line-height:1.65;font-size:.77rem;border-radius:12px;background:#24232f;color:white;border:1px solid var(--line);box-shadow:0 6px 24px #0005;overflow-wrap:anywhere}
+.flowFoot,#activityChips{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.flowFoot small{margin-right:auto}
+.flowFoot span,.flowHint{font-size:.75rem;color:var(--mute)}
+.flowFoot span:before{margin-right:5px}
+#activityChips:not(:empty){margin:16px 0}
+#activityChips button:has(svg){background:#b4a1ff12;border-radius:20px;padding:7px 12px}
+@media(prefers-reduced-motion:no-preference){body:not(.paused) .activityPlot svg{animation:flowTrace .5s ease-out}}
+@keyframes flowTrace{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@media(max-width:940px){
+ .flowGrid{grid-template-columns:1fr;gap:20px}
+ .flowGrid article{padding:18px 0 0;border-left:none;border-top:1px solid var(--line)}
+ .flowGrid article:first-child{padding-top:0}
+ .flowTotal{font-size:2.3rem}
+ .activityPlot{height:93px}.noFlow{height:50px}
+ .flowHead .historyTabs button{padding:8px 7px;font-size:.79rem}
+}
