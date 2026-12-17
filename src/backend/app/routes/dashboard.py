@@ -67,6 +67,7 @@ class Command(BaseModel):
         "transaction",
         "classify",
         "delete",
+        "delete_account",
         "preferences",
         "goal",
         "task",
@@ -267,6 +268,21 @@ def apply(db, c, bg):
         state[tag] = {**state.get(tag, {}), "type": c.type}
     elif c.op == "delete":
         erase(db, state, by_key, key)
+    elif c.op == "delete_account":
+        ids = {item.id for item in items}
+        rows = [tx for item in items for tx in item.transactions]
+        links = {tx.link_id for tx in rows if tx.link_id}
+        check(not links or not db.query(Transaction).filter(Transaction.link_id.in_(links), ~Transaction.ledger_item_id.in_(ids)).first(), "Remove linked transfers or trades before deleting this account.")
+        check(not any(e.get("cashTx") for item in items for e in (item.attributes or {}).get("lumen_events", [])), "Remove linked payments before deleting this account.")
+        check(not any(state.get("tx" + str(tx.id), {}).get("hidden") for tx in rows), "Remove linked payments before deleting this account.")
+        check(not db.query(Goal).filter(Goal.user_id == USER, Goal.linked_item_id.in_(ids)).first(), "Remove linked goals before deleting this account.")
+        for tx in rows:
+            state.pop("tx" + str(tx.id), None)
+        for item in items:
+            db.delete(item)
+        if key in parents:
+            db.delete(parents[key])
+        state.pop(key, None)
     elif c.op == "task":
         db.add(
             ScheduledTask(
