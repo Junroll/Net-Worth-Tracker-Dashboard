@@ -9,7 +9,7 @@ const selector=(label,arr,v,js)=>`<select aria-label="${label}" onchange="${js}"
 const stale=a=>a.remind>0&&age(a.checked)>=a.remind
 const reminders=()=>live().filter(stale)
 const status=a=>a&&(!inv(a)||a.closed)?act((a.closed?'Archived ':'Confirmed ')+fmt(a.closed||a.checked),a.closed?'manage()':'confirmCurrent('+a.id+')','clock','status'):act(db.latest?'Latest quote · '+new Date(db.latest).toLocaleString():'No market quotes yet','quotesInfo()','clock','status')
-function quotesInfo(){show('Price history','<p>One-day investment charts use current units and recorded quotes from the latest US session or the past 24 hours for crypto. Times are Eastern. Changes start at the first available quote for all holdings.</p><p>Daily prices come from your local market history. Where no previous quote is available, holdings use their transaction price.</p>')}
+function quotesInfo(){show('Price history','<p>One-day investment charts use current units and recorded quotes from the latest US session or the past 24 hours for crypto. Times are Eastern. The dashed line marks the previous recorded close for current units. Stock gains include overnight moves. Crypto compares the last 24 hours.</p><p>Daily prices come from your local market history. Where no previous quote is available, holdings use their transaction price.</p>')}
 function chart(){return `<div class="hero"><div class="between"><div>${title()}</div><div class="timebox">${status(A[selected])}<div class="row">${rangeButtons()}${!page?act('Chart series','chartSettings()','sliders-horizontal','squared'):''}</div></div></div>${plot}</div>`}
 function chartSettings(){show('Chart series','<p>Net worth stays visible in lavender.</p>'+['Assets','Liabilities'].map(k=>`<label class="check"><input type="checkbox" ${extras.includes(k)?'checked':''} onchange="toggleSeries('${k}',this.checked)">${k}<i style="background:${k==='Assets'?'#63dbb4':'#fb8290'}"></i></label>`).join(''))}
 function toggleSeries(k,v){extras=v?[...extras,k]:extras.filter(n=>n!==k);try{localStorage.setItem('lumen.series',JSON.stringify(extras))}catch{}draw()}
@@ -65,31 +65,14 @@ function details(withChart=true){
 function tradeIcon(id,s){
  return `<button type="button" class="tradeIcon" aria-label="Trade ${s}" title="Trade ${s}" onclick="event.stopPropagation();trade(${id},'Buy','${s}')">${icon('arrow-left-right')}</button>`
 }
-// Current units isolate price movement from purchases and sales.
-function dailyGain(h,kind,window){
- let baseline
- if(kind==='crypto'){
-  const quotes=window?.prices[h.s]
-  const tolerance=15*60000
-  if(!quotes?.length||quotes[0][0]-window.start>tolerance||window.end-quotes.at(-1)[0]>tolerance)return null
-  baseline=quotes[0][1]
- }else{
-  const history=db.prices[h.s]
-  if(!history?.length)return null
-  const session=window?age(new Date(window.start).toISOString().slice(0,10)):history.at(-1)[0]
-  if(history.at(-1)[0]!==session)return null
-  baseline=history.at(-2)?.[1]
- }
- return Number.isFinite(baseline)?round((h.price-baseline)*h.units):null
-}
-function holdings(rows,a,kind=''){
+function holdings(rows,a,kind='',daily=null){
  const total=sum(rows.map(r=>r.value))
  const market=kind||marketKind(a)
- const window=marketWindow(market)
+ daily??=dailyPerformance(rows,market,marketWindow(market))
  const label=market==='crypto'?'24h gain / loss':'Today’s gain / loss'
  const hint=market==='crypto'?'Current units × price change over the last 24 hours':'Current units × price change since the previous trading close'
  const dailyCell=h=>{
-  const gain=dailyGain(h,market,window)
+  const gain=daily.gains.get(h.s)
   return gain===null?'<td title="Insufficient price history">—</td>':`<td>${signed(gain,'daily:'+h.s)}</td>`
  }
  return block('Holdings',rows.length?`<div class="scroll"><table class="holdingsTable"><thead><tr><th>Symbol</th>${a?.closed?'':'<th class="tradeSlot" aria-label="Trade"></th>'}${['Units','Avg. cost','Price','Total cost','Value',label,'Total gain / loss','Weight'].map(n=>n===label?`<th title="${hint}">${n}</th>`:'<th>'+n+'</th>').join('')}</tr></thead><tbody>${rows.map(h=>`<tr onclick="nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')"><td><div class="symbolRow">${act(h.s,`event.stopPropagation();nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')`)}</div><small>${a?esc(titles[h.s]||'Manual security'):h.ids.length+' account'+(h.ids.length===1?'':'s')}</small></td>${a?.closed?'':'<td class="tradeSlot">'+tradeIcon(a?a.id:-1,h.s)+'</td>'}<td>${num(h.units)}</td><td>${usd(h.basis/h.units)}</td><td data-live="price:${h.s}">${usd(h.price)}</td><td>${usd(h.basis)}</td><td data-live="value:${h.s}">${usd(h.value)}</td>${dailyCell(h)}<td>${signed(h.gain,'gain:'+h.s)}</td><td data-live="weight:${h.s}">${(100*h.value/total).toFixed(1)}%</td></tr>`).join('')}</tbody></table></div>`:empty('No holdings yet. Record a purchase to get started.'),a?.closed?'':act('Add holding',`trade(${a?a.id:-1},'Buy','',false,'${kind}')`,'plus'))

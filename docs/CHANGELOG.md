@@ -11,6 +11,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.9.1] - 2026-12-17
+
+- Compare 1D stock gains against the previous recorded close across Investments, accounts, securities and Largest movers. Show a dashed previous-close line without changing intraday quotes. Keep crypto on a rolling 24-hour comparison.
+- Withhold aggregate gains when a holding lacks a comparison price.
+
 ## [2.9.0] - 2026-12-17
 
 - Show today’s dollar gain or loss beside total unrealized gain or loss in holdings. Use current units and the previous recorded trading close for stocks, or a rolling 24-hour comparison for crypto. Show a dash for missing history.

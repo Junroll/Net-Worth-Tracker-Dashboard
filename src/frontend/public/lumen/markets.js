@@ -77,6 +77,34 @@ function intradayLabels({start,end},kind){
  }).join('')
 }
 
+// Current units isolate price movement from purchases and sales.
+function dailyGain(h,kind,window){
+ let baseline
+ if(kind==='crypto'){
+  const quotes=window?.prices[h.s]
+  const tolerance=15*60000
+  if(!quotes?.length||quotes[0][0]-window.start>tolerance||window.end-quotes.at(-1)[0]>tolerance)return null
+  baseline=quotes[0][1]
+ }else{
+  const history=db.prices[h.s]
+  if(!history?.length)return null
+  const session=window?age(new Date(window.start).toISOString().slice(0,10)):history.at(-1)[0]
+  if(history.at(-1)[0]!==session)return null
+  baseline=history.at(-2)?.[1]
+ }
+ return Number.isFinite(baseline)?round((h.price-baseline)*h.units):null
+}
+// Add the displayed per-symbol gains to avoid portfolio rounding drift.
+// Cash is held constant in both valuations for individual accounts.
+function dailyPerformance(rows,kind,window,cash=0){
+ const gains=new Map(rows.map(h=>[h.s,dailyGain(h,kind,window)]))
+ const changes=[...gains].filter(([,gain])=>gain!==null).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))
+ const complete=rows.length>0&&changes.length===rows.length
+ const value=round(cash+sum(rows.map(h=>round(h.units*h.price))))
+ const delta=complete?round(sum(changes.map(([,gain])=>gain))):null
+ return {gains,changes,value,delta,baseline:complete?round(value-delta):null}
+}
+
 // Trades are date-only. Reprice today's units throughout the window rather
 // than inventing execution times. Never draw a partial basket as a full one.
 function intradaySeries(window,rows,cash=0){
@@ -86,22 +114,19 @@ function intradaySeries(window,rows,cash=0){
  if(streams.some(s=>!s.length))return null
  const times=[...new Set(streams.flatMap(s=>s.map(p=>p[0])))].sort((a,b)=>a-b)
  const cursors=rows.map(()=>-1),x=[],values=[],timesUsed=[]
- let initial,last
  for(const time of times){
   if(time<start||time>end)continue
   for(const [i,s] of streams.entries()){
    while(s[cursors[i]+1]?.[0]<=time)cursors[i]++
   }
   if(cursors.includes(-1))continue
-  last=streams.map((s,i)=>s[cursors[i]][1])
-  initial??=last
+  const last=streams.map((s,i)=>s[cursors[i]][1])
   values.push(round(cash+sum(rows.map((h,i)=>round(last[i]*h.units)))))
   x.push((time-start)/(end-start))
   timesUsed.push(time)
  }
  if(x.length<2)return null
- const changes=rows.map((h,i)=>[h.s,(last[i]-initial[i])*h.units]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))
- return {x,values,times:timesUsed,start,end,changes}
+ return {x,values,times:timesUsed,start,end}
 }
 
 function marketWindow(kind){
@@ -113,10 +138,12 @@ function marketData(kind){
  const window=marketWindow(kind)
  const stale=kind==='investments'&&sessionOpen&&window&&Date.now()>=window.end
  const series=k===0&&!stale?intradaySeries(window,rows):null
- return {list,rows,k,kind,series,window}
+ const daily=dailyPerformance(rows,kind,window)
+ if(series)series.daily=daily
+ return {list,rows,k,kind,series,window,daily}
 }
 function marketSection(data){
- const {list,rows,k,kind,series,window}=data
+ const {list,rows,k,kind,series,window,daily}=data
  const name=kind==='crypto'?'Crypto':'Investments'
  const times=rows.map(r=>window?.prices[r.s]?.at(-1)?.[0]).filter(Boolean)
  const stamp=times.length?quoteTime(Math.max(...times)):'No recent quotes'
@@ -127,9 +154,9 @@ function marketSection(data){
  <div class="timebox">${button('quotesInfo()',icon('clock')+stamp+ping,stamp+(open?' · Market open':''),'status')}<div class="row"><div class="ranges" role="group" aria-label="${name} timeframe">${controls}</div></div></div></div>
  ${k===0&&!series?empty('Waiting for intraday quotes for all holdings.'):plot.replace('Balance chart',name+' chart')}</div>`
  const summary=stats([['Cost basis',usd(sum(rows.map(r=>r.basis)))],['Unrealized gain',signed(sum(rows.map(r=>r.gain)))],['Realized gain',signed(sum(list.map(a=>book(a).realized)))],['Accounts',list.length]])
- const movement=k===0?series?.changes||[]:movers(list,days[k])
- const leaders=block('Largest movers',movement.slice(0,5).map(([s,v])=>button(`nav(2,null,'${s}')`,`<span>${s}<small>${esc(titles[s]||'Manual security')}</small></span>${signed(v,'mover:'+s)}`,s+' performance','line')).join('')||empty('No price movements available.'),'<small>'+(k===0?'Current units · price movement':'Excludes purchases and sales')+'</small>')
- return `<div class="marketPanel" id="${kind}" style="--accent:${kind==='crypto'?'#ffc080':'#af99ff'}">${header}${summary}${holdings(rows,null,kind)}${rows.length?allocation(rows)+leaders:''}${earningsPanel(list,k)}</div>`
+ const movement=k===0?daily.changes:movers(list,days[k])
+ const leaders=block('Largest movers',movement.slice(0,5).map(([s,v])=>button(`nav(2,null,'${s}')`,`<span>${s}<small>${esc(titles[s]||'Manual security')}</small></span>${signed(v,'mover:'+s)}`,s+' performance','line')).join('')||empty('No price movements available.'),'<small>'+(k===0?(kind==='crypto'?'Past 24 hours':'Since previous close'):'Excludes purchases and sales')+'</small>')
+ return `<div class="marketPanel" id="${kind}" style="--accent:${kind==='crypto'?'#ffc080':'#af99ff'}">${header}${summary}${holdings(rows,null,kind,daily)}${rows.length?allocation(rows)+leaders:''}${earningsPanel(list,k)}</div>`
 }
 let activeMarket='investments',pendingMarket
 function marketSwitcher(kind,name){
@@ -177,9 +204,13 @@ function drawCharts(){
   if(period!==0||!ticker&&selected<0)return draw()
   const account=A[selected]||investList().find(a=>book(a).rows.some(r=>r.s===ticker))
   const kind=account?marketKind(account):'investments'
-  const rows=ticker?[{s:ticker,units:1}]:book(account).rows
-  const series=intradaySeries(marketWindow(kind),rows,ticker?0:book(account).funds)
-  if(series)return draw(document,0,seriesAt,series,kind)
+  const rows=ticker?[{s:ticker,units:1,price:priceAt(ticker,0)}]:book(account).rows
+  const window=marketWindow(kind),cash=ticker?0:book(account).funds
+  const series=intradaySeries(window,rows,cash)
+  if(series){
+   series.daily=dailyPerformance(rows,kind,window,cash)
+   return draw(document,0,seriesAt,series,kind)
+  }
   $('.number').textContent=usd(seriesAt(1))
   $('.gain').textContent='Intraday quotes unavailable'
   const p=$('.plot')

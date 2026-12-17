@@ -79,7 +79,10 @@ function draw(root=document,kRange=period,at=seriesAt,series=null,kind=''){
  const count=Math.min(days[kRange],240)
  const a=series?.values??Array.from({length:count+1},(_,i)=>at(i/count))
  const n=a.length-1,xs=series?.x
+ const baseline=series?series.daily.baseline:a[0]
+ const showClose=series&&kind==='investments'&&baseline!==null
  let low=Math.min(...a),high=Math.max(...a)
+ if(showClose){low=Math.min(low,baseline);high=Math.max(high,baseline)}
  let overlays=[]
  if(!page&&selected<0)for(const kind of extras){
  let values=a.map((_,i)=>totalAt(Math.round((1-i/n)*days[kRange]),kind))
@@ -97,6 +100,10 @@ function draw(root=document,kRange=period,at=seriesAt,series=null,kind=''){
  axes+=`<span class="axis" style="top:${y}%">${axisLabel(v,step)}</span>`
  grid+=`<path d="M0 ${y*3}H1100" stroke="#bebce51e" stroke-dasharray="3 5" vector-effect="non-scaling-stroke"/>`
  }
+ if(showClose){
+  const y=300*(hi-baseline)/(hi-lo)
+  grid+=`<path class="previousClose" d="M0 ${y}H1100" stroke="#d4caff" stroke-opacity=".54" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"><title>Previous close · ${usd(baseline)}</title></path>`
+ }
  p.innerHTML=`${axes}<svg class="graph" viewBox="0 0 1100 300" preserveAspectRatio="none"><defs><linearGradient id="shade${kind}" x2="0" y2="100%"><stop stop-color="var(--accent)" stop-opacity=".32"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>${grid}${overlays.map(([kind,v])=>`<path d="${pathFor(v,300,1100,lo,hi)}" fill="none" stroke="${kind==='Assets'?'#63dbb4':'#fb8290'}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>`).join('')}<path class="fill" d="${line} V300H${1100*(xs?.[0]??0)}Z" fill="url(#shade${kind})"/><path class="trace" d="${line}" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke" fill="none"/></svg><div class="guide"></div><div class="point"></div><div class="tip"></div><div class="dates">${series?intradayLabels(series,kind):Array.from({length:7},(_,i)=>{
  const label=kRange>=6?ago(Math.round((1-i/6)*days[kRange])).slice(0,4):dateLabel(i/6)
  return '<span>'+label+'</span>'
@@ -105,11 +112,15 @@ function draw(root=document,kRange=period,at=seriesAt,series=null,kind=''){
  let index=n
  function set(k){
  index=Math.min(n,Math.max(0,k))
- let v=a[index],delta=v-a[0],sign=delta<0?'−':'+',x=100*(xs?.[index]??index/n)
+ const latest=series&&index===n?series.daily:null
+ const v=latest?latest.value:a[index]
+ const delta=baseline===null?null:latest?latest.delta:round(v-baseline)
+ const sign=delta<0?'−':'+',x=100*(xs?.[index]??index/n)
  find('.number').dataset.live=index===n?'headline':''
  find('.number').textContent=usd(v)
- find('.gain').innerHTML=`<b style="color:${delta<0?'#ffa5bb':'#69dfb8'}">${liveValue(index===n?'delta':'',sign+usd(Math.abs(delta)))} ${a[0]>0?`(${liveValue(index===n?'return':'',sign+Math.abs(100*delta/a[0]).toFixed(2)+'%')})`:""}</b> <span>${series?(kind==='crypto'?'past 24 hours · ET':easternDay.format(series.start)+' session · ET'):index===n?['past day','past week','past month','past 6 months','year to date','past year','past 5 years','past 15 years'][kRange]:'since '+dateLabel(0)}</span>`
- find('.point').style.cssText=`left:${x}%;top:${100*(hi-v)/(hi-lo)}%`
+ find('.gain').title=showClose?'Previous close · '+usd(baseline):''
+ find('.gain').innerHTML=delta===null?(kind==='crypto'?'24-hour comparison unavailable':'Previous close unavailable'):`<b style="color:${delta<0?'#ffa5bb':'#69dfb8'}">${liveValue(index===n?'delta':'',sign+usd(Math.abs(delta)))} ${baseline>0?`(${liveValue(index===n?'return':'',sign+Math.abs(100*delta/baseline).toFixed(2)+'%')})`:""}</b> <span>${series?(kind==='crypto'?'past 24 hours · ET':easternDay.format(series.start)+' · vs. previous close'):index===n?['past day','past week','past month','past 6 months','year to date','past year','past 5 years','past 15 years'][kRange]:'since '+dateLabel(0)}</span>`
+ find('.point').style.cssText=`left:${x}%;top:${100*(hi-a[index])/(hi-lo)}%`
  find('.guide').style.cssText=`left:${x}%;opacity:${index===n?0:1}`
  find('.tip').style.cssText=`left:clamp(50px,${x}%,100% - 50px);opacity:${index===n?0:1}`
  find('.tip').style.left=overlays.length?'50%':find('.tip').style.left;find('.tip').textContent=(series?quoteTime(series.times[index]):dateLabel(index/n,true))+overlays.map(([kind,v])=>' · '+kind+' '+usd(v[index],0)).join('')

@@ -181,3 +181,38 @@ test('crypto compares against the rolling window and skips incomplete coverage',
  assert.match(html,/24h gain \/ loss.*daily:BTC.*\+\$2\.50/)
  assert.equal(run("db.windows.crypto.prices.BTC.shift();dailyGain(coin,'crypto',db.windows.crypto)"),null)
 })
+
+test('1D gains include overnight movement on the chart, in movers and in individual accounts',()=>{
+ const run=dashboard()
+ run(`page=2
+ const openTime=Date.parse('2026-12-16T14:30:00Z')
+ const w={start:openTime,end:openTime+390*60000,prices:{}}
+ const basket=[227.87,40.07,41.89,80.04,38.96,15.27].map((gain,i)=>{
+  const s='STK'+i,close=i?2000:7677.44,price=round(close+gain)
+  db.prices[s]=[[1,close],[0,price]]
+  w.prices[s]=[[openTime,close+(i?0:223.22)],[openTime+60000,price]]
+  return {s,units:1,price}
+ })
+ const nodes={}
+ const root={querySelector:key=>nodes[key]??={dataset:{},classList:{toggle(){}},style:{setProperty(){}}}}
+ function plotBasket(cash){
+  const series=intradaySeries(w,basket,cash)
+  series.daily=dailyPerformance(basket,'investments',w,cash)
+  draw(root,0,null,series,'investments')
+  return series.daily
+ }
+ const daily=plotBasket(0)`)
+ assert.equal(run('daily.baseline'),17677.44)
+ assert.equal(run('daily.value'),18121.54)
+ assert.equal(run('daily.delta'),444.10)
+ assert.equal(run('daily.changes[0][1]'),227.87)
+ assert.equal(run('round(sum(daily.changes.map(x=>x[1])))'),444.10)
+ assert.match(run("nodes['.plot'].innerHTML"),/previousClose.*Previous close · \$17,677\.44/)
+ assert.match(run("nodes['.gain'].innerHTML"),/\+\$444\.10.*\+2\.51%/)
+ assert.match(run("nodes['.plot'].onkeydown({key:'ArrowLeft',preventDefault(){}});nodes['.gain'].innerHTML"),/\+\$223\.22/)
+ assert.equal(run('plotBasket(500).baseline'),18177.44)
+ assert.match(run("nodes['.gain'].innerHTML"),/\+\$444\.10/)
+ assert.equal(run('db.prices.STK0.shift();plotBasket(0).delta'),null)
+ assert.doesNotMatch(run("nodes['.plot'].innerHTML"),/previousClose/)
+ assert.match(run("nodes['.gain'].innerHTML"),/Previous close unavailable/)
+})

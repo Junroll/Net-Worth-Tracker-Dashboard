@@ -13,7 +13,7 @@ test('only complete baskets are plotted at actual times without stretching to cl
  const result=context.intradaySeries(window,rows)
  assert.deepEqual([...result.x],[.1,.4,.7])
  assert.deepEqual([...result.values],[22,24,27])
- assert.deepEqual([...result.changes[0]],['ABC',4])
+ assert.deepEqual([...result.times],[10,40,70])
  assert.deepEqual([...context.intradaySeries(window,rows,5).values],[27,29,32])
 })
 test('missing or single quotes cannot produce a one-day curve',()=>{
