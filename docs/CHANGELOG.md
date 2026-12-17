@@ -11,6 +11,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.2.1] - 2026-12-16
+
+- Show the cost basis of remaining units in a Total cost column immediately before Value in all holdings tables.
+
 ## [2.2.0] - 2026-12-16
 
 - Separate investments and crypto into independent charts, metrics, holdings, allocations and movers.
