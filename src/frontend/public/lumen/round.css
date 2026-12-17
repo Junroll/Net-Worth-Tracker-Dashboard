@@ -280,3 +280,20 @@ th:last-child,td:last-child{padding-inline-end:12px}
  .activityPlot{height:93px}.noFlow{height:50px}
  .flowHead .historyTabs button{padding:8px 7px;font-size:.79rem}
 }
+
+/* Overview and touch account actions share the same dialog. */
+dialog:has(.shortcutGrid){width:min(460px,94vw);padding:clamp(14px,4.5vw,24px);max-height:90dvh}
+dialog:has(.shortcutGrid)>.between{gap:4px;margin-bottom:18px}
+dialog:has(.shortcutGrid) h2{flex:1;overflow-wrap:anywhere;margin:0 8px 0 0}
+dialog:has(.shortcutGrid)>.between button{width:40px;height:40px;padding:0;flex:none}
+.shortcutSettings svg{width:19px;height:19px}
+.shortcutGrid{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:10px}
+.shortcutGrid .shortcut{flex-direction:column;min-height:92px;gap:10px;padding:12px 5px;border:1px solid #ffffff0d;background:#ffffff04;border-radius:14px;color:#ecebf5;font-size:.85rem;line-height:1.25;--tint:var(--purple)}
+.shortcutGrid .credit{--tint:#72dfbf}
+.shortcutGrid .debit{--tint:#ff9aae}
+.shortcutGrid svg{width:22px;height:22px;color:var(--tint);stroke-width:1.7}
+.shortcutGrid .shortcut:is(:hover,:focus-visible){background:#ffffff0b;border-color:color-mix(in srgb,var(--tint) 38%,transparent)}
+.shortcutGrid .shortcut:active{transform:scale(.97)}
+.shortcutGrid .shortcut:last-child:nth-child(3){grid-column:1/-1}
+@media(max-width:420px){.shortcutGrid{gap:7px}.shortcutGrid .shortcut{min-height:82px;font-size:.78rem;padding:9px 3px}}
+@media(max-width:335px){.shortcutGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.shortcutGrid .shortcut:last-child:nth-child(odd){grid-column:1/-1}}

@@ -232,4 +232,4 @@ function render(){
  setupRail()
  if(bubble)physics=makePool()
 }
-function show(title,b){modal.className='';modal.innerHTML=`<div class="between"><h2>${title}</h2>${button('modal.close()',icon('x'),'Close')}</div>${b}`;if(!modal.open)modal.showModal();modal.scrollTop=0;paint()}
+function show(title,b,tools=''){modal.className='';modal.innerHTML=`<div class="between"><h2>${title}</h2>${tools}${button('modal.close()',icon('x'),'Close')}</div>${b}`;if(!modal.open)modal.showModal();modal.scrollTop=0;paint()}

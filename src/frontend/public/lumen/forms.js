@@ -36,7 +36,17 @@ function quick(){
 }
 function actions(id){
  const a=A[id]
- show(esc(a.name),(inv(a)?act('Trade',`trade(${id},'Buy')`,'arrow-left-right')+act('Manage cash',`cashFlow(${id})`,'wallet'):types(a).map(t=>act(t,`trade(${id},'${t}')`,'plus')).join(''))+act('Settings','manage('+id+')','settings-2'))
+ const items=inv(a)?[
+  ['Trade','arrow-left-right',`trade(${id},'Buy')`],
+  ['Manage cash','wallet',`cashFlow(${id})`]
+ ]:types(a).map(type=>[type,activityIcons[type],`trade(${id},'${type}')`])
+ const tiles=items.map(([type,glyph,run])=>{
+  const label=type==='Valuation'?'Update value':type
+  const tone=inflows.includes(type)||type==='Payment'?'credit':['Withdraw','Charge','Borrow'].includes(type)?'debit':'neutral'
+  return button(run,icon(glyph)+'<span>'+label+'</span>',label,'shortcut '+tone)
+ }).join('')
+ const grid=`<div class="shortcutGrid" style="--columns:${items.length>4?3:Math.min(items.length,2)}">${tiles}</div>`
+ show(esc(a.name),grid,button('manage('+id+')',icon('settings-2'),'Settings','shortcutSettings'))
 }
 function types(a){return inv(a)?['Buy','Sell','Deposit','Withdraw']:cash(a)?['Deposit','Withdraw','Transfer',...earnedTypes,'Interest','Dividend','Valuation']:a.type==='Credit card'?['Statement','Payment','Charge','Valuation']:debt(a)?[a.type==='Loan'?'Borrow':'Charge','Payment','Valuation']:a.type==='Money owed to me'?['Repayment','Valuation']:['Valuation']}
 function cashFlow(id){trade(id,'Deposit','',true)}

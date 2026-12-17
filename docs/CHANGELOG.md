@@ -11,6 +11,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.8.1] - 2026-12-17
+
+- Arrange account shortcuts in a responsive grid with labeled icons. Move Settings beside Close to keep transaction actions together.
+
 ## [2.8.0] - 2026-12-17
 
 - Add portfolio-wide Activity charts for card spending, earned income and interest and dividends. Show period totals, monthly averages, prior-period changes and source breakdowns. Exclude card payments and ordinary deposits from spending and earned income respectively.
