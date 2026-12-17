@@ -561,3 +561,22 @@ def test_income_sources_and_atomic_batch(api):
     assert all(not e['source'] for e in events())
     assert events()[0]['note']=='keep'
     assert sorted(i['value'] for i in client.get('/api/ledger/').json())==[270,480]
+
+
+def test_dashboard_checks_quotes_without_building_unchanged_snapshots(api, monkeypatch):
+    from app.models.crypto import CryptoHistory
+    from app.models.equity import EquityHistory
+
+    client, db = api
+    path = "/api/dashboard"
+    version = client.get(path).json()["quoteVersion"]
+    for model in (EquityHistory, CryptoHistory):
+        with monkeypatch.context() as patch:
+            patch.setattr("app.routes.dashboard.snapshot", lambda _: pytest.fail("rebuilt snapshot"))
+            assert client.get(path, params={"since_quotes": version}).status_code == 204
+        db.add(model(ticker="ABC", date=datetime(2026, 12, 17, 17, 24), close_price=10))
+        db.commit()
+        fresh = client.get(path, params={"since_quotes": version}).json()
+        assert fresh["quoteVersion"] != version
+        version = fresh["quoteVersion"]
+    assert client.get(path).json()["quoteVersion"] == version

@@ -1,6 +1,8 @@
 let writing=false,revision=0
-async function request(payload){
- const res=await fetch('/api/dashboard',payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{cache:'no-store'})
+async function request(payload,since){
+ const query=since?'?since_quotes='+encodeURIComponent(since):''
+ const res=await fetch('/api/dashboard'+query,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{cache:'no-store'})
+ if(res.status===204)return null
  if(!res.ok){
   const detail=(await res.json().catch(()=>({}))).detail
   throw Error(Array.isArray(detail)?detail.map(d=>d.loc.slice(1).join('.')+' '+d.msg).join(', '):detail||'Could not reach the local ledger.')
@@ -63,20 +65,37 @@ async function start(){
   bubbleHome=!!db.preferences.bubbles;pinned=!!db.preferences.pinned
   route()
  }catch(err){failure(err);return}
- setInterval(async()=>{
-  if(document.hidden||modal.open||writing||historyState.picks||locked)return
-  const prev=revision,key=A[selected]?.key
-  try{
-   const fresh=await request()
-   if(prev!==revision||writing||modal.open||historyState.picks||locked||A[selected]?.key!==key)return
-   const overviewVisible=page===0&&selected<0
-   const before=overviewVisible?totalAt(0):null
-   const latest=overviewVisible&&$('.number')?.textContent===usd(before)
-   install(fresh);selected=A.findIndex(a=>a.key===key);render()
-   if(overviewVisible){
-    document.querySelectorAll('#app .trace,#app .fill,#app .globe').forEach(el=>el.classList.add('quoteRefresh'))
-    if(latest&&!document.hidden)rollWorth($('.number'),before,totalAt(0))
-   }
-  }catch(err){console.warn('Ledger refresh failed',err)}
- },300000)
+ lastSnapshot=Date.now()
+ setInterval(refreshDashboard,15000)
+ document.addEventListener('visibilitychange',refreshDashboard)
+ modal.addEventListener('close',refreshDashboard)
+}
+
+let refreshing=false,lastSnapshot=0
+function refreshBlocked(){
+ return document.hidden||modal.open||writing||historyState.picks||locked
+}
+async function refreshDashboard(){
+ if(refreshing||refreshBlocked())return
+ const prev=revision,key=A[selected]?.key
+ // Keep the five-minute full sync for edits made outside this tab.
+ const full=Date.now()-lastSnapshot>=300000
+ if(!full&&!db.quoteVersion)return
+ refreshing=true
+ try{
+  const fresh=await request(null,full?null:db.quoteVersion)
+  if(!fresh||prev!==revision||refreshBlocked()||A[selected]?.key!==key)return
+  const overviewVisible=page===0&&selected<0
+  const before=overviewVisible?totalAt(0):null
+  const latest=overviewVisible&&$('.number')?.textContent===usd(before)
+  install(fresh)
+  lastSnapshot=Date.now()
+  selected=A.findIndex(a=>a.key===key)
+  render()
+  if(overviewVisible){
+   document.querySelectorAll('#app .trace,#app .fill,#app .globe').forEach(el=>el.classList.add('quoteRefresh'))
+   if(latest)rollWorth($('.number'),before,totalAt(0))
+  }
+ }catch(err){console.warn('Ledger refresh failed',err)}
+ finally{refreshing=false}
 }

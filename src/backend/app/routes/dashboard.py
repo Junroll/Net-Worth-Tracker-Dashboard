@@ -5,12 +5,15 @@ from decimal import Decimal
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.models.account import Account
+from app.models.crypto import CryptoHistory
+from app.models.equity import EquityHistory
 from app.models.goal import Goal, GoalType, TermLength
 from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as K
@@ -107,8 +110,19 @@ class Command(BaseModel):
 
 
 @router.get("")
-def read(db: Session = Depends(get_db)):
-    return snapshot(db)
+def read(db: Session = Depends(get_db), since_quotes: str | None = None):
+    # Heartbeats append rows. Read both indexed high-water marks before the
+    # snapshot so a concurrent commit can never be marked as already seen.
+    equity, crypto = db.execute(
+        select(
+            select(func.max(EquityHistory.id)).scalar_subquery(),
+            select(func.max(CryptoHistory.id)).scalar_subquery(),
+        )
+    ).one()
+    version = f"{today()}-{equity or 0}-{crypto or 0}"
+    if since_quotes == version:
+        return Response(status_code=204)
+    return {**snapshot(db), "quoteVersion": version}
 
 
 def holding(db, items, key, name, kind, day, **attrs):
