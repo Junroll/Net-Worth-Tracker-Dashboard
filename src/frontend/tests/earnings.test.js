@@ -115,3 +115,20 @@ test('market defaults, quote indicators and user choices follow the session',()=
  assert.equal(run('marketPeriods.investments'),2)
  assert.match(run("activeMarket='crypto';investments()"),/marketPing/)
 })
+
+test('net worth rolls only changed digits and respects motion preferences',()=>{
+ const run=dashboard()
+ run(`let finish,travel
+ const setTimeout=fn=>{finish=fn}
+ const node={textContent:usd(120.34),style:{setProperty:(_,v)=>travel=v}}
+ rollWorth(node,120.33,120.34)`)
+ assert.equal(run('travel'),'.32em')
+ assert.equal(run('node.innerHTML.match(/rollSlot/g).length'),1)
+ assert.equal(run("node.firstElementChild=null;node.textContent='Chart inspection';finish();node.textContent"),'Chart inspection')
+ run('node.textContent=usd(120.34);rollWorth(node,120.35,120.34)')
+ assert.equal(run('travel'),'-.32em')
+ run('node.innerHTML=null;rollWorth(node,120.34,120.34)')
+ assert.equal(run('node.innerHTML'),null)
+ run('paused=true;rollWorth(node,119,120.34)')
+ assert.equal(run('node.innerHTML'),null)
+})

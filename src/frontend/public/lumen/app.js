@@ -215,6 +215,18 @@ window.onhashchange=async()=>{
   [{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],
   {duration:165,easing:'ease-out'})
 }
+// Animate only a background change to the latest overview value.
+function rollWorth(node,before,after){
+ const from=usd(before),to=usd(after)
+ if(paused||from===to||node.textContent!==to)return
+ const slot=(a,b)=>`<span class="rollSlot"><span aria-hidden="true">${a}</span><span>${b}</span></span>`
+ node.style.setProperty('--travel',after>before?'.32em':'-.32em')
+ node.innerHTML=from.length===to.length
+  ?Array.from(to,(c,i)=>c===from[i]?c:slot(from[i],c)).join('')
+  :slot(from,to)
+ const first=node.firstElementChild
+ setTimeout(()=>{if(node.firstElementChild===first)node.textContent=to},400)
+}
 function render(){
  physics?.stop();physics=null
  document.body.className=(bubble?'water ':'')+(paused?'paused':'')

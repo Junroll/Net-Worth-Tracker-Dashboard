@@ -300,8 +300,17 @@ dialog:has(.shortcutGrid)>.between button{width:40px;height:40px;padding:0;flex:
 @media(max-width:335px){.shortcutGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.shortcutGrid .shortcut:last-child:nth-child(odd){grid-column:1/-1}}
 
 .marketPanel .status{display:inline-flex;align-items:center;gap:7px}
-.marketPing{position:relative;flex:none;width:7px;height:7px;border-radius:50%;background:#62dfbf;margin-inline:2px 4px}
+.marketPing{position:relative;flex:none;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-inline:2px 4px}
 @media (prefers-reduced-motion:no-preference){
- body:not(.paused) .marketPing::after{content:"";position:absolute;inset:0;border:1px solid #62dfbf;border-radius:50%;animation:marketPulse 2s ease-out infinite}
+ body:not(.paused) .marketPing::after{content:"";position:absolute;inset:0;border:1px solid var(--accent);border-radius:50%;animation:marketPulse 2s ease-out infinite}
 }
 @keyframes marketPulse{from{transform:scale(1);opacity:.85}75%,to{transform:scale(2.6);opacity:0}}
+
+.quoteRefresh:is(.trace,.fill,.globe){animation:none!important}
+.paused .rollSlot span:first-child{display:none}
+@media(prefers-reduced-motion:reduce){.rollSlot span:first-child{display:none}}
+.number .rollSlot{display:inline-block;position:relative;vertical-align:top;white-space:nowrap}
+.rollSlot span{display:block;animation:rollIn .36s cubic-bezier(.22,.75,.25,1) both}
+.rollSlot span:first-child{position:absolute;inset:0;animation-name:rollOut}
+@keyframes rollIn{from{opacity:0;transform:translateY(var(--travel))}to{opacity:1;transform:none}}
+@keyframes rollOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(calc(-1 * var(--travel)))}}
