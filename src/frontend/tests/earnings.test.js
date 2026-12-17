@@ -161,3 +161,23 @@ test('narrow charts keep exact samples and monotone joins across unequal interva
  assert.equal(parts[2][1],50)
  assert.deepEqual(parts[3].filter((_,i)=>i%2),[100,100,100])
 })
+
+test('daily holding movement uses the previous recorded session across weekends, independent of total gain',()=>{
+ const run=dashboard()
+ const html=run(`db.prices.ABC=[[5,100],[2,98]]
+ db.windows={investments:{start:Date.parse('2026-12-14T14:30Z')}}
+ const row={s:'ABC',price:98,units:2.5,basis:200,value:245,gain:45,ids:[1]}
+ holdings([row],null,'investments')`)
+ assert.match(html,/Value<.*Today’s gain \/ loss.*Total gain \/ loss.*Weight/)
+ assert.match(html,/daily:ABC.*−\$5\.00.*gain:ABC.*\+\$45\.00/)
+ assert.match(run("db.prices.ABC.shift();holdings([row],null,'investments')"),/Insufficient price history/)
+})
+
+test('crypto compares against the rolling window and skips incomplete coverage',()=>{
+ const run=dashboard()
+ const html=run(`db.windows={crypto:{start:0,end:86400000,prices:{BTC:[[300000,100],[86400000,110]]}}}
+ const coin={s:'BTC',units:.25,price:110,value:27.5,basis:30,gain:-2.5,ids:[3]}
+ holdings([coin],null,'crypto')`)
+ assert.match(html,/24h gain \/ loss.*daily:BTC.*\+\$2\.50/)
+ assert.equal(run("db.windows.crypto.prices.BTC.shift();dailyGain(coin,'crypto',db.windows.crypto)"),null)
+})
