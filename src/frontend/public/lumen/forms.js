@@ -150,10 +150,16 @@ function openingRow(){
 }
 function manage(id=selected){
  let a=A[id]
- drawer('Account settings',(a.type.startsWith('Other ')?input('Custom type (optional)','customLabel',a.customLabel||'','text','maxlength="38"'):'')+input('Name','name',a.name,'text','required maxlength="38"')+institutionField(a.bank)+rateField(a)+visibility(a)+(a.closed?'<p>Archived accounts retain their history.</p>':'<p>Archiving removes the current balance from totals starting today. History before today stays intact.</p>')+check('Archived','closed',a.closed)+`<div class="removeAction" style="border-top:1px solid var(--border, #444);padding-top:16px;margin-top:16px">${act('Delete account','confirmAccountDeletion('+id+')','trash-2','danger')}</div>`,'Save changes',d=>{
+ drawer('Account settings',(a.type.startsWith('Other ')?input('Custom type (optional)','customLabel',a.customLabel||'','text','maxlength="38"'):'')+input('Name','name',a.name,'text','required maxlength="38"')+institutionField(a.bank)+rateField(a)+visibility(a)+(a.closed?'<p>Archived accounts retain their history.</p>':'<p>Archiving removes the current balance from totals starting today. History before today stays intact.</p>')+check('Archived','closed',a.closed),'Save changes',d=>{
  if(!d.name.trim()||A.some(x=>x!==a&&x.name.toLowerCase()===d.name.trim().toLowerCase()))throw Error('Choose a distinct name.')
  commit({op:'edit',key:a.key,name:d.name.trim(),customLabel:d.customLabel?.trim()||'',bank:d.bank.trim(),...(d.apy!=null?{apy:+d.apy}:{}),visible:!!d.visible,include:!!d.include,remind:+d.remind,closed:!!d.closed},'Settings saved')
  })
+ modal.querySelector('form').insertAdjacentHTML('beforeend',`<div style="margin-top:12px">${act('Delete account','confirmAccountDeletion('+id+')','trash-2','danger')}</div>`)
+ const deleteButton=modal.querySelector('form > div:last-child button')
+ deleteButton.style.width='100%'
+ deleteButton.style.justifyContent='center'
+ deleteButton.style.minHeight=modal.querySelector('.end button').getBoundingClientRect().height+'px'
+ paint()
 }
 function confirmAccountDeletion(id){
  const a=A[id]
