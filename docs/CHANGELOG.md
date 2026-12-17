@@ -11,6 +11,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.8.8] - 2026-12-17
+
+- Roll changed live balances, prices, gains, percentages and summary metrics on automatic refreshes. Match holdings by symbol as rankings change and respect reduced motion.
+
 ## [2.8.7] - 2026-12-17
 
 - Keep chart lines and fills steady on background refreshes across Investments, Crypto and account details. Navigation and manual timeframe changes still animate.

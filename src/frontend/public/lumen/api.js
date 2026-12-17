@@ -85,16 +85,15 @@ async function refreshDashboard(){
  try{
   const fresh=await request(null,full?null:db.quoteVersion)
   if(!fresh||prev!==revision||refreshBlocked()||A[selected]?.key!==key)return
-  const overviewVisible=page===0&&selected<0
-  const before=overviewVisible?totalAt(0):null
-  const latest=overviewVisible&&$('.number')?.textContent===usd(before)
+  const previous=new Map()
+  for(const [key,node] of liveValues())previous.set(key,node.textContent)
   install(fresh)
   lastSnapshot=Date.now()
   selected=A.findIndex(a=>a.key===key)
   render()
   // Only the newly rendered nodes skip their entrance. User navigation still animates.
   document.querySelectorAll('#app .trace,#app .fill,#app .globe').forEach(el=>el.classList.add('quoteRefresh'))
-  if(latest)rollWorth($('.number'),before,totalAt(0))
+  for(const [key,node] of liveValues())rollValue(node,previous.get(key))
  }catch(err){console.warn('Ledger refresh failed',err)}
  finally{refreshing=false}
 }

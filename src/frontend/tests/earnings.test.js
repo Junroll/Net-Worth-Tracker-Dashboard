@@ -121,15 +121,15 @@ test('net worth rolls only changed digits and respects motion preferences',()=>{
  run(`let finish,travel
  const setTimeout=fn=>{finish=fn}
  const node={textContent:usd(120.34),style:{setProperty:(_,v)=>travel=v}}
- rollWorth(node,120.33,120.34)`)
+ rollValue(node,usd(120.33))`)
  assert.equal(run('travel'),'.32em')
  assert.equal(run('node.innerHTML.match(/rollSlot/g).length'),1)
  assert.equal(run("node.firstElementChild=null;node.textContent='Chart inspection';finish();node.textContent"),'Chart inspection')
- run('node.textContent=usd(120.34);rollWorth(node,120.35,120.34)')
+ run('node.textContent=usd(120.34);rollValue(node,usd(120.35))')
  assert.equal(run('travel'),'-.32em')
- run('node.innerHTML=null;rollWorth(node,120.34,120.34)')
+ run('node.innerHTML=null;rollValue(node,usd(120.34))')
  assert.equal(run('node.innerHTML'),null)
- run('paused=true;rollWorth(node,119,120.34)')
+ run('paused=true;rollValue(node,usd(119))')
  assert.equal(run('node.innerHTML'),null)
 })
 

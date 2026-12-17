@@ -5,8 +5,8 @@ import vm from 'node:vm'
 
 async function dashboard(){
  const calls=[],events={},modal={open:false,addEventListener:(name,fn)=>events[name]=fn}
- const number={style:{setProperty(){}}}
- const document={hidden:false,querySelector:s=>s==='dialog'?modal:number,querySelectorAll:()=>[],
+ const number={dataset:{live:'headline'},querySelector:()=>null,style:{setProperty(){}}}
+ const document={hidden:false,querySelector:s=>s==='dialog'?modal:number,querySelectorAll:s=>s.includes('[data-live]')?[number]:[],
   addEventListener:(name,fn)=>events[name]=fn}
  const context=vm.createContext({document,window:{},matchMedia:()=>({matches:false}),
   setInterval:(fn,ms)=>{events.tick=fn;events.delay=ms},setTimeout:()=>{},
@@ -70,7 +70,7 @@ test('background updates skip chart entrances on Investments and Crypto and reta
  for(const kind of ['investments','crypto']){
   run(`page=2;activeMarket='${kind}';marketPeriods[activeMarket]=3`)
   const classes={trace:new Set(),fill:new Set()}
-  document.querySelectorAll=selector=>Object.entries(classes)
+  document.querySelectorAll=selector=>selector.includes('[data-live]')?[number]:Object.entries(classes)
    .filter(([name])=>selector.includes('.'+name))
    .map(([,classList])=>({classList}))
   events.version=(events.version||1)+1
@@ -80,6 +80,21 @@ test('background updates skip chart entrances on Investments and Crypto and reta
   assert.equal(run('activeMarket'),kind)
   assert.equal(run('marketPeriods[activeMarket]'),3)
   assert.equal(run('db.quoteVersion'),String(events.version))
-  assert.equal(number.innerHTML,undefined)
+  assert.match(number.innerHTML,/rollSlot/)
  }
+})
+
+test('reordered quotes roll by symbol, with independent directions and unchanged values left alone',async()=>{
+ const {events,document}=await dashboard()
+ const value=(live,textContent)=>({dataset:{live},textContent,querySelector:()=>null,
+  style:{setProperty(_,travel){this.travel=travel}}})
+ const before=[value('price:A','$1,002.00'),value('price:B','$200.00'),value('gain:A','−$8.20'),
+  value('weight:A','25.0%'),value('weight:B','75.0%'),value('','$10.00')]
+ const after=[value('price:B','$201.00'),value('price:A','$999.99'),value('gain:A','−$9.00'),
+  value('weight:A','24.9%'),value('weight:B','75.0%'),value('headline','$30.00')]
+ let pass=0
+ document.querySelectorAll=s=>s.includes('[data-live]')?(pass++?after:before):[]
+ events.version=2
+ await events.tick()
+ assert.deepEqual(after.map(n=>n.style.travel),['.32em','-.32em','-.32em','-.32em',undefined,undefined])
 })

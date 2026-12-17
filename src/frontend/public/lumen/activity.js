@@ -101,13 +101,13 @@ function activitySummary(){
  const comparison=w.prior?'Compared with '+dates(w.prior,w.until):'All recorded activity'
  const panels=series.map((s,i)=>{
   const diff=s.total-s.previous
-  const change=!w.prior?'All time':!s.previous?'No prior amount':(diff>0?'+':'')+(100*diff/s.previous).toFixed(1)+'% vs. prior period'
+  const change=!w.prior?'All time':!s.previous?'No prior amount':liveValue('change:'+i,(diff>0?'+':'')+(100*diff/s.previous).toFixed(1)+'%')+' vs. prior period'
   const cls=!s.previous||!diff?'':(i===0?diff<0:diff>0)?'profit':'loss'
   const legend=i===2?['Interest','Dividend'].filter(k=>s.points.some(p=>p.parts.has(k))).map(k=>`<span style="--key:${k==='Interest'?'#62dfbf':'#b4a1ff'}">${k==='Interest'?k:'Dividends'}</span>`).join(''):''
-  return `<article style="--ink:${s.color}"><div class="flowName">${s.name}</div><div class="flowTotal">${usd(s.total/100)}</div>
+  return `<article style="--ink:${s.color}"><div class="flowName">${s.name}</div><div class="flowTotal" data-live="flow:${i}">${usd(s.total/100)}</div>
   <small class="${cls}">${change}</small>
   ${s.total?activityPlot(s,i):'<div class="noFlow">No '+s.name.toLowerCase()+' recorded</div>'}
-  <div class="flowFoot"><small>Monthly avg. ${usd(s.total/100/months)}</small>${legend}</div></article>`
+  <div class="flowFoot"><small>Monthly avg. ${liveValue('monthly:'+i,usd(s.total/100/months))}</small>${legend}</div></article>`
  }).join('')
  return `<div class="flowHead between"><small>${dates(w.start,w.end)}<br>${comparison}</small>${historyTabs()}</div>
  <div class="flowGrid">${panels}</div><small class="flowHint">Card spending uses statement and charge dates. Payments are excluded. Monthly averages include partial months.</small>`

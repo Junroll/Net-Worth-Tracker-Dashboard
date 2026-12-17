@@ -2,8 +2,8 @@ const act=(label,js,i='',cls='sub')=>button(js,(i?icon(i):'')+label,label,cls)
 const block=(label,body,tools='')=>`<section><div class="between"><h2>${label}</h2>${tools}</div>${body}</section>`
 const heading=(label,sub,tools='')=>`<div class="heading between"><div><h1>${label}</h1><small>${sub}</small></div><div class="row">${tools}</div></div>`
 const empty=t=>`<p class="empty">${t}</p>`
-const stats=arr=>`<div class="stats">${arr.map(([n,v])=>`<div><small>${n}</small><strong>${v}</strong></div>`).join('')}</div>`
-const signed=v=>`<span class="${v<0?'loss':'profit'}">${v<0?'−':'+'}${usd(Math.abs(v))}</span>`
+const stats=arr=>`<div class="stats">${arr.map(([n,v])=>`<div><small>${n}</small><strong data-live="stat:${esc(n)}">${v}</strong></div>`).join('')}</div>`
+const signed=(v,key)=>`<span${key?' data-live="'+esc(key)+'"':''} class="${v<0?'loss':'profit'}">${v<0?'−':'+'}${usd(Math.abs(v))}</span>`
 const options=(arr,v)=>arr.map(([id,n])=>`<option value="${esc(id)}" ${String(v)===String(id)?'selected':''}>${esc(n)}</option>`).join('')
 const selector=(label,arr,v,js)=>`<select aria-label="${label}" onchange="${js}">${options(arr.map(n=>[n,n]),v)}</select>`
 const stale=a=>a.remind>0&&age(a.checked)>=a.remind
@@ -19,7 +19,7 @@ function overview(withChart=true){
 }
 function card(a){
  let j=a.id
- return `<div class="wrap">${button(bubble?`focusAccount(${j})`:`nav(1,${j})`,`<div style="--c:${tone(j)}"><div class="row">${tile(glyph(a),tone(j))}<span>${esc(a.name)}</span></div><b>${debt(a)?'−':''}${usd(book(a).value)}</b>${spark(j)}</div>`,esc(a.name),bubble&&selected===j?'account chosen':'account')}${button('actions('+j+')',icon('ellipsis'),'Actions for '+esc(a.name),'more')}</div>`
+ return `<div class="wrap">${button(bubble?`focusAccount(${j})`:`nav(1,${j})`,`<div style="--c:${tone(j)}"><div class="row">${tile(glyph(a),tone(j))}<span>${esc(a.name)}</span></div><b data-live="card:${esc(a.key)}">${debt(a)?'−':''}${usd(book(a).value)}</b>${spark(j)}</div>`,esc(a.name),bubble&&selected===j?'account chosen':'account')}${button('actions('+j+')',icon('ellipsis'),'Actions for '+esc(a.name),'more')}</div>`
 }
 function allocation(rows=null){
  let bins=Object.create(null)
@@ -33,7 +33,7 @@ function allocation(rows=null){
  }
  const parts=Object.entries(bins).sort((x,y)=>y[1]-x[1]),total=sum(Object.values(bins))
  const hue=i=>rows?tone(i):({Cash:tones[2],Equities:tones[0],Crypto:tones[4]})[parts[i][0]]||tone(i)
- return block(rows?'Holdings allocation':'Asset allocation',total?`<div class="mixbar">${parts.map(([,v],i)=>`<div style="width:${v/total*100}%;background:${hue(i)}"></div>`).join('')}</div><div class="keys allocationKeys">${parts.map(([n,v],i)=>`<span><i style="background:${hue(i)}"></i>${esc(n)} <strong>${usd(v)} · ${(100*v/total).toFixed(1)}%</strong></span>`).join('')}</div>`:empty('No positions yet.'),rows?'':selector('Group allocation',['Asset type','Account','Institution'],grouping,'grouping=this.value;render()'))
+ return block(rows?'Holdings allocation':'Asset allocation',total?`<div class="mixbar">${parts.map(([,v],i)=>`<div style="width:${v/total*100}%;background:${hue(i)}"></div>`).join('')}</div><div class="keys allocationKeys">${parts.map(([n,v],i)=>`<span><i style="background:${hue(i)}"></i>${esc(n)} <strong>${liveValue('allocation:'+n,usd(v))} · ${liveValue('share:'+n,(100*v/total).toFixed(1)+'%')}</strong></span>`).join('')}</div>`:empty('No positions yet.'),rows?'':selector('Group allocation',['Asset type','Account','Institution'],grouping,'grouping=this.value;render()'))
 }
 function wealth(){
  const d=days[period],change=totalAt(0)-totalAt(d),market=sum(movers(included().filter(inv)).map(x=>x[1]))
@@ -43,7 +43,7 @@ function wealth(){
 function directory(){
  return heading('Accounts & assets','All balances in USD · '+live().length+' active',act('New account','create()','plus','primary'))+stats([['Assets',usd(totalAt(0,'Assets'))],['Liabilities',usd(totalAt(0,'Liabilities'))],['Net worth',usd(totalAt(0))]])+['Cash','Investments','Other assets','Liabilities','Archived'].map(k=>{
  let list=A.filter(a=>a.closed?k==='Archived':category(a)===k)
- return list.length?block(k,list.map(a=>'<div class="directoryRow">'+button('nav(1,'+a.id+')',tile(glyph(a),tone(a.id))+`<span>${esc(a.name)}<small>${esc(a.bank||typeLabel(a))}${!a.include?' · Excluded from net worth':''}${stale(a)&&!a.closed?' · Review balance':''}</small></span><strong class="rowBalance">${usd(book(a).value)}</strong>`,esc(a.name),'line')+directoryActions(a)+'</div>').join(''),k==='Archived'?'':`<small>${usd(sum(list.filter(a=>a.include).map(a=>book(a).value)))} included</small>`):''
+ return list.length?block(k,list.map(a=>'<div class="directoryRow">'+button('nav(1,'+a.id+')',tile(glyph(a),tone(a.id))+`<span>${esc(a.name)}<small>${esc(a.bank||typeLabel(a))}${!a.include?' · Excluded from net worth':''}${stale(a)&&!a.closed?' · Review balance':''}</small></span><strong class="rowBalance" data-live="row:${esc(a.key)}">${usd(book(a).value)}</strong>`,esc(a.name),'line')+directoryActions(a)+'</div>').join(''),k==='Archived'?'':`<small>${liveValue('group:'+k,usd(sum(list.filter(a=>a.include).map(a=>book(a).value))))} included</small>`):''
  }).join('')
 }
 function crumbs(a){
@@ -67,7 +67,7 @@ function tradeIcon(id,s){
 }
 function holdings(rows,a,kind=''){
  const total=sum(rows.map(r=>r.value))
- return block('Holdings',rows.length?`<div class="scroll"><table class="holdingsTable"><thead><tr><th>Symbol</th>${a?.closed?'':'<th class="tradeSlot" aria-label="Trade"></th>'}${['Units','Avg. cost','Price','Total cost','Value','Gain / loss','Weight'].map(n=>'<th>'+n+'</th>').join('')}</tr></thead><tbody>${rows.map(h=>`<tr onclick="nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')"><td><div class="symbolRow">${act(h.s,`event.stopPropagation();nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')`)}</div><small>${a?esc(titles[h.s]||'Manual security'):h.ids.length+' account'+(h.ids.length===1?'':'s')}</small></td>${a?.closed?'':'<td class="tradeSlot">'+tradeIcon(a?a.id:-1,h.s)+'</td>'}<td>${num(h.units)}</td><td>${usd(h.basis/h.units)}</td><td>${usd(h.price)}</td><td>${usd(h.basis)}</td><td>${usd(h.value)}</td><td>${signed(h.gain)}</td><td>${(100*h.value/total).toFixed(1)}%</td></tr>`).join('')}</tbody></table></div>`:empty('No holdings yet. Record a purchase to get started.'),a?.closed?'':act('Add holding',`trade(${a?a.id:-1},'Buy','',false,'${kind}')`,'plus'))
+ return block('Holdings',rows.length?`<div class="scroll"><table class="holdingsTable"><thead><tr><th>Symbol</th>${a?.closed?'':'<th class="tradeSlot" aria-label="Trade"></th>'}${['Units','Avg. cost','Price','Total cost','Value','Gain / loss','Weight'].map(n=>'<th>'+n+'</th>').join('')}</tr></thead><tbody>${rows.map(h=>`<tr onclick="nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')"><td><div class="symbolRow">${act(h.s,`event.stopPropagation();nav(${bubble?1:page},${a?a.id:'null'},'${h.s}')`)}</div><small>${a?esc(titles[h.s]||'Manual security'):h.ids.length+' account'+(h.ids.length===1?'':'s')}</small></td>${a?.closed?'':'<td class="tradeSlot">'+tradeIcon(a?a.id:-1,h.s)+'</td>'}<td>${num(h.units)}</td><td>${usd(h.basis/h.units)}</td><td data-live="price:${h.s}">${usd(h.price)}</td><td>${usd(h.basis)}</td><td data-live="value:${h.s}">${usd(h.value)}</td><td>${signed(h.gain,'gain:'+h.s)}</td><td data-live="weight:${h.s}">${(100*h.value/total).toFixed(1)}%</td></tr>`).join('')}</tbody></table></div>`:empty('No holdings yet. Record a purchase to get started.'),a?.closed?'':act('Add holding',`trade(${a?a.id:-1},'Buy','',false,'${kind}')`,'plus'))
 }
 function movers(list,d=days[period]){
  let out=new Map()
@@ -81,7 +81,7 @@ function movers(list,d=days[period]){
 }
 function security(){
  let a=A[selected],list=a?[a]:investList(),r=combined(list).find(x=>x.s===ticker)
- return crumbs(a)+heading(ticker,esc(titles[ticker]||'Manual security'),a?.closed?'':act('Trade',`trade(${selected},'Buy','${ticker}')`,'arrow-left-right','primary'))+chart()+(r?stats([['Units',num(r.units)],['Market value',usd(r.value)],['Average cost',usd(r.basis/r.units)],['Unrealized gain',signed(r.gain)]])+block('Positions',list.map(x=>{let h=book(x).rows.find(y=>y.s===ticker);return h?button(`nav(1,${x.id})`,tile(glyph(x),tone(x.id))+`<span>${esc(x.name)}<small>${num(h.units)} units</small></span>${usd(h.value)}`,esc(x.name),'line'):''}).join('')):empty('No open position.'))+activityPanel(true)
+ return crumbs(a)+heading(ticker,esc(titles[ticker]||'Manual security'),a?.closed?'':act('Trade',`trade(${selected},'Buy','${ticker}')`,'arrow-left-right','primary'))+chart()+(r?stats([['Units',num(r.units)],['Market value',usd(r.value)],['Average cost',usd(r.basis/r.units)],['Unrealized gain',signed(r.gain)]])+block('Positions',list.map(x=>{let h=book(x).rows.find(y=>y.s===ticker);return h?button(`nav(1,${x.id})`,tile(glyph(x),tone(x.id))+`<span>${esc(x.name)}<small>${num(h.units)} units</small></span>${liveValue('position:'+x.key,usd(h.value))}`,esc(x.name),'line'):''}).join('')):empty('No open position.'))+activityPanel(true)
 }
 const activityIcons={
  Paycheck:'briefcase','Freelance / Contract':'laptop','Other income':'banknote',Deposit:'arrow-down-left',Withdraw:'arrow-up-right',Interest:'percent',Dividend:'coins',
@@ -119,7 +119,7 @@ function confirmRemoval(i){
 function removeEntry(i){commit({op:'delete',key:db.events[i].key},'Transaction deleted')}
 function goals(limit=100,id=-1){return db.goals.map(([n,i,m,ic],k)=>{
  let v=book(A[i]).value
- return id>=0&&id!==i?'':button('goal('+k+')',tile(ic,tone(k))+`<span>${esc(n)}<small>${usd(v,0)} of ${usd(m,0)}</small><div class="track"><div style="width:${Math.min(100,v/m*100)}%;background:${tone(k)}"></div></div></span>${Math.round(v/m*100)}%`,esc(n),'line')
+ return id>=0&&id!==i?'':button('goal('+k+')',tile(ic,tone(k))+`<span>${esc(n)}<small>${liveValue('goal:'+k,usd(v,0))} of ${usd(m,0)}</small><div class="track"><div style="width:${Math.min(100,v/m*100)}%;background:${tone(k)}"></div></div></span>${liveValue('progress:'+k,Math.round(v/m*100)+'%')}`,esc(n),'line')
  }).filter(Boolean).slice(0,limit).join('')||empty('No linked goals.')
 }
 function goal(k){let [n,i,m]=db.goals[k];show(esc(n),`<p>${usd(Math.max(0,m-book(A[i]).value))} remaining</p>${act(esc(A[i].name),'modal.close();nav(1,'+i+')','wallet','primary')}`)}

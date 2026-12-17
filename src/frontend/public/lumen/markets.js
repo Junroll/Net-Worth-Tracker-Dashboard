@@ -123,12 +123,12 @@ function marketSection(data){
  const open=kind==='crypto'||sessionOpen
  const ping=open?'<span class="marketPing" aria-hidden="true"></span>':''
  const controls=ranges.map((r,i)=>`<button aria-pressed="${i===k}" class="${i===k?'active':''}" onclick="setMarketPeriod('${kind}',${i})">${r}</button>`).join('')
- const header=`<div class="hero"><div class="between"><div>${marketSwitcher(kind,name)}<div class="number">${usd(sum(rows.map(h=>h.value)))}</div><div class="gain"></div></div>
+ const header=`<div class="hero"><div class="between"><div>${marketSwitcher(kind,name)}<div class="number" data-live="headline">${usd(sum(rows.map(h=>h.value)))}</div><div class="gain"></div></div>
  <div class="timebox">${button('quotesInfo()',icon('clock')+stamp+ping,stamp+(open?' · Market open':''),'status')}<div class="row"><div class="ranges" role="group" aria-label="${name} timeframe">${controls}</div></div></div></div>
  ${k===0&&!series?empty('Waiting for intraday quotes for all holdings.'):plot.replace('Balance chart',name+' chart')}</div>`
  const summary=stats([['Cost basis',usd(sum(rows.map(r=>r.basis)))],['Unrealized gain',signed(sum(rows.map(r=>r.gain)))],['Realized gain',signed(sum(list.map(a=>book(a).realized)))],['Accounts',list.length]])
  const movement=k===0?series?.changes||[]:movers(list,days[k])
- const leaders=block('Largest movers',movement.slice(0,5).map(([s,v])=>button(`nav(2,null,'${s}')`,`<span>${s}<small>${esc(titles[s]||'Manual security')}</small></span>${signed(v)}`,s+' performance','line')).join('')||empty('No price movements available.'),'<small>'+(k===0?'Current units · price movement':'Excludes purchases and sales')+'</small>')
+ const leaders=block('Largest movers',movement.slice(0,5).map(([s,v])=>button(`nav(2,null,'${s}')`,`<span>${s}<small>${esc(titles[s]||'Manual security')}</small></span>${signed(v,'mover:'+s)}`,s+' performance','line')).join('')||empty('No price movements available.'),'<small>'+(k===0?'Current units · price movement':'Excludes purchases and sales')+'</small>')
  return `<div class="marketPanel" id="${kind}" style="--accent:${kind==='crypto'?'#ffc080':'#af99ff'}">${header}${summary}${holdings(rows,null,kind)}${rows.length?allocation(rows)+leaders:''}${earningsPanel(list,k)}</div>`
 }
 let activeMarket='investments',pendingMarket

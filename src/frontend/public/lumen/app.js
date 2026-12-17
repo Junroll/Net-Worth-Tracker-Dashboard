@@ -106,8 +106,9 @@ function draw(root=document,kRange=period,at=seriesAt,series=null,kind=''){
  function set(k){
  index=Math.min(n,Math.max(0,k))
  let v=a[index],delta=v-a[0],sign=delta<0?'−':'+',x=100*(xs?.[index]??index/n)
+ find('.number').dataset.live=index===n?'headline':''
  find('.number').textContent=usd(v)
- find('.gain').innerHTML=`<b style="color:${delta<0?'#ffa5bb':'#69dfb8'}">${sign}${usd(Math.abs(delta))} ${a[0]>0?`(${sign}${Math.abs(100*delta/a[0]).toFixed(2)}%)`:""}</b> <span>${series?(kind==='crypto'?'past 24 hours · ET':easternDay.format(series.start)+' session · ET'):index===n?['past day','past week','past month','past 6 months','year to date','past year','past 5 years','past 15 years'][kRange]:'since '+dateLabel(0)}</span>`
+ find('.gain').innerHTML=`<b style="color:${delta<0?'#ffa5bb':'#69dfb8'}">${liveValue(index===n?'delta':'',sign+usd(Math.abs(delta)))} ${a[0]>0?`(${liveValue(index===n?'return':'',sign+Math.abs(100*delta/a[0]).toFixed(2)+'%')})`:""}</b> <span>${series?(kind==='crypto'?'past 24 hours · ET':easternDay.format(series.start)+' session · ET'):index===n?['past day','past week','past month','past 6 months','year to date','past year','past 5 years','past 15 years'][kRange]:'since '+dateLabel(0)}</span>`
  find('.point').style.cssText=`left:${x}%;top:${100*(hi-v)/(hi-lo)}%`
  find('.guide').style.cssText=`left:${x}%;opacity:${index===n?0:1}`
  find('.tip').style.cssText=`left:clamp(50px,${x}%,100% - 50px);opacity:${index===n?0:1}`
@@ -128,7 +129,7 @@ function orb(slot,goal=false){
  const c=goal?['#5cfed2','#ffb278','#ff8fce'][slot]:tone(j)
  const [n,v,m,ic]=goal?targets[slot]:[esc(a.name),book(a).value,null,glyph(a)]
  const amount=goal?Math.round(v/m*100)+'%':(debt(a)?'−':'')+usd(v,0)
- return `<div class="float o${k}" data-seat="${k+1}" style="--c:${c};--delay:-${k*1.173}s;--dur:${4+k%4*.8}s;--level:${goal?Math.min(1,v/m):.56}">${button((goal?'goal(':'choose(')+j+')',`<div>${icon(ic)}<span>${n}</span><b>${amount}</b>${goal?'':spark(j)}</div>`,goal?n:'Explore '+n,'orb '+(!goal&&selected===j?'chosen':''))}</div>`
+ return `<div class="float o${k}" data-seat="${k+1}" style="--c:${c};--delay:-${k*1.173}s;--dur:${4+k%4*.8}s;--level:${goal?Math.min(1,v/m):.56}">${button((goal?'goal(':'choose(')+j+')',`<div>${icon(ic)}<span>${n}</span><b>${liveValue(goal?'orbGoal:'+j:'orb:'+a.key,amount)}</b>${goal?'':spark(j)}</div>`,goal?n:'Explore '+n,'orb '+(!goal&&selected===j?'chosen':''))}</div>`
 }
 function focusAccount(id){
  if(locked)return
@@ -193,7 +194,7 @@ function seriesAt(t){
  if(ticker)return priceAt(ticker,d)
  return balance(t,selected)
 }
-function title(){return `<div class="kicker">${ticker?ticker+' · Price':selected<0?page===2?'Invested value':'Net worth':esc(A[selected].name)} ${bubble&&selected>=0?button('choose(-1)',icon('x'),'Show net worth'):''}</div><div class="number"></div><div class="gain"></div>`}
+function title(){return `<div class="kicker">${ticker?ticker+' · Price':selected<0?page===2?'Invested value':'Net worth':esc(A[selected].name)} ${bubble&&selected>=0?button('choose(-1)',icon('x'),'Show net worth'):''}</div><div class="number" data-live="headline"></div><div class="gain"></div>`}
 function route(){
  const [p,id,sym]=location.hash.slice(1).split('/')
  const entering=page!==2
@@ -229,12 +230,25 @@ window.onhashchange=async()=>{
   [{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],
   {duration:165,easing:'ease-out'})
 }
-// Animate only a background change to the latest overview value.
-function rollWorth(node,before,after){
- const from=usd(before),to=usd(after)
- if(paused||from===to||node.textContent!==to)return
- const slot=(a,b)=>`<span class="rollSlot"><span aria-hidden="true">${a}</span><span>${b}</span></span>`
- node.style.setProperty('--travel',after>before?'.32em':'-.32em')
+// Stable keys keep values paired when holdings or movers change order.
+const liveValue=(key,text)=>`<lumen-value data-live="${esc(key)}">${text}</lumen-value>`
+function liveValues(){
+ const values=new Map()
+ if(!paused)for(const node of document.querySelectorAll('#app [data-live]')){
+  if(node.dataset.live)values.set(node.dataset.live,node.querySelector(':scope > .profit,:scope > .loss')||node)
+ }
+ return values
+}
+function rollValue(node,from){
+ const to=node.textContent
+ if(paused||!from||from===to)return
+ // Accept only formatted amounts and percentages, never labels or arbitrary markup.
+ const numeric=text=>/^[+−-]?\$?[\d,]+(?:\.\d+)?%?$/.test(text)
+  ?Number(text.replace(/[$,%]/g,'').replace('−','-')):NaN
+ const delta=numeric(to)-numeric(from)
+ if(!delta)return
+ const slot=(a,b)=>`<roll-digit class="rollSlot"><roll-face aria-hidden="true">${a}</roll-face><roll-face>${b}</roll-face></roll-digit>`
+ node.style.setProperty('--travel',delta>0?'.32em':'-.32em')
  node.innerHTML=from.length===to.length
   ?Array.from(to,(c,i)=>c===from[i]?c:slot(from[i],c)).join('')
   :slot(from,to)
