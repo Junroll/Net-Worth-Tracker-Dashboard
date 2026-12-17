@@ -186,6 +186,7 @@ def snapshot(db):
             type=desc.get("type", t.trade_type.value.title()),
             amount=float(money(t.price * t.shares)),
             note=desc.get("note", ""),
+            source=desc.get("source", ""),
         )
         if market:
             e.update(

@@ -11,6 +11,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.7.0] - 2026-12-17
+
+- Add Paycheck, Freelance / Contract and Other income classifications with optional searchable employer or client names. Existing deposits keep their classifications.
+- Reclassify up to 500 standalone credits together from Activity or account history. Review the selected count and total before saving. Transfers and linked payments stay protected.
+- Keep selections across pages and clear them on filter changes. Leave the bulk source blank to preserve individual income sources.
+- Move account shortcuts to the left of the right-aligned balance and extend the hover and keyboard focus highlight across the whole row.
+
 ## [2.6.0] - 2026-12-17
 
 - Record credit card statements separately from purchases. Autofill payment amounts, statement-month notes and the previous funding account. Dates and amounts remain editable.

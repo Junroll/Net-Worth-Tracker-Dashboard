@@ -35,6 +35,7 @@ async function commit(payload,message,destination){
   try{fresh=await request()}catch{
    modal.close();throw Error('Change saved. Reload to get the updated ledger before continuing.')
   }
+  historyState.picks=null
   install(fresh)
   selected=A.findIndex(a=>a.key===key)
   if(payload.op==='create')destination=result.key
@@ -63,11 +64,11 @@ async function start(){
   route()
  }catch(err){failure(err);return}
  setInterval(async()=>{
-  if(document.hidden||modal.open||writing||locked)return
+  if(document.hidden||modal.open||writing||historyState.picks||locked)return
   const prev=revision,key=A[selected]?.key
   try{
    const fresh=await request()
-   if(prev!==revision||writing||modal.open||locked||A[selected]?.key!==key)return
+   if(prev!==revision||writing||modal.open||historyState.picks||locked||A[selected]?.key!==key)return
    install(fresh);selected=A.findIndex(a=>a.key===key);render()
   }catch(err){console.warn('Ledger refresh failed',err)}
  },300000)

@@ -56,3 +56,26 @@ test('pagination clamps after deletion and renders at most the chosen size',()=>
  c.act=()=>""
  assert.equal(c.activityPanel().match(/<row>/g).length,5)
 })
+
+test('income sources are searchable and only eligible entries can be selected',()=>{
+ const events=[
+  {id:0,amount:350,type:'Paycheck',date:'2024-03-30',source:'Campus office',canClassify:true},
+  {id:1,amount:50,type:'Transfer',date:'2024-03-29',canClassify:false}
+ ]
+ const c=fixture(events)
+ c.filters.query='campus'
+ assert.equal(c.historyRows().length,1)
+ assert.equal(c.historyRows()[0].e,events[0])
+ c.filters.query=''
+ c.filters.picks=new Set([events[0]])
+ Object.assign(c,{fmt:String,usd:String,esc:String})
+ const html=c.historyResults()
+ assert.match(html,/1 selected/)
+ assert.match(html,/data-pick="0"/)
+ assert.doesNotMatch(html,/data-pick="1"/)
+ c.historyPage=()=>{}
+ c.filterHistory('sort','Oldest first')
+ assert.equal(c.filters.picks.size,1)
+ c.filterHistory('type','Transfer')
+ assert.equal(c.filters.picks.size,0)
+})

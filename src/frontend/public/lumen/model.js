@@ -1,4 +1,5 @@
-const inflows=['Deposit','Interest','Dividend']
+const earnedTypes=['Paycheck','Freelance / Contract','Other income']
+const inflows=['Deposit',...earnedTypes,'Interest','Dividend']
 let TODAY=new Date().toISOString().slice(0,10)
 const day=86400000,ago=d=>new Date(Date.parse(TODAY)-d*day).toISOString().slice(0,10),age=s=>Math.round((Date.parse(TODAY)-Date.parse(s))/day)
 const fmt=s=>new Date(s).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'})

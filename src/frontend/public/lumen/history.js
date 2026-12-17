@@ -37,7 +37,7 @@ function historyRows(recent=false){
   if(!historyMatches(e,account))return
   if(!recent){
    if((start&&e.date<start)||(end&&e.date>end)||(type!=='All'&&e.type!==type))return
-   if(needle&&![e.symbol,e.type,e.note,A[e.id].name,A[e.other]?.name,e.amount,e.date].join(' ').toLowerCase().includes(needle))return
+   if(needle&&![e.symbol,e.type,e.note,e.source,A[e.id].name,A[e.other]?.name,e.amount,e.date].join(' ').toLowerCase().includes(needle))return
   }
   rows.push({e,idx})
  })
@@ -84,7 +84,9 @@ function historyResults(){
  const count=Math.max(1,Math.ceil(total/h.size))
  h.number=Math.max(1,Math.min(h.number,count))
  const offset=(h.number-1)*h.size
- const list=rows.slice(offset,offset+h.size).map(activityRow).join('')
+ const visible=rows.slice(offset,offset+h.size)
+ const list=visible.map(row=>h.picks?selectableRow(row):activityRow(row)).join('')
+ const tools=h.picks?bulkTools(visible):total?'<button class="sub" onclick="toggleBulk(true)">Select transactions</button>' : ''
  const pageButton=(n,label,body)=>`<button aria-label="${label}" ${n===h.number?'aria-current="page"':''} ${n<1||n>count?'disabled':''} onclick="historyPage(${n})">${body}</button>`
  const numbers=[...new Set([1,h.number-1,h.number,h.number+1,count])].filter(n=>n>=1&&n<=count)
  const pager=count===1?'':`<nav aria-label="Transaction pages">
@@ -92,11 +94,12 @@ function historyResults(){
   ${numbers.map((n,i)=>(n-numbers[i-1]>1?'<span>…</span>':'')+pageButton(n,'Page '+n,n)).join('')}
   ${pageButton(h.number+1,'Next page',icon('chevron-right'))}
  </nav>`
- return (list||empty('No transactions match this selection.'))+`<div class="historyFoot">
+ return '<div class="bulkTools">'+tools+'</div>'+(list||empty('No transactions match this selection.'))+`<div class="historyFoot">
   <small role="status">${total?'Showing '+(offset+1)+'–'+Math.min(offset+h.size,total)+' of '+total:'0'} transaction${total===1?'':'s'}</small>
   <label>Per page ${selector('Transactions per page',[25,50,100],h.size,"filterHistory('size',+this.value)")}</label>${pager}</div>`
 }
 function filterHistory(key,value){
+ if(!['size','sort'].includes(key))historyState.picks?.clear()
  historyState[key]=value
  if(key==='range')$('.historyTabs').outerHTML=historyTabs()
  historyPage(1,key==='size')
@@ -151,4 +154,44 @@ function openHistoryDates(trigger){
  const rect=trigger.getBoundingClientRect()
  pane.style.left=Math.max(8,Math.min(innerWidth-8,rect.right)-pane.offsetWidth)+'px'
  pane.style.top=Math.max(8,Math.min(rect.bottom+6,innerHeight-pane.offsetHeight-8))+'px'
+}
+
+function toggleBulk(active){
+ historyState.picks=active?new Set():null
+ historyPage(historyState.number,false)
+}
+function eligible(e){return e.canClassify}
+function selectableRow(row){
+ const {e,idx}=row
+ const check=eligible(e)?`<input type="checkbox" data-pick="${idx}" aria-label="Select ${esc(e.note||e.source||e.type)} · ${fmt(e.date)} · ${usd(e.amount)}" ${historyState.picks.has(e)?'checked':''} onchange="pickEntry(this)">`:'<span></span>'
+ return '<div class="pickRow">'+check+activityRow(row)+'</div>'
+}
+function bulkTools(visible){
+ const available=visible.filter(r=>eligible(r.e))
+ const all=available.length&&available.every(r=>historyState.picks.has(r.e))
+ const n=historyState.picks.size
+ return `<label><input type="checkbox" id="pickPage" ${all?'checked':''} ${available.length?'':'disabled'} onchange="pickPageRows(this.checked)"> Select eligible on page</label>
+ <small role="status" id="pickCount">${n} selected · 500 max</small>
+ <button class="sub" onclick="toggleBulk(false)">Cancel</button>
+ <button class="primary" id="editPicked" onclick="editTransaction()" ${!n||n>500?'disabled':''}>Reclassify</button>`
+}
+function pickEntry(box){
+ const event=db.events[+box.dataset.pick]
+ if(!eligible(event))return
+ const picks=historyState.picks
+ if(box.checked)picks.add(event)
+ else picks.delete(event)
+ const boxes=[...document.querySelectorAll('#historyResults [data-pick]')]
+ $('#pickPage').checked=boxes.every(b=>b.checked)
+ $('#pickPage').indeterminate=!$('#pickPage').checked&&boxes.some(b=>b.checked)
+ $('#pickCount').textContent=picks.size+' selected · 500 max'
+ $('#editPicked').disabled=!picks.size||picks.size>500
+}
+function pickPageRows(checked){
+ for(const box of document.querySelectorAll('#historyResults [data-pick]')){
+  const e=db.events[+box.dataset.pick]
+  if(checked)historyState.picks.add(e)
+  else historyState.picks.delete(e)
+ }
+ historyPage(historyState.number,false)
 }

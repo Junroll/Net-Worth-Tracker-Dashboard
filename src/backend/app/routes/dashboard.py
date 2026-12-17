@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.models.account import Account
@@ -34,6 +34,8 @@ from app.services.portfolio import CASH, MARKETS
 from app.services.transactions import parse_day, record, remove
 
 router = APIRouter()
+EARNED = {"Paycheck", "Freelance / Contract", "Other income"}
+INFLOWS = EARNED | {"Deposit", "Interest", "Dividend"}
 INV = {
     "Brokerage",
     "Roth IRA",
@@ -75,6 +77,8 @@ class Command(BaseModel):
         "complete",
     ]
     key: str = ""
+    keys: list[str] = Field(default_factory=list, max_length=500)
+    source: str | None = Field(None, max_length=100)
     other: str = ""
     name: str = Field("", max_length=100)
     type: str = ""
@@ -332,13 +336,37 @@ def apply(db, c, bg):
             payment.pop("statement", None)
         revalue(item, events)
     elif c.op == "classify":
-        tx = visible_transaction(db, state, key)
+        keys = c.keys or [key]
+        check(c.type in INFLOWS and not (key and c.keys), "Check the classification request.")
         check(
-            can_classify(tx, tx.ledger_item) and c.type in ("Deposit", "Interest", "Dividend"),
-            "Only standalone deposits can be reclassified.",
+            all(
+                k.startswith("t") and k[1:].isascii() and k[1:].isdigit() and len(k) <= 19
+                for k in keys
+            ),
+            "Invalid transaction.",
         )
-        tag = "tx" + str(tx.id)
-        state[tag] = {**state.get(tag, {}), "type": c.type}
+        # Load the batch in one query. Reject stale, duplicate or ineligible entries together.
+        entries = (
+            db.query(Transaction)
+            .join(LedgerItem)
+            .options(joinedload(Transaction.ledger_item))
+            .filter(LedgerItem.user_id == USER, Transaction.id.in_([int(k[1:]) for k in keys]))
+            .all()
+        )
+        check(len(entries) == len(keys), "Selection changed. Refresh and try again.")
+        for tx in entries:
+            tag = "tx" + str(tx.id)
+            info = dict(state.get(tag, {}))
+            check(
+                not info.get("hidden") and can_classify(tx, tx.ledger_item),
+                "Only standalone deposits can be reclassified.",
+            )
+            info["type"] = c.type
+            if c.type not in EARNED:
+                info.pop("source", None)
+            elif c.source is not None:
+                info["source"] = c.source.strip()
+            state[tag] = info
     elif c.op == "delete":
         erase(db, state, by_key, key)
     elif c.op == "delete_account":
@@ -438,7 +466,7 @@ def apply(db, c, bg):
         if (
             key in parents
             and not any(i.category in CASH for i in items)
-            and (c.internal or c.type in ("Deposit", "Interest", "Dividend", "Withdraw"))
+            and (c.internal or c.type in INFLOWS | {"Withdraw"})
         ):
             holding(db, items, key, parents[key].name, K.CASH_CHECKING, day)
         fund = None
@@ -461,7 +489,7 @@ def apply(db, c, bg):
         elif any(i.category in CASH for i in items):
             item = cash_item(items)
             check(
-                c.type in ("Transfer", "Deposit", "Interest", "Dividend", "Withdraw", "Valuation"),
+                c.type in INFLOWS | {"Transfer", "Withdraw", "Valuation"},
                 "Choose a cash transaction.",
             )
             amount = c.amount
@@ -529,7 +557,9 @@ def apply(db, c, bg):
             tx = None
         if tx is not None:
             info = {"note": c.note}
-            if c.type in ("Interest", "Dividend"):
+            if c.type in EARNED:
+                info["source"] = (c.source or "").strip()
+            if c.type in INFLOWS:
                 info["type"] = c.type
             state["tx" + str(tx.id)] = info
         state[key] = {**meta, "checked": str(today())}

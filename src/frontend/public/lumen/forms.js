@@ -38,7 +38,7 @@ function actions(id){
  const a=A[id]
  show(esc(a.name),(inv(a)?act('Trade',`trade(${id},'Buy')`,'arrow-left-right')+act('Manage cash',`cashFlow(${id})`,'wallet'):types(a).map(t=>act(t,`trade(${id},'${t}')`,'plus')).join(''))+act('Settings','manage('+id+')','settings-2'))
 }
-function types(a){return inv(a)?['Buy','Sell','Deposit','Withdraw']:cash(a)?['Deposit','Withdraw','Transfer','Interest','Dividend','Valuation']:a.type==='Credit card'?['Statement','Payment','Charge','Valuation']:debt(a)?[a.type==='Loan'?'Borrow':'Charge','Payment','Valuation']:a.type==='Money owed to me'?['Repayment','Valuation']:['Valuation']}
+function types(a){return inv(a)?['Buy','Sell','Deposit','Withdraw']:cash(a)?['Deposit','Withdraw','Transfer',...earnedTypes,'Interest','Dividend','Valuation']:a.type==='Credit card'?['Statement','Payment','Charge','Valuation']:debt(a)?[a.type==='Loan'?'Borrow':'Charge','Payment','Valuation']:a.type==='Money owed to me'?['Repayment','Valuation']:['Valuation']}
 function cashFlow(id){trade(id,'Deposit','',true)}
 function trade(id=-1,kind='',sym='',cashOnly=false,market=''){
  if(sym&&!kind)kind='Buy'
@@ -51,6 +51,7 @@ function trade(id=-1,kind='',sym='',cashOnly=false,market=''){
  const chosen=list.find(a=>a.id===id)||list[0]
  drawer(cashOnly?'Manage cash':sym?'Trade '+esc(sym):kind==='Buy'?'Trade':'Record transaction',pick('Account','id',accountOptions(list),chosen.id)+'<div id="entry"></div><div id="preview"></div>','Save transaction',d=>{
  let a=A[+d.id],e={id:a.id,type:d.income||d.type,amount:round(+d.amount),date:d.date,note:d.note.trim()}
+ if(earnedTypes.includes(e.type))e.source=d.source?.trim()||''
  if(d.statement)e.statement=d.statement
  if(d.symbol){
  e.symbol=symbol(d.symbol);e.price=+d.price;e.units=qty(+d.units)
@@ -91,6 +92,10 @@ function trade(id=-1,kind='',sym='',cashOnly=false,market=''){
  let security=sym?`<input type="hidden" name="symbol" value="${esc(sym)}"><div class="instrument"><strong>${esc(sym)}</strong><small>${num(b.rows.find(r=>r.s===sym)?.units||0)} units held</small></div>`:sell?pick('Holding','symbol',b.rows.map(h=>[h.s,h.s+' · '+num(h.units)+' held']),initial,'required'):searchField('Ticker','symbol',initial,'VOO',12)
  $('#specific').innerHTML=(cashOnly&&t==='Deposit'?pick('Type','income',listNames(inflows),'Deposit'):'')+(isTrade?security+'<div class="pair">'+input('Price per unit ($)','price',db.quotes[initial]||'','number','step="any" min="0.00000001" required')+input('Units','units','','number','step="any" min="0.0000000001" required')+'</div>':'')+money(t==='Valuation'?'Current value ($)':'Amount ($)','amount',t==='Valuation'?b.value:'',t==='Valuation'?0:.01)+dateField()+
  (isTrade||['Transfer','Payment','Repayment'].includes(t)?pick(sell?'Sale proceeds to':['Transfer','Repayment'].includes(t)?'Deposit into':'Pay from','other',[...(t==='Transfer'?[]:[[-1,'External / untracked']]),...(isTrade?[['internal','Cash in '+a.name]]:[]),...accountOptions(funding)],-1,'required'):'')+input('Note (optional)','note','','text','maxlength="70" placeholder="Add a description"')
+ if(field('income')||earnedTypes.includes(t)){
+  field('note').closest('label').insertAdjacentHTML('beforebegin',sourceInput())
+  syncSource(field('income')||field('type'))
+ }
  let last='units',computed='units'
  function preview(changed){
  let price=field('price'),units=field('units'),amount=field('amount')
@@ -200,13 +205,36 @@ function rateEdit(a,d){
  if(d.date<a.start||d.date>TODAY)throw Error('Choose a date between account opening and today.')
  return {apy:+d.apy,apyEffective:d.date}
 }
-function editTransaction(i){
- const e=db.events[i]
- drawer('Edit transaction',`<p>${esc(A[e.id].name)} · ${usd(e.amount)} · ${fmt(e.date)}</p>`+pick('Transaction type','type',listNames(inflows),e.type)+'<small>Changing the type keeps your balance, date and note intact.</small>','Save changes',d=>{
-   commit({op:'classify',key:e.key,type:d.type},'Transaction updated')
- })
+function sourceInput(value='',bulk=false){
+ return input('Income source (optional)','source',value,'text','maxlength="100" placeholder="'+(bulk?'Leave blank to keep existing sources':'Employer or client')+'"')
 }
-
+function syncSource(control){
+ const source=field('source')
+ const update=()=>{
+  source.disabled=!earnedTypes.includes(control.value)
+  source.closest('label').hidden=source.disabled
+ }
+ control.addEventListener('change',update)
+ update()
+}
+function editTransaction(i){
+ const bulk=i==null
+ const entries=bulk?[...historyState.picks]:[db.events[i]]
+ if(!entries.length)return
+ const first=entries[0],count=entries.length
+ const summary=bulk?count+' selected · '+usd(sum(entries.map(e=>e.amount))):esc(A[first.id].name)+' · '+usd(first.amount)+' · '+fmt(first.date)
+ const choices=bulk?[['','Choose a type'],...listNames(inflows)]:listNames(inflows)
+ const message=count===1?'Transaction updated':count+' transactions updated'
+ drawer(bulk?'Reclassify transactions':'Edit transaction','<p>'+summary+'</p>'+
+  pick('Transaction type','type',choices,bulk?'':first.type,'required')+
+  sourceInput(bulk?'':first.source,bulk)+
+  '<small>Amounts, accounts, dates and notes stay unchanged. Only income types keep a source.</small>',
+  bulk&&count>1?'Apply to '+count+' transactions':'Save changes',d=>{
+   const source=bulk&&!d.source?.trim()?null:d.source?.trim()||''
+   commit({op:'classify',keys:entries.map(e=>e.key),type:d.type,source},message)
+ })
+ syncSource(field('type'))
+}
 function cardFields(a,t,funding){
  const pay=t==='Payment'
  const bills=pay?openStatements(a.id):[]

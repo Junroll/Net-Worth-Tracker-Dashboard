@@ -43,7 +43,7 @@ function wealth(){
 function directory(){
  return heading('Accounts & assets','All balances in USD · '+live().length+' active',act('New account','create()','plus','primary'))+stats([['Assets',usd(totalAt(0,'Assets'))],['Liabilities',usd(totalAt(0,'Liabilities'))],['Net worth',usd(totalAt(0))]])+['Cash','Investments','Other assets','Liabilities','Archived'].map(k=>{
  let list=A.filter(a=>a.closed?k==='Archived':category(a)===k)
- return list.length?block(k,list.map(a=>'<div class="directoryRow">'+button('nav(1,'+a.id+')',tile(glyph(a),tone(a.id))+`<span>${esc(a.name)}<small>${esc(a.bank||typeLabel(a))}${!a.include?' · Excluded from net worth':''}${stale(a)&&!a.closed?' · Review balance':''}</small></span>${usd(book(a).value)}`,esc(a.name),'line')+directoryActions(a)+'</div>').join(''),k==='Archived'?'':`<small>${usd(sum(list.filter(a=>a.include).map(a=>book(a).value)))} included</small>`):''
+ return list.length?block(k,list.map(a=>'<div class="directoryRow">'+button('nav(1,'+a.id+')',tile(glyph(a),tone(a.id))+`<span>${esc(a.name)}<small>${esc(a.bank||typeLabel(a))}${!a.include?' · Excluded from net worth':''}${stale(a)&&!a.closed?' · Review balance':''}</small></span><strong class="rowBalance">${usd(book(a).value)}</strong>`,esc(a.name),'line')+directoryActions(a)+'</div>').join(''),k==='Archived'?'':`<small>${usd(sum(list.filter(a=>a.include).map(a=>book(a).value)))} included</small>`):''
  }).join('')
 }
 function crumbs(a){
@@ -84,7 +84,7 @@ function security(){
  return crumbs(a)+heading(ticker,esc(titles[ticker]||'Manual security'),a?.closed?'':act('Trade',`trade(${selected},'Buy','${ticker}')`,'arrow-left-right','primary'))+chart()+(r?stats([['Units',num(r.units)],['Market value',usd(r.value)],['Average cost',usd(r.basis/r.units)],['Unrealized gain',signed(r.gain)]])+block('Positions',list.map(x=>{let h=book(x).rows.find(y=>y.s===ticker);return h?button(`nav(1,${x.id})`,tile(glyph(x),tone(x.id))+`<span>${esc(x.name)}<small>${num(h.units)} units</small></span>${usd(h.value)}`,esc(x.name),'line'):''}).join('')):empty('No open position.'))+activityPanel(true)
 }
 const activityIcons={
- Deposit:'arrow-down-left',Withdraw:'arrow-up-right',Interest:'percent',Dividend:'coins',
+ Paycheck:'briefcase','Freelance / Contract':'laptop','Other income':'banknote',Deposit:'arrow-down-left',Withdraw:'arrow-up-right',Interest:'percent',Dividend:'coins',
  Transfer:'arrow-left-right',Buy:'trending-up',Sell:'trending-down',Valuation:'scale',
  Statement:'receipt',Payment:'banknote',Charge:'credit-card',Borrow:'hand-coins',Repayment:'hand-coins'
 }
@@ -102,14 +102,14 @@ function activityStyle(e,account){
  return {badge:tile(activityIcons[e.type]||'receipt',color),amount,label}
 }
 function activityRow({e,idx}){
- const j=e.id,n=e.note||e.type+(e.symbol?' '+e.symbol:'')
+ const j=e.id,n=e.note||e.source||e.type+(e.symbol?' '+e.symbol:'')
  const account=historyAccount()
  const style=activityStyle(e,account)
- return button('eventDetails('+idx+')',style.badge+`<span>${esc(n)}<small>${e.note?esc(e.type)+' · ':''}${fmt(e.date)} · ${esc(A[j].name)}${e.other!=null?' · '+esc(A[e.other].name):e.internal?' · Account cash':''}</small></span>${style.amount}`,esc([n,...(e.note?[e.type]:[]),style.label].join(', ')),'line')
+ return button('eventDetails('+idx+')',style.badge+`<span>${esc(n)}<small>${(e.note||e.source)&&n!==e.type?esc(e.type)+' · ':''}${e.source&&e.note&&e.source!==e.note?esc(e.source)+' · ':''}${fmt(e.date)} · ${esc(A[j].name)}${e.other!=null?' · '+esc(A[e.other].name):e.internal?' · Account cash':''}</small></span>${style.amount}`,esc([n,...(e.note?[e.type]:[]),style.label].join(', ')),'line')
 }
 function eventDetails(i){
  const e=db.events[i]
- show(esc(e.type)+' '+(e.symbol||''),`<p>${fmt(e.date)} · ${esc(e.note||e.type)}</p>${stats([['Amount',usd(e.amount)],...(e.symbol?[['Units',num(e.units)],['Price',usd(e.price)]]:[])])}${[e.id,e.other].filter(j=>j!=null).map(j=>act(esc(A[j].name),'modal.close();nav(1,'+j+')')).join('')}<div class="removeAction">${e.type==='Payment'&&A[e.id].type==='Credit card'?act(e.statement?'Change linked statement':'Link statement','linkPayment('+i+')','link'):''}${e.canClassify?act('Edit transaction','editTransaction('+i+')','pencil'):''}${act('Delete transaction','confirmRemoval('+i+')','trash-2','danger')}</div>`)
+ show(esc(e.type)+' '+(e.symbol||''),`<p>${fmt(e.date)} · ${esc(e.note||e.type)}</p>${e.source?'<p>Income source · '+esc(e.source)+'</p>':''}${stats([['Amount',usd(e.amount)],...(e.symbol?[['Units',num(e.units)],['Price',usd(e.price)]]:[])])}${[e.id,e.other].filter(j=>j!=null).map(j=>act(esc(A[j].name),'modal.close();nav(1,'+j+')')).join('')}<div class="removeAction">${e.type==='Payment'&&A[e.id].type==='Credit card'?act(e.statement?'Change linked statement':'Link statement','linkPayment('+i+')','link'):''}${e.canClassify?act('Edit transaction','editTransaction('+i+')','pencil'):''}${act('Delete transaction','confirmRemoval('+i+')','trash-2','danger')}</div>`)
 }
 function confirmRemoval(i){
  const e=db.events[i]

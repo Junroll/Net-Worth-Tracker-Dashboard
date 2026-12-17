@@ -528,3 +528,36 @@ def test_card_statement_links(api):
     pay(50)
     pay(1,409)
     assert sorted(i['value'] for i in client.get('/api/ledger/').json())==[40,425]
+
+
+def test_income_sources_and_atomic_batch(api):
+    client, _ = api
+    def write(op, status=200, **data):
+        response = client.post('/api/dashboard', json=dict(op=op, **data))
+        assert response.status_code == status, response.text
+        return response.json().get('key')
+    def events():
+        return client.get('/api/dashboard').json()['events']
+    bank = write('create', name='Bank', type='Checking')
+    savings = write('create', name='Savings', type='Savings')
+    write('transaction', key=bank, type='Paycheck', source=' ACME ', amount=500, note='keep')
+    write('transaction', key=savings, type='Deposit', amount=250)
+    write('transaction', key=bank, type='Transfer', other=savings, amount=20)
+    before=events()
+    assert before[0]['source']=='ACME' and before[0]['type']=='Paycheck'
+    keys=[e['key'] for e in before if e['canClassify']]
+    linked=next(e for e in before if e['type']=='Transfer')
+    assert len(keys)==2
+    for bad in (linked['key'],keys[0],'t999999','invalid'):
+        write('classify',409,keys=keys+[bad],type='Other income')
+    assert events()==before
+    write('classify',keys=keys,type='Freelance / Contract')
+    assert [e['source'] for e in events() if e['canClassify']]==['ACME','']
+    write('classify',keys=keys,type='Paycheck',source='Employer')
+    assert sum(e['amount'] for e in events() if e['source']=='Employer')==750
+    write('classify',key=keys[0],type='Other income',source='Client')
+    assert events()[0]['source']=='Client'
+    write('classify',keys=keys,type='Deposit')
+    assert all(not e['source'] for e in events())
+    assert events()[0]['note']=='keep'
+    assert sorted(i['value'] for i in client.get('/api/ledger/').json())==[270,480]

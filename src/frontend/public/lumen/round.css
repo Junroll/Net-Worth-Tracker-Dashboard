@@ -214,11 +214,21 @@ aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c
 @media(prefers-reduced-motion:no-preference){body:not(.paused) .incomeBars path{stroke-dasharray:1;animation:traceIncome .8s ease-out}}
 @keyframes traceIncome{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 
-.directoryRow{display:flex;align-items:center;border-bottom:1px solid var(--line);gap:10px}
+.directoryRow{display:grid;grid-template-columns:auto minmax(0,1fr) 36px auto;align-items:center;column-gap:12px;border-bottom:1px solid var(--line)}
 .directoryRow:last-child,.directoryRow>.line{border:0}
-.directoryRow>.line{min-width:0;flex:1}
-.rowShortcut,.rowMenu{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:10px;color:var(--accent,#b9a8ff);background:#ad95ff12}
+.directoryRow:is(:hover,:focus-within){background:#c7baff08}
+.directoryRow>.line,.directoryRow>.line:hover{display:grid;grid-column:1/-1;grid-row:1;grid-template-columns:subgrid;column-gap:inherit;min-width:0;background:transparent;padding-inline:0}
+.directoryRow .rowBalance{grid-column:4;font-weight:inherit;white-space:nowrap}
+.rowShortcut,.rowMenu{grid-area:1/3;z-index:1;display:grid;place-items:center;width:36px;height:36px;border-radius:10px;color:var(--accent,#b9a8ff);background:#ad95ff12}
 .rowShortcut{opacity:0;transition:opacity .15s}
 .directoryRow:is(:hover,:focus-within) .rowShortcut{opacity:1}
 .rowMenu{display:none}
-@media(hover:none),(pointer:coarse),(max-width:700px){.rowShortcut{display:none}.rowMenu{display:grid}}
+@media(hover:none),(pointer:coarse),(max-width:700px){.rowShortcut{display:none}.rowMenu{display:grid}.directoryRow{column-gap:7px}}
+.bulkTools{display:flex;gap:14px;align-items:center;justify-content:flex-end;flex-wrap:wrap;padding:6px 0}
+.bulkTools:empty{display:none}
+.bulkTools label{display:flex;gap:9px;align-items:center;font-size:.87rem;margin-right:auto}
+.pickRow{display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:12px;border-bottom:1px solid var(--line)}
+.pickRow:has(:checked){background:#ad95ff0c}
+.pickRow input,.bulkTools input{width:17px;height:17px;accent-color:#ad95ff;cursor:pointer}
+#editPicked:disabled{opacity:.45;cursor:default}
+.drawer label[hidden]{display:none}
