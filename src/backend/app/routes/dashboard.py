@@ -187,6 +187,48 @@ def visible_transaction(db, state, key):
     return tx
 
 
+def erase_account(db, state, key, items, parent):
+    """Validate all dependencies before removing any part of a user-scoped group."""
+    ids = {item.id for item in items}
+    if ids:
+        check(
+            not db.query(Goal.id).filter(Goal.linked_item_id.in_(ids)).first(),
+            "This account has linked goals. Archive it to keep its history.",
+        )
+        check(
+            not db.query(ScheduledTask.id).filter(ScheduledTask.asset_id.in_(ids)).first(),
+            "This account has linked tasks. Archive it to keep its history.",
+        )
+        txs = db.query(Transaction).filter(Transaction.ledger_item_id.in_(ids))
+        links = txs.with_entities(Transaction.link_id).filter(Transaction.link_id.isnot(None))
+        external = (
+            db.query(Transaction.id)
+            .filter(Transaction.link_id.in_(links), ~Transaction.ledger_item_id.in_(ids))
+            .first()
+        )
+        check(not external, "This account has linked transfers or trades. Consider archiving it.")
+        tags = ["tx" + str(tx_id) for (tx_id,) in txs.with_entities(Transaction.id)]
+        check(
+            not any(state.get(tag, {}).get("hidden") for tag in tags)
+            and not any(
+                e.get("cashTx")
+                for item in items
+                for e in (item.attributes or {}).get("lumen_events", [])
+            ),
+            "This account has linked payments. Consider archiving it.",
+        )
+        for tag in tags:
+            state.pop(tag, None)
+        # Explicit child-first deletes also work when SQLite foreign keys are disabled.
+        txs.delete(synchronize_session=False)
+        db.query(LedgerItem).filter(LedgerItem.user_id == USER, LedgerItem.id.in_(ids)).delete(
+            synchronize_session=False
+        )
+    if parent is not None:
+        db.delete(parent)
+    state.pop(key, None)
+
+
 def erase(db, state, by_key, key):
     if key.startswith("t") and key[1:].isdigit():
         tx = visible_transaction(db, state, key)
@@ -269,20 +311,7 @@ def apply(db, c, bg):
     elif c.op == "delete":
         erase(db, state, by_key, key)
     elif c.op == "delete_account":
-        ids = {item.id for item in items}
-        rows = [tx for item in items for tx in item.transactions]
-        links = {tx.link_id for tx in rows if tx.link_id}
-        check(not links or not db.query(Transaction).filter(Transaction.link_id.in_(links), ~Transaction.ledger_item_id.in_(ids)).first(), "Remove linked transfers or trades before deleting this account.")
-        check(not any(e.get("cashTx") for item in items for e in (item.attributes or {}).get("lumen_events", [])), "Remove linked payments before deleting this account.")
-        check(not any(state.get("tx" + str(tx.id), {}).get("hidden") for tx in rows), "Remove linked payments before deleting this account.")
-        check(not db.query(Goal).filter(Goal.user_id == USER, Goal.linked_item_id.in_(ids)).first(), "Remove linked goals before deleting this account.")
-        for tx in rows:
-            state.pop("tx" + str(tx.id), None)
-        for item in items:
-            db.delete(item)
-        if key in parents:
-            db.delete(parents[key])
-        state.pop(key, None)
+        erase_account(db, state, key, items, parents.get(key))
     elif c.op == "task":
         db.add(
             ScheduledTask(

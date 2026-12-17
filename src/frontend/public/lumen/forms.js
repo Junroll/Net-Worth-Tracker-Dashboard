@@ -20,6 +20,9 @@ function done(msg,dest){
  modal.close()
  if(dest!=null){if(location.hash==='#Accounts/'+A[dest].key)render();else nav(1,dest)}
  else render()
+ notifySaved(msg)
+}
+function notifySaved(msg){
  $('.toast')?.remove();let el=document.createElement('div');el.className='toast';el.role='status';el.textContent=msg;document.body.append(el);setTimeout(()=>el.remove(),3000)
 }
 function quick(){

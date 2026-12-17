@@ -416,3 +416,60 @@ def test_equity_summer_and_early_close(api):
         window = intraday(db, LedgerItemType.EQUITY, ['XYZ'], start+timedelta(hours=8))
         assert window['start'] == millis(start)
         assert window['end'] - window['start'] == length * 60000
+
+
+def test_delete_account_group_and_settings(api, monkeypatch):
+    from app.models.transaction import Transaction
+    from app.services.dashboard import settings
+    client, db = api
+    monkeypatch.setattr('app.routes.dashboard.background_fetch_ticker', lambda symbol: None)
+    url = '/api/dashboard'
+    def write(**fields):
+        response = client.post(url, json=fields)
+        assert response.is_success, response.text
+        return response.json()['key']
+
+    keep = write(op='create', name='Keep', type='Savings', amount=55)
+    key = write(op='create', name='Portfolio', type='Brokerage', stocks={'ABC':[2, 12], 'XYZ':[1, 30]})
+    write(op='transaction', key=key, type='Dividend', amount=50)
+    write(op='transaction', key=key, type='Buy', symbol='ABC', amount=12, units=1, price=12, internal=True)
+    write(op='delete_account', key=key)
+    data = client.get(url).json()
+    assert [a['key'] for a in data['accounts']] == [keep]
+    assert len(data['events']) == db.query(Transaction).count() == 1
+    assert data['events'][0]['amount'] == 55
+    state = settings(db)[1]
+    assert key not in state and not any(tag.startswith('tx') for tag in state)
+    assert client.post(url, json=dict(op='delete_account', key=key)).status_code == 409
+
+
+@pytest.mark.parametrize('dependency', ['goal', 'task', 'transfer', 'payment'])
+def test_delete_account_dependencies(api, dependency):
+    from app.models.scheduled_task import ScheduledTask, RecurrenceType
+    client, db = api
+    url = '/api/dashboard'
+    def write(**fields):
+        response = client.post(url, json=fields)
+        assert response.is_success, response.text
+        return response.json()['key']
+
+    key = write(op='create', type='Checking', name='Bank', amount=100)
+    blocked = [key]
+    if dependency == 'goal':
+        write(op='goal', key=key, name='Target', amount=500)
+    elif dependency == 'task':
+        db.add(ScheduledTask(user_id=1, title='Review', asset_id=int(key[1:]),
+                             recurrence=RecurrenceType.ONE_TIME, next_due=datetime.now()))
+        db.commit()
+    elif dependency == 'transfer':
+        other = write(op='create', type='Savings', name='Savings')
+        write(op='transaction', type='Transfer', key=key, other=other, amount=40)
+        blocked.append(other)
+    else:
+        other = write(op='create', type='Credit card', name='Card', amount=90)
+        write(op='transaction', type='Payment', key=other, other=key, amount=15)
+        blocked.append(other)
+    before = client.get(url).json()
+    for target in blocked:
+        assert client.post(url, json=dict(op='delete_account', key=target)).status_code == 409
+        assert client.get(url).json() == before
