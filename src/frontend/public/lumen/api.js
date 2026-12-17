@@ -92,10 +92,9 @@ async function refreshDashboard(){
   lastSnapshot=Date.now()
   selected=A.findIndex(a=>a.key===key)
   render()
-  if(overviewVisible){
-   document.querySelectorAll('#app .trace,#app .fill,#app .globe').forEach(el=>el.classList.add('quoteRefresh'))
-   if(latest)rollWorth($('.number'),before,totalAt(0))
-  }
+  // Only the newly rendered nodes skip their entrance. User navigation still animates.
+  document.querySelectorAll('#app .trace,#app .fill,#app .globe').forEach(el=>el.classList.add('quoteRefresh'))
+  if(latest)rollWorth($('.number'),before,totalAt(0))
  }catch(err){console.warn('Ledger refresh failed',err)}
  finally{refreshing=false}
 }

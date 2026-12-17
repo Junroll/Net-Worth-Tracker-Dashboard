@@ -19,7 +19,7 @@ async function dashboard(){
     events:[],prices:{},quotes:{ABC:10+v},quoteVersion:String(v),latest:v===1?'12:19':'12:24'})}
   }})
  const run=source=>vm.runInContext(source,context)
- for(const name of ['model','app','history','api'])run(readFileSync(new URL('../public/lumen/'+name+'.js',import.meta.url),'utf8'))
+ for(const name of ['model','app','history','markets','api'])run(readFileSync(new URL('../public/lumen/'+name+'.js',import.meta.url),'utf8'))
  await run("let renders=0;render=route=()=>{renders++;$('.number').textContent=usd(totalAt(0))};start()")
  return {events,number,document,modal,calls,run}
 }
@@ -63,4 +63,23 @@ test('returning to the tab and closing dialogs catch up without concurrent or st
  assert.equal(run('db.quoteVersion'),'2')
  await events.close()
  assert.equal(run('db.quoteVersion'),'3')
+})
+
+test('background updates skip chart entrances on Investments and Crypto and retain the selected range',async()=>{
+ const {events,document,number,run}=await dashboard()
+ for(const kind of ['investments','crypto']){
+  run(`page=2;activeMarket='${kind}';marketPeriods[activeMarket]=3`)
+  const classes={trace:new Set(),fill:new Set()}
+  document.querySelectorAll=selector=>Object.entries(classes)
+   .filter(([name])=>selector.includes('.'+name))
+   .map(([,classList])=>({classList}))
+  events.version=(events.version||1)+1
+  await events.tick()
+  assert.ok(classes.trace.has('quoteRefresh'))
+  assert.ok(classes.fill.has('quoteRefresh'))
+  assert.equal(run('activeMarket'),kind)
+  assert.equal(run('marketPeriods[activeMarket]'),3)
+  assert.equal(run('db.quoteVersion'),String(events.version))
+  assert.equal(number.innerHTML,undefined)
+ }
 })
