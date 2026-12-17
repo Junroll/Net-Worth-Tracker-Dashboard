@@ -11,6 +11,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.9.4] - 2026-12-17
+
+- Draw the average balance overlay as a solid line while preserving its left-to-right reveal and monthly markers.
+
 ## [2.9.3] - 2026-12-17
 
 - Draw 1D investment bubbles and account cards from the same timestamped prices as the main chart. Leave the mini chart empty when intraday coverage is insufficient.

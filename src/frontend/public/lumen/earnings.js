@@ -103,7 +103,7 @@ function incomeChart(list,income,aggregate){
  }).join('')
  return `<div class="incomeKey">${legend}<small>${fmt(income.first)} – ${fmt(income.end)}</small></div>
  <div class="incomeScroll"><div class="incomeBars" style="min-width:${n*66}px">${bars}
- <svg aria-hidden="true" viewBox="0 0 ${n} 100" preserveAspectRatio="none"><path d="${path}" pathLength="1" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+ <svg aria-hidden="true" viewBox="0 0 ${n} 100" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
  </div></div><small class="incomeReadout"></small><div class="incomeTip" hidden></div>
  <small class="incomeCaption">${points.some(p=>p.partial)?'* Partial month · ':''}Line scaled separately${peak?' · Peak '+usd(peak):''}</small>`
 }

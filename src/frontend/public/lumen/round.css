@@ -212,8 +212,8 @@ aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c
 .incomeReadout,.incomeCaption{display:block;margin:7px 0;font-variant-numeric:tabular-nums}
 .incomeCaption{font-size:.76rem}
 .incomeTip{pointer-events:none;position:absolute;z-index:3;width:max-content;max-width:min(260px,100%);background:#302d40;border:1px solid #ffffff20;box-shadow:0 6px 20px #0005;padding:10px 12px;border-radius:12px;font-size:.85rem;line-height:1.55}
-@media(prefers-reduced-motion:no-preference){body:not(.paused) .incomeBars path{stroke-dasharray:1;animation:traceIncome .8s ease-out}}
-@keyframes traceIncome{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:no-preference){body:not(.paused) .incomeBars svg{animation:traceIncome .8s ease-out}}
+@keyframes traceIncome{from{clip-path:inset(-3px 100% -3px 0)}to{clip-path:inset(-3px 0)}}
 
 .directoryRow{display:grid;grid-template-columns:auto minmax(0,1fr) 36px auto;align-items:center;column-gap:12px;border-bottom:1px solid var(--line)}
 .directoryRow:last-child,.directoryRow>.line{border:0}
