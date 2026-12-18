@@ -136,6 +136,8 @@ def snapshot(db):
             opening=0,
             marks=[],
         )
+        if "buckets" in meta:
+            a["buckets"] = meta["buckets"]
         accounts.append(a)
         for item in items:
             ids[item.id] = idx
@@ -188,6 +190,8 @@ def snapshot(db):
             note=desc.get("note", ""),
             source=desc.get("source", ""),
         )
+        if desc.get("parts"):
+            e["parts"] = desc["parts"]
         if market:
             e.update(
                 symbol=validated_symbols[item.id],
@@ -201,6 +205,9 @@ def snapshot(db):
                 e["other"] = ids[other.ledger_item_id]
             if not market:
                 e["type"] = "Transfer"
+                incoming = state.get(f"tx{other.id}", {})
+                if incoming.get("parts"):
+                    e["otherParts"] = incoming["parts"]
         events.append(e)
     for e in events:
         if "funding" in e and e["funding"] in ids:

@@ -7,8 +7,8 @@ const accountOptions=list=>list.map(a=>[a.id,a.name+(a.bank?' · '+a.bank:typeLa
 const listNames=arr=>arr.map(n=>[n,n])
 const field=n=>modal.querySelector('[name="'+n+'"]')
 function drawer(label,html,submit,cb){
- modal.className='drawer'
- modal.innerHTML=`<div class="between"><h2>${label}</h2>${act('Close','modal.close()','x','squared')}</div><form>${html}<div role="alert"></div><div class="end"><button class="primary">${submit}</button></div></form>`
+ resetExit();modal.className='drawer'
+ modal.innerHTML=`<div class="between"><h2>${label}</h2>${act('Close','dismissDialog()','x','squared')}</div><form>${html}<div role="alert"></div><div class="end"><button class="primary">${submit}</button></div></form>`
  if(!modal.open)modal.showModal()
  modal.scrollTop=0;paint()
  modal.querySelector('form').onsubmit=e=>{
@@ -17,7 +17,7 @@ function drawer(label,html,submit,cb){
  }
 }
 function done(msg,dest){
- modal.close()
+ dismissDialog()
  if(dest!=null){if(location.hash==='#Accounts/'+A[dest].key)render();else nav(1,dest)}
  else render()
  notifySaved(msg)
@@ -70,6 +70,7 @@ function trade(id=-1,kind='',sym='',cashOnly=false,market=''){
  if(d.other==='internal')e.internal=true
  else if(d.other&&d.other!=='-1')e.other=+d.other
  if(d.type==='Transfer'&&e.other==null)throw Error('Create another cash account first.')
+ Buckets.attach(e)
  transact(e)
  })
  function entry(){
@@ -106,6 +107,7 @@ function trade(id=-1,kind='',sym='',cashOnly=false,market=''){
   field('note').closest('label').insertAdjacentHTML('beforebegin',sourceInput())
   syncSource(field('income')||field('type'))
  }
+ Buckets.mount(a,t)
  let last='units',computed='units'
  function preview(changed){
  let price=field('price'),units=field('units'),amount=field('amount')

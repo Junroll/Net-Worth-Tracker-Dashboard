@@ -35,14 +35,15 @@ async function commit(payload,message,destination){
   const result=await request(payload)
   let fresh
   try{fresh=await request()}catch{
-   modal.close();throw Error('Change saved. Reload to get the updated ledger before continuing.')
+   dismissDialog();throw Error('Change saved. Reload to get the updated ledger before continuing.')
   }
   historyState.picks=null
   install(fresh)
   selected=A.findIndex(a=>a.key===key)
   if(payload.op==='create')destination=result.key
   if(ticker&&!Object.hasOwn(db.quotes,ticker))ticker=''
-  if(payload.op==='delete_account'){modal.close();nav(1);notifySaved(message);return}
+  if(payload.op==='delete_account'){dismissDialog();nav(1);notifySaved(message);return}
+  if(payload.op==='bucket'){dismissDialog();Buckets.refresh();notifySaved(message);return}
   done(message,destination?A.findIndex(a=>a.key===destination):null)
   if(['goal','task'].includes(payload.op))nav(4)
  }catch(err){failure(err)}

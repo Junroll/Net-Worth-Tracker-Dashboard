@@ -6,7 +6,7 @@ import vm from 'node:vm'
 function dashboard(){
  const context=vm.createContext({lucide:{createIcons(){}},document:{querySelector:()=>null},window:{},matchMedia:()=>({matches:false})})
  const run=s=>vm.runInContext(s,context)
- for(const file of ['model','accounts','app','earnings','views','markets','history','api']){
+ for(const file of ['model','accounts','app','earnings','views','markets','history','buckets','api']){
   run(readFileSync(new URL('../public/lumen/'+file+'.js',import.meta.url),'utf8'))
  }
  run(`install({today:'2026-12-16',accounts:['Savings','Brokerage','Roth IRA','Crypto','Checking'].map((type,id)=>({
@@ -272,4 +272,17 @@ test('1D bubbles follow actual session and crypto timestamps and refresh with th
  assert.doesNotMatch(run('db.windows.investments=null;spark(1)'),/<path/)
  assert.match(run('period=2;spark(1)'),/<path/)
  assert.match(run('period=0;equity.prices.ABC.push([300,15]);db.windows.investments=equity;cache.clear();spark(1)'),/ 90 0"/)
+})
+
+test('transfer allocations are account-specific and interest stays unallocated',()=>{
+ const run=dashboard()
+ run(`for(const a of [A[0],A[4]])a.buckets={items:[{name:'Travel',key:1,icon:'plane',color:'#ffffff'}],moves:[{from:0,to:1,amount:5000,date:'2026-12-01'}]}
+ db.events.push({type:'Transfer',id:4,other:0,amount:25,parts:[[1,-2500]],otherParts:[[1,2000],[0,500]],date:TODAY})
+ install(db)`)
+ assert.equal(run('Buckets.allocations(A[4]).get(1)'),2500)
+ assert.equal(run('Buckets.allocations(A[0]).get(1)'),7000)
+ assert.equal(run('Buckets.allocations(A[0]).get(0)'),126300)
+ assert.equal(run('Buckets.allocations(A[0],ago(1)).get(1)'),5000)
+ assert.match(run('Buckets.section(A[0])'),/Travel/)
+ assert.equal(run('Buckets.section(A[1])'),'')
 })

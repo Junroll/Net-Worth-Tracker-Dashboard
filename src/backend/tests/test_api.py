@@ -580,3 +580,65 @@ def test_dashboard_checks_quotes_without_building_unchanged_snapshots(api, monke
         assert fresh["quoteVersion"] != version
         version = fresh["quoteVersion"]
     assert client.get(path).json()["quoteVersion"] == version
+
+
+def test_bucket_transfer_and_history(api):
+    client, session = api
+
+    def post(**data):
+        res = client.post("/api/dashboard", json=data)
+        assert res.is_success, res.text
+        return res.json()["key"]
+
+    def read():
+        session.expire_all()
+        return client.get("/api/dashboard").json()
+
+    src, dest = [
+        post(op="create", name=kind, type=kind, amount=200, day="2025-01-01")
+        for kind in ("Checking", "Savings")
+    ]
+    for key in (src, dest):
+        post(op="bucket", key=key, action="create", name="Travel", amount=100, day="2025-01-02")
+    post(op="bucket", key=src, action="move", origin=1, target=0, amount=10)
+    post(op="bucket", key=src, action="edit", bucket=1, name="Bills")
+    assert len(read()["events"]) == 2
+    post(op="transaction", key=src, type="Transfer", other=dest, amount=25,
+         parts=[[1, -2500]], otherParts=[[1, 1750], [0, 750]])
+    data = read()
+    assert data["accounts"][0]["buckets"]["items"][0]["name"] == "Bills"
+    event = next(e for e in data["events"] if e["type"] == "Transfer")
+    assert event["parts"] == [[1, -2500]]
+    assert event["otherParts"] == [[1, 1750], [0, 750]]
+    post(op="bucket", key=dest, action="archive", bucket=1)
+    assert read()["accounts"][1]["buckets"]["moves"][-1]["amount"] == 11750
+    post(op="bucket", key=dest, action="delete", bucket=1)
+    data = read()
+    assert data["accounts"][1]["buckets"]["items"] == []
+    assert next(e for e in data["events"] if e["type"] == "Transfer")["otherParts"] == [[0,2500]]
+    post(op="delete", key=event["key"])
+    assert len(read()["events"]) == 2
+
+
+def test_bucket_rejects_overdraft_and_invalid_split_atomically(api):
+    client, _ = api
+
+    def post(status=200, **data):
+        res = client.post("/api/dashboard", json=data)
+        assert res.status_code == status, res.text
+        return res.json().get("key")
+
+    key = post(op="create", type="Physical cash", name="Wallet", amount=100, day="2025-01-01")
+    dest = post(op="create", type="Savings", name="Bank", day="2025-01-01")
+    post(op="bucket", key=key, action="create", name="Trip", amount=80, day="2025-02-01")
+    post(409, op="transaction", key=key, type="Withdraw", amount=30, day="2025-01-31")
+    post(409, op="transaction", key=key, type="Withdraw", amount=81, parts=[[1,-8100]])
+    post(409, op="transaction", key=key, type="Deposit", amount=1, parts=[[1,99]])
+    post(409, op="transaction", key=key, type="Transfer", amount=1, other=dest, otherParts=[[1,100]])
+    post(409, op="transaction", key=key, type="Interest", amount=1, parts=[[1,100]])
+    post(409, op="bucket", key=key, action="move", origin=0, target=1, amount=21)
+    events = client.get("/api/dashboard").json()["events"]
+    assert len(events) == 1
+    post(409, op="delete", key=events[0]["key"])
+    post(op="transaction", key=key, type="Interest", amount=1)
+    assert len(client.get("/api/dashboard").json()["events"]) == 2

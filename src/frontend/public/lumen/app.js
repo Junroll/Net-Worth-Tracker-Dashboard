@@ -221,7 +221,7 @@ function route(){
  ticker=page===1&&selected>=0&&Object.hasOwn(db.quotes,sym)?sym:page===2&&Object.hasOwn(db.quotes,id)?id:''
  watchSession(entering)
  bubble=p==='Bubbles'||(!p&&bubbleHome);if(period<2&&!shortRanges())period=2;resetHistory()
- modal.close();render();window.scrollTo(0,0)
+ dismissDialog();render();window.scrollTo(0,0)
 }
 function go(p,id,sym){
  const dest='#'+[p,p==='Accounts'&&id!=null?A[id]?.key:id,sym].filter(x=>x!=null).join('/')
@@ -292,4 +292,25 @@ function render(){
  setupRail()
  if(bubble)physics=makePool()
 }
-function show(title,b,tools=''){modal.className='';modal.innerHTML=`<div class="between"><h2>${title}</h2>${tools}${button('modal.close()',icon('x'),'Close')}</div>${b}`;if(!modal.open)modal.showModal();modal.scrollTop=0;paint()}
+function show(title,b,tools=''){resetExit();modal.className='';modal.innerHTML=`<div class="between"><h2>${title}</h2>${tools}${button('dismissDialog()',icon('x'),'Close')}</div>${b}`;if(!modal.open)modal.showModal();modal.scrollTop=0;paint()}
+
+let exitMotion
+function resetExit(){
+ exitMotion?.cancel()
+ exitMotion=null
+}
+function dismissDialog(){
+ if(!modal.open||exitMotion)return
+ if(paused||matchMedia('(prefers-reduced-motion: reduce)').matches){modal.close();return}
+ const drawer=modal.classList.contains('drawer')
+ exitMotion=modal.animate([{},drawer?{transform:'translateX(100%)'}:{opacity:0,transform:'translateY(12px)'}],{duration:180,easing:'ease-in',fill:'forwards'})
+ exitMotion.onfinish=()=>{modal.close();resetExit()}
+}
+modal?.addEventListener?.('cancel',e=>{e.preventDefault();dismissDialog()})
+function onBackdrop(e){
+ const box=modal.getBoundingClientRect()
+ return e.target===modal&&(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)
+}
+let outsidePress=false
+modal?.addEventListener?.('pointerdown',e=>{outsidePress=onBackdrop(e)})
+modal?.addEventListener?.('click',e=>{if(outsidePress&&onBackdrop(e))dismissDialog();outsidePress=false})

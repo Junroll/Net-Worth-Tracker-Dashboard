@@ -6,7 +6,7 @@ from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
@@ -22,6 +22,7 @@ from app.models.transaction import TradeType as T
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.routes.ledger import background_fetch_crypto_ticker, background_fetch_ticker
+from app.services import buckets
 from app.services.books import decimal, money, signed, today
 from app.services.dashboard import (
     SYMBOL,
@@ -66,6 +67,7 @@ CATEGORIES = {
 
 class Command(BaseModel):
     op: Literal[
+        "bucket",
         "create",
         "edit",
         "confirm",
@@ -107,6 +109,15 @@ class Command(BaseModel):
     bubbles: bool = False
     task: int = 0
     completed: bool = False
+    action: str = ""
+    bucket: int = 0
+    position: int = Field(0, ge=0)
+    origin: int = 0
+    target: int = 0
+    icon: str = "wallet"
+    color: str = Field("#b49aff", pattern=r"^#[a-fA-F0-9]{6}$")
+    parts: list[tuple[StrictInt, StrictInt]] = Field(default_factory=list)
+    otherParts: list[tuple[StrictInt, StrictInt]] = Field(default_factory=list)
 
 
 @router.get("")
@@ -334,7 +345,9 @@ def apply(db, c, bg):
     meta = dict(state.get(key, {}))
     if c.op in ("create", "edit", "task", "goal"):
         check(c.name.strip(), "Enter a name.")
-    if c.op == "preferences":
+    if c.op == "bucket":
+        buckets.change(db, state, items, c)
+    elif c.op == "preferences":
         state["preferences"] = {"bubbles": c.bubbles, "pinned": c.pinned}
     elif c.op == "link_payment":
         check(len(items) == 1 and items[0].category == K.CREDIT_CARD, "Choose a credit card.")
@@ -375,6 +388,8 @@ def apply(db, c, bg):
                 not info.get("hidden") and can_classify(tx, tx.ledger_item),
                 "Only standalone deposits can be reclassified.",
             )
+            if c.type in ("Interest", "Dividend"):
+                info.pop("parts", None)
             info["type"] = c.type
             if c.type not in EARNED:
                 info.pop("source", None)
@@ -492,6 +507,20 @@ def apply(db, c, bg):
                 "Choose another active account.",
             )
             fund = cash_item(by_key[c.other]).id
+        if c.parts:
+            check(
+                key not in parents and c.type in EARNED | {"Deposit", "Transfer", "Withdraw"},
+                "Invalid bucket allocation.",
+            )
+            buckets.validate_parts(
+                meta, c.parts, -c.amount if c.type in ("Transfer", "Withdraw") else c.amount, day
+            )
+        if c.otherParts:
+            check(
+                c.type == "Transfer" and c.other and c.other not in parents,
+                "Choose a receiving cash account.",
+            )
+            buckets.validate_parts(state.get(c.other, {}), c.otherParts, c.amount, day)
         if c.type in ("Buy", "Sell"):
             check(money(c.units * c.price) == c.amount, "Units and price do not match the total.")
             typ = meta.get("type") or (
@@ -526,6 +555,8 @@ def apply(db, c, bg):
                 dest = cash_item(by_key[c.other])
                 paired = record(db, dest, T.DEPOSIT, amount, 1, day)
                 paired.link_id = tx.link_id = uuid4().hex
+                if c.otherParts:
+                    state[f"tx{paired.id}"] = {"parts": c.otherParts}
         else:
             check(len(items) == 1 and items[0].category not in MARKETS, "Invalid account type.")
             item = items[0]
@@ -571,11 +602,17 @@ def apply(db, c, bg):
             tx = None
         if tx is not None:
             info = {"note": c.note}
+            if c.parts:
+                info["parts"] = c.parts
             if c.type in EARNED:
                 info["source"] = (c.source or "").strip()
             if c.type in INFLOWS:
                 info["type"] = c.type
             state["tx" + str(tx.id)] = info
         state[key] = {**meta, "checked": str(today())}
+    if c.op in ("delete", "classify", "transaction"):
+        buckets.validate_accounts(
+            db, state, by_key, {key, c.other} if c.op == "transaction" else by_key
+        )
     save_settings(db, row, state)
     return key

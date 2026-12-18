@@ -67,6 +67,7 @@ function details(withChart=true){
  info=stats([['Money in',usd(sum(flow.filter(v=>v>0)))],['Money out',usd(-sum(flow.filter(v=>v<0)))],['Net cash flow',signed(sum(flow))],[a.type==='Savings'||a.apy?'APY':'Average daily balance',a.type==='Savings'||a.apy?a.apy+'%':usd(cashAverages(a,d,0).average)]])
  }else if(a.type==='Credit card')info=cardStats(tx)
  else info=stats([[debt(a)?'Opening debt':'Original value',usd(a.opening)],['Change this period',signed(b.value-book(a,d).value)],['Tracking since',fmt(a.start)]])
+ if(cash(a))info+='<div id="accountBuckets">'+Buckets.section(a)+'</div>'
  if(inv(a)||cash(a))info+=earningsPanel([a],period,a)
  if(db.goals.some(([,id])=>id===selected))info+=block('Linked goals',goals(Infinity,selected))
  return crumbs(a)+`<small>${esc(a.bank||'Independent')} · ${esc(typeLabel(a))}${!a.include?' · Excluded from net worth':''}</small>`+(withChart?chart():'')+info+activityPanel(true)
@@ -128,7 +129,7 @@ function activityRow({e,idx}){
 }
 function eventDetails(i){
  const e=db.events[i]
- show(esc(e.type)+' '+(e.symbol||''),`<p>${fmt(e.date)} · ${esc(e.note||e.type)}</p>${e.source?'<p>Income source · '+esc(e.source)+'</p>':''}${stats([['Amount',usd(e.amount)],...(e.symbol?[['Units',num(e.units)],['Price',usd(e.price)]]:[])])}${[e.id,e.other].filter(j=>j!=null).map(j=>act(esc(A[j].name),'modal.close();nav(1,'+j+')')).join('')}<div class="removeAction">${e.type==='Payment'&&A[e.id].type==='Credit card'?act(e.statement?'Change linked statement':'Link statement','linkPayment('+i+')','link'):''}${e.canClassify?act('Edit transaction','editTransaction('+i+')','pencil'):''}${act('Delete transaction','confirmRemoval('+i+')','trash-2','danger')}</div>`)
+ show(esc(e.type)+' '+(e.symbol||''),`<p>${fmt(e.date)} · ${esc(e.note||e.type)}</p>${e.source?'<p>Income source · '+esc(e.source)+'</p>':''}${stats([['Amount',usd(e.amount)],...(e.symbol?[['Units',num(e.units)],['Price',usd(e.price)]]:[])])}${[e.id,e.other].filter(j=>j!=null).map(j=>act(esc(A[j].name),'dismissDialog();nav(1,'+j+')')).join('')}<div class="removeAction">${e.type==='Payment'&&A[e.id].type==='Credit card'?act(e.statement?'Change linked statement':'Link statement','linkPayment('+i+')','link'):''}${e.canClassify?act('Edit transaction','editTransaction('+i+')','pencil'):''}${act('Delete transaction','confirmRemoval('+i+')','trash-2','danger')}</div>`)
 }
 function confirmRemoval(i){
  const e=db.events[i]
@@ -141,7 +142,7 @@ function goals(limit=100,id=-1){return db.goals.map(([n,i,m,ic],k)=>{
  return id>=0&&id!==i?'':button('goal('+k+')',tile(ic,tone(k))+`<span>${esc(n)}<small>${liveValue('goal:'+k,usd(v,0))} of ${usd(m,0)}</small><div class="track"><div style="width:${Math.min(100,v/m*100)}%;background:${tone(k)}"></div></div></span>${liveValue('progress:'+k,Math.round(v/m*100)+'%')}`,esc(n),'line')
  }).filter(Boolean).slice(0,limit).join('')||empty('No linked goals.')
 }
-function goal(k){let [n,i,m]=db.goals[k];show(esc(n),`<p>${usd(Math.max(0,m-book(A[i]).value))} remaining</p>${act(esc(A[i].name),'modal.close();nav(1,'+i+')','wallet','primary')}`)}
+function goal(k){let [n,i,m]=db.goals[k];show(esc(n),`<p>${usd(Math.max(0,m-book(A[i]).value))} remaining</p>${act(esc(A[i].name),'dismissDialog();nav(1,'+i+')','wallet','primary')}`)}
 function upcoming(){
  return block('Upcoming',reminders().map(a=>button('confirmCurrent('+a.id+')',tile('clock',tones[4])+`<span>Review ${esc(a.name)}<small>Last checked ${age(a.checked)} days ago</small></span>Review`,'Review '+esc(a.name),'line')).join('')+db.tasks.map(([n,d,done],k)=>button(`commit({op:'complete',task:${db.tasks[k][3]},completed:${!done}},'Task updated')`,tile(done?'circle-check':'circle',tones[2])+`<span>${esc(n)}<small>${fmt(ago(-d))}</small></span>${done?'Completed':'Mark done'}`,esc(n),'line')).join(''),act('Add task',"plan(false)",'plus'))
 }
@@ -154,7 +155,7 @@ function confirmCurrent(id){
  const a=A[id]
  show('Review balance',`<div class="balanceSheet"><div class="row">${tile(glyph(a),tone(id))}<div>${esc(a.name)}<small>${esc(a.bank||typeLabel(a))}</small></div></div>
  <strong>${usd(book(a).value)}</strong><small>Last checked ${fmt(a.checked)}</small></div>
- <div class="reviewActions">${act('Confirm balance',`commit({op:'confirm',key:A[${id}].key},'Balance confirmed')`,'check','primary')}${act(inv(a)?'Review holdings':'Update balance',inv(a)?`modal.close();nav(1,${id})`:`updateBalance(${id})`,'pencil','outline')}</div>`)
+ <div class="reviewActions">${act('Confirm balance',`commit({op:'confirm',key:A[${id}].key},'Balance confirmed')`,'check','primary')}${act(inv(a)?'Review holdings':'Update balance',inv(a)?`dismissDialog();nav(1,${id})`:`updateBalance(${id})`,'pencil','outline')}</div>`)
 }
 function updateBalance(id){
  const a=A[id],before=book(a).value
