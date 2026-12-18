@@ -189,10 +189,10 @@ function deleteFinancialAccount(id){
  commit({op:'delete_account',key:A[id].key},'Account deleted')
 }
 function plan(isGoal){
- if(isGoal&&!live().some(a=>!debt(a)))return create()
- drawer(isGoal?'New goal':'New task',input('Name','name','','text','maxlength="40" required')+(isGoal?pick('Track balance of','account',accountOptions(live().filter(a=>!debt(a))),2,'required')+money('Target ($)','amount','',1)+dateField('Target date',ago(-365),true):dateField('Due date',TODAY,true)),'Save',d=>{
+ if(isGoal)return Goals.edit()
+ drawer('New task',input('Name','name','','text','maxlength="40" required')+dateField('Due date',TODAY,true),'Save',d=>{
  if(!d.name.trim())throw Error('Enter a name.')
- commit({op:isGoal?'goal':'task',key:A[d.account]?.key||'',amount:+d.amount||0,name:d.name.trim(),day:d.date},'Saved')
+ commit({op:'task',name:d.name.trim(),day:d.date},'Saved')
  })
 }
 document.onkeydown=e=>{if(!modal.open&&(e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();quick()}}

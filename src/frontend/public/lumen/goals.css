@@ -1,0 +1,31 @@
+.gTabs{display:flex;gap:clamp(14px,3vw,40px);border-bottom:1px solid var(--line);margin:14px 0 28px;overflow:auto}
+.gTabs button{padding:14px 0 16px;border-radius:0;border-bottom:2px solid transparent;color:var(--mute);font-weight:500}
+.gTabs button[aria-pressed=true]{border-color:var(--purple);color:#eeeaff}
+.gTabs span{font-size:.78rem;color:var(--purple)}
+.gGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.gCard{display:block;text-align:left;padding:clamp(18px,2.3vw,32px);border-radius:19px;border:1px solid var(--line);background:#ffffff08;color:#faf9ff;transition:background .2s}
+.gCard:hover{background:#ffffff0e}
+.gCard>.between>svg{width:18px;color:var(--mute);flex:none}
+.gIdentity{display:flex;align-items:center;gap:14px;overflow-wrap:anywhere}
+.gIdentity b{font-size:1.06rem;font-weight:540}
+.gIdentity small{display:block;margin-top:5px}
+.gNumbers{margin-top:28px;flex-wrap:wrap;gap:6px}
+.gNumbers strong{font:440 clamp(1.85rem,3vw,2.7rem) News,Georgia,serif;letter-spacing:-.04em;margin-right:5px}
+.gNumbers b{color:var(--gc);font-weight:550;font-size:1rem}
+.gMeter{display:block;width:100%;height:6px;border-radius:8px;margin-top:13px;background:#ffffff12;overflow:hidden}
+.gMeter i{display:block;height:100%;border-radius:8px;background:var(--gc)}
+.gMeta{margin-top:15px;flex-wrap:wrap;gap:5px}
+.gCard small{color:var(--mute);font-size:.84rem}
+.gDetail{margin-top:14px;overflow-wrap:anywhere}
+.gPlot{display:block;width:100%;color:var(--gc);margin:25px 0 8px}
+.gPlot+.between{margin-bottom:20px}
+.gInfo{padding:15px 0;border-bottom:1px solid var(--line)}
+.gControls{margin:24px 0}
+.gControls>.primary{width:100%;margin-top:14px}
+#gLinks{margin-bottom:20px;border-block:1px solid var(--line);padding:8px 0}
+#gLinks .check{padding:9px 0;margin:0}
+#gLinks .gChild{padding-left:28px;color:var(--mute)}
+@media(max-width:800px){.gGrid{grid-template-columns:1fr}.gTabs button{font-size:.8rem;gap:4px}.gTabs{justify-content:space-between;gap:10px}}
+@media(max-width:410px){.gTabs span{display:none}}
+.drawer.account-settings-drawer>.gDetail{flex:1;min-height:0;overflow-y:auto;padding:0 4px}
+.drawer.account-settings-drawer:has(.gDetail) h2,dialog:has(.reviewActions) strong{overflow-wrap:anywhere;min-width:0}

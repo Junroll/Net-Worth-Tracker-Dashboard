@@ -1,15 +1,21 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime, Enum, ForeignKey
-from sqlalchemy.sql import func
 import enum
+
+from sqlalchemy import JSON, Column, DateTime, Enum, Float, ForeignKey, Integer, String
+from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+
 from app.database import Base
+
 
 class GoalType(str, enum.Enum):
     TARGET_BALANCE = "TARGET_BALANCE"
     LIABILITY_PAYDOWN = "LIABILITY_PAYDOWN"
 
+
 class TermLength(str, enum.Enum):
     SHORT_TERM = "SHORT_TERM"
     LONG_TERM = "LONG_TERM"
+
 
 class Goal(Base):
     __tablename__ = "goals"
@@ -28,3 +34,16 @@ class Goal(Base):
 
     created_at = Column(DateTime(timezone=True), default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now(), default=func.now())
+
+    tracking = relationship("GoalTracking", uselist=False, cascade="all, delete-orphan")
+
+
+class GoalTracking(Base):
+    """Optional dashboard metadata. Existing goals require no destructive migration."""
+
+    __tablename__ = "goal_tracking"
+
+    goal_id = Column(Integer, ForeignKey("goals.id", ondelete="CASCADE"), primary_key=True)
+    data = Column(JSON, nullable=False, default=dict)
+    revision = Column(Integer, nullable=False, default=1)
+    __mapper_args__ = {"version_id_col": revision}

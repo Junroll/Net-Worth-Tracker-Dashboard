@@ -283,7 +283,7 @@ function render(){
   if(selected>=0&&!orbit.includes(A[selected]))orbit[4]=A[selected]
   if(period<2&&!shortRanges())period=2
  }
- targets.splice(0,targets.length,...db.goals.slice(0,3).map(([n,i,m,ic])=>[esc(n),book(A[i]).value,m,ic]))
+ targets.splice(0,targets.length,...Goals.featured().slice(0,3).map(({g,v})=>[esc(g.name),v,g.target,g.icon]))
  shell()
  const html=bubble?sea():ticker?security():selected>=0?details():[overview,directory,investments,activityPage,goalPage][page]()
  $('#app').innerHTML=`<main style="--accent:${selected<0?'#af99ff':tone(selected)}">${html}<footer>Lumen &nbsp; · &nbsp; ${fmt(TODAY)}</footer></main>`

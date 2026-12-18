@@ -8,12 +8,12 @@ from fastapi import HTTPException
 from sqlalchemy import func
 
 from app.models.account import Account
-from app.models.goal import Goal, GoalType
 from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as K
 from app.models.scheduled_task import ScheduledTask
 from app.models.setting import UserSettings
 from app.models.transaction import TradeType
+from app.services import goal_tracking
 from app.services.books import history_for, money, today
 from app.services.intraday import intraday
 from app.services.portfolio import CASH, MARKETS, positions
@@ -219,14 +219,7 @@ def snapshot(db):
         for s, dt, price in quote_series(db, kind, tickers):
             prices[s].append([stamp(dt), price])
             latest = max(latest or dt, dt)
-    goals = []
-    for g in db.query(Goal).filter_by(user_id=USER).order_by(Goal.id):
-        if (
-            g.linked_item_id in ids
-            and g.goal_type == GoalType.TARGET_BALANCE
-            and g.target_amount > 0
-        ):
-            goals.append([g.title, ids[g.linked_item_id], g.target_amount, "target"])
+    goals = goal_tracking.rows(db, USER, groups_by_key)
     tasks = [
         [t.title, (t.next_due.date() - today()).days, t.completed, t.id]
         for t in db.query(ScheduledTask).filter_by(user_id=USER).order_by(ScheduledTask.next_due)

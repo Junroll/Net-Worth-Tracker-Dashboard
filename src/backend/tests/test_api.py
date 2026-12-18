@@ -642,3 +642,110 @@ def test_bucket_rejects_overdraft_and_invalid_split_atomically(api):
     post(409, op="delete", key=events[0]["key"])
     post(op="transaction", key=key, type="Interest", amount=1)
     assert len(client.get("/api/dashboard").json()["events"]) == 2
+
+
+def test_goal_tracking_lifecycle(api):
+    client, session = api
+
+    def goal(action, previous=None, status=200, **fields):
+        payload = dict(action=action, **fields)
+        if previous:
+            payload.update(id=previous["id"], revision=previous["revision"])
+        res = client.post("/api/dashboard/goals", json=payload)
+        assert res.status_code == status, res.text
+        session.expire_all()
+        return res.json()
+
+    def read():
+        return client.get("/api/dashboard").json()
+
+    def write(**data):
+        res = client.post("/api/dashboard", json=data)
+        assert res.is_success, res.text
+        return res.json()["key"]
+
+    a = write(op="create", name="Cash", type="Savings", amount=500)
+    b = write(op="create", name="Wallet", type="Physical cash", amount=10)
+    write(op="bucket", action="create", key=a, name="Travel", amount=200)
+    before = read()
+    link = a + ":1"
+    goal("save", name="Overlap", amount=300, links=[a, link], status=409)
+    goal("save", name="Missing", amount=100, links=[a + ":2"], status=409)
+    saved = goal("save", name="Trip", amount=210, links=[link, b], priority=0, pace=25)
+    assert saved["first"] == before["today"]
+    record = read()["goals"][0]
+    assert record["due"] is None and record["links"] == [link, b]
+    assert record["p"] == 0 and record["pace"] == 25
+    for payload in [dict(op="delete_account", key=b),
+                    dict(op="bucket", key=a, action="delete", bucket=1)]:
+        assert client.post("/api/dashboard", json=payload).status_code == 409
+    write(op="bucket", action="move", key=a, origin=1, target=0, amount=10)
+    goal("fulfill", saved, status=409)
+    assert read()["goals"][0]["first"] == saved["first"]
+    write(op="bucket", action="move", key=a, origin=0, target=1, amount=10)
+    finished = goal("fulfill", saved)
+    assert read()["goals"][0]["frozen"] == 210
+    goal("delete", saved, status=409)
+    archived = goal("archive", finished)
+    assert read()["goals"][0]["archived"]
+    restored = goal("restore", archived)
+    assert not read()["goals"][0]["archived"]
+    goal("delete", restored)
+    after = read()
+    assert after["goals"] == []
+    assert after["events"] == before["events"]
+    assert after["accounts"][0]["buckets"]["items"] == before["accounts"][0]["buckets"]["items"]
+
+
+def test_manual_goal_years_and_legacy_metrics(api):
+    from app.models.goal import Goal, GoalTracking, GoalType, TermLength
+    from app.services.books import today
+
+    client, session = api
+    for metric in ["NET_WORTH", "TOTAL_INVESTMENTS", "TOTAL_ASSETS", "UNKNOWN"]:
+        session.add(Goal(user_id=1, goal_type=GoalType.TARGET_BALANCE, title=metric,
+                         term_length=TermLength.LONG_TERM, linked_metric=metric,
+                         target_amount=500, target_date=datetime(2030, 1, 1)))
+    session.commit()
+
+    def read():
+        return client.get("/api/dashboard").json()["goals"]
+
+    assert [x["kind"] for x in read()] == ["worth", "invest", "assets", "review"]
+    assert session.query(GoalTracking).count() == 0
+    url = "/api/dashboard/goals"
+    payload = dict(action="save", name="Annual", kind="manual", annual=True, amount=100)
+    g = client.post(url, json=payload).json()
+    for amount, day in [(100, f"{today().year - 1}-12-31"), (20, str(today()))]:
+        result = client.post(url, json=dict(action="add", amount=amount, day=day,
+                                             id=g["id"], revision=g["revision"]))
+        assert result.is_success, result.text
+        g = result.json()
+    assert not g["first"] and len(read()[-1]["entries"]) == 2
+    payload.update(id=g["id"], revision=g["revision"], amount=20, name="Updated")
+    g = client.post(url, json=payload).json()
+    assert g["first"] == str(today()) and read()[-1]["name"] == "Updated"
+    assert client.delete("/api/goals/" + str(g["id"])).is_success
+    assert session.query(GoalTracking).count() == 0
+    assert len(read()) == 4
+
+
+def test_observed_goal_survives_balance_drop(api):
+    client, _ = api
+    url = "/api/dashboard"
+    account = client.post(url, json=dict(op="create", type="Savings", name="Cash", amount=100))
+    key = account.json()["key"]
+    goal = client.post(url + "/goals", json=dict(action="save", kind="worth", name="Worth",
+                                                amount=150)).json()
+    assert not goal["first"]
+    for kind in ("Deposit", "Withdraw"):
+        result = client.post(url, json=dict(op="transaction", key=key, type=kind, amount=50))
+        assert result.is_success
+        if kind == "Deposit":
+            response = client.post(url + "/goals", json=dict(action="observe", id=goal["id"],
+                                                              revision=goal["revision"]))
+            assert response.is_success and response.json()["first"]
+    snapshot = client.get(url).json()
+    assert snapshot["goals"][0]["first"] == snapshot["today"]
+    assert not snapshot["goals"][0]["fulfilled"]
+    assert len(snapshot["events"]) == 3

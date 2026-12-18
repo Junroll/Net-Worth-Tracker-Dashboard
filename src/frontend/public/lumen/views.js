@@ -20,7 +20,7 @@ function chartSettings(){show('Chart series','<p>Net worth stays visible in lave
 function toggleSeries(k,v){extras=v?[...extras,k]:extras.filter(n=>n!==k);try{localStorage.setItem('lumen.series',JSON.stringify(extras))}catch{}draw()}
 function overview(withChart=true){
  let total=totalAt(0,'Assets'),deb=totalAt(0,'Liabilities'),invested=sum(combined(included().filter(inv)).map(r=>r.value)),available=sum(included().filter(a=>cash(a)||inv(a)).map(a=>book(a).funds))
- return (withChart?chart():'')+stats([['Total assets',usd(total)],['Total liabilities',usd(deb)],['Available cash',usd(available)],['Invested',usd(invested)]])+accountRail()+allocation()+wealth()+`<div class="lower">${activityPanel()}${block('Savings goals',goals(3),act('View goals','nav(4)'))}</div>`+upcoming()
+ return (withChart?chart():'')+stats([['Total assets',usd(total)],['Total liabilities',usd(deb)],['Available cash',usd(available)],['Invested',usd(invested)]])+accountRail()+allocation()+wealth()+`<div class="lower">${activityPanel()}${block('Goals',goals(3)||empty('No active goals.'),act('View goals','nav(4)'))}</div>`+upcoming()
 }
 function card(a){
  let j=a.id
@@ -69,7 +69,7 @@ function details(withChart=true){
  else info=stats([[debt(a)?'Opening debt':'Original value',usd(a.opening)],['Change this period',signed(b.value-book(a,d).value)],['Tracking since',fmt(a.start)]])
  if(cash(a))info+='<div id="accountBuckets">'+Buckets.section(a)+'</div>'
  if(inv(a)||cash(a))info+=earningsPanel([a],period,a)
- if(db.goals.some(([,id])=>id===selected))info+=block('Linked goals',goals(Infinity,selected))
+ info+='<div id="linkedGoals">'+linkedGoals()+'</div>'
  return crumbs(a)+`<small>${esc(a.bank||'Independent')} · ${esc(typeLabel(a))}${!a.include?' · Excluded from net worth':''}</small>`+(withChart?chart():'')+info+activityPanel(true)
 }
 function tradeIcon(id,s){
@@ -137,16 +137,17 @@ function confirmRemoval(i){
  show('Delete transaction?',`<p>${esc(e.type)} ${esc(e.symbol||'')} · ${usd(e.amount)} · ${fmt(e.date)}</p><p>This removes the entry from ${linked.join(' and ')} and recalculates balances and history. This cannot be undone.</p><div role="alert"></div><div class="reviewActions">${act('Cancel','eventDetails('+i+')','x') }${act('Delete','removeEntry('+i+')','trash-2','danger')}</div>`)
 }
 function removeEntry(i){commit({op:'delete',key:db.events[i].key},'Transaction deleted')}
-function goals(limit=100,id=-1){return db.goals.map(([n,i,m,ic],k)=>{
- let v=book(A[i]).value
- return id>=0&&id!==i?'':button('goal('+k+')',tile(ic,tone(k))+`<span>${esc(n)}<small>${liveValue('goal:'+k,usd(v,0))} of ${usd(m,0)}</small><div class="track"><div style="width:${Math.min(100,v/m*100)}%;background:${tone(k)}"></div></div></span>${liveValue('progress:'+k,Math.round(v/m*100)+'%')}`,esc(n),'line')
- }).filter(Boolean).slice(0,limit).join('')||empty('No linked goals.')
+function linkedGoals(){
+ const rows=goals(Infinity,selected)
+ return rows?block('Linked goals',rows):''
 }
-function goal(k){let [n,i,m]=db.goals[k];show(esc(n),`<p>${usd(Math.max(0,m-book(A[i]).value))} remaining</p>${act(esc(A[i].name),'dismissDialog();nav(1,'+i+')','wallet','primary')}`)}
+function refreshLinkedGoals(){
+ const root=$('#linkedGoals')
+ if(root){root.innerHTML=linkedGoals();paint()}
+}
 function upcoming(){
  return block('Upcoming',reminders().map(a=>button('confirmCurrent('+a.id+')',tile('clock',tones[4])+`<span>Review ${esc(a.name)}<small>Last checked ${age(a.checked)} days ago</small></span>Review`,'Review '+esc(a.name),'line')).join('')+db.tasks.map(([n,d,done],k)=>button(`commit({op:'complete',task:${db.tasks[k][3]},completed:${!done}},'Task updated')`,tile(done?'circle-check':'circle',tones[2])+`<span>${esc(n)}<small>${fmt(ago(-d))}</small></span>${done?'Completed':'Mark done'}`,esc(n),'line')).join(''),act('Add task',"plan(false)",'plus'))
 }
-function goalPage(){return heading('Goals','Savings progress and reminders',act('New goal','plan(true)','plus','primary'))+goals()+upcoming()}
 function alerts(){
  const list=reminders()
  return list.length?`<div class="notices">${list.map(a=>button('this.closest(\'[popover]\').hidePopover();confirmCurrent('+a.id+')',tile('clock',tone(a.id))+`<span>Review ${esc(a.name)}<small>Last checked ${age(a.checked)} days ago</small></span>`,'Review '+esc(a.name),'line')).join('')}</div>`:empty('All balances are up to date.')

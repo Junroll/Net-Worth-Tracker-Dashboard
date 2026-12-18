@@ -6,12 +6,12 @@ import vm from 'node:vm'
 function dashboard(){
  const context=vm.createContext({lucide:{createIcons(){}},document:{querySelector:()=>null},window:{},matchMedia:()=>({matches:false})})
  const run=s=>vm.runInContext(s,context)
- for(const file of ['model','accounts','app','earnings','views','markets','history','buckets','api']){
+ for(const file of ['model','accounts','app','earnings','views','markets','history','buckets','goals','api']){
   run(readFileSync(new URL('../public/lumen/'+file+'.js',import.meta.url),'utf8'))
  }
  run(`install({today:'2026-12-16',accounts:['Savings','Brokerage','Roth IRA','Crypto','Checking'].map((type,id)=>({
-  id,name:type,type,include:id!==4,start:'2026-01-01',opening:1000,stocks:{},marks:[],apy:4
- })),prices:{},quotes:{},goals:[['College',0,2000,'target'],['Retirement',2,5000,'target']],events:[
+  id,key:'i'+id,name:type,type,include:id!==4,start:'2026-01-01',opening:1000,stocks:{},marks:[],apy:4
+ })),prices:{},quotes:{},goals:['College','Retirement'].map((name,id)=>({id,name,kind:'links',links:['i'+id*2],target:5000,p:1,icon:'target',color:id})),events:[
   {id:0,date:'2026-11-16',type:'Interest',amount:5},
   {id:0,date:'2026-12-02',type:'Deposit',amount:300},
   {id:0,date:'2026-12-16',type:'Interest',amount:3},
@@ -309,4 +309,21 @@ test('bucket disclosure survives rerenders and reloads independently per account
  run('Reloaded.toggle(disclosure)')
  assert.equal(run('panel.hidden'),false)
  assert.match(run('Reloaded.section(A[0])'),/aria-expanded="true"/)
+})
+
+test('goals follow stable account and bucket keys and retain previous achievement',()=>{
+ const run=dashboard()
+ run(`A[0].buckets={items:[{key:1,name:'Trip'}],moves:[{date:TODAY,from:0,to:1,amount:12345}]}
+ db.goals=[{id:10,name:'Linked',links:['i0:1','i4'],kind:'links',first:TODAY,target:2000,color:1,p:0,icon:'target'},
+ {id:11,name:'Invested',links:[],kind:'invest',target:5000,color:2,p:1,icon:'target'},
+ {id:12,name:'Annual',links:[],kind:'manual',target:300,annual:true,color:3,p:2,icon:'target',
+ entries:[{date:'2025-12-31',amount:150},{date:TODAY,amount:50}]}]
+ Goals.install()`)
+ assert.equal(run('Goals.featured()[0].v'),1143.45)
+ assert.equal(run('Goals.featured()[1].v'),3006)
+ assert.equal(run('Goals.featured()[2].v'),50)
+ assert.match(run('goalPage()'),/Previously achieved/)
+ assert.match(run('goals(3,4)'),/Linked/)
+ assert.doesNotMatch(run('goals(3,1)'),/Linked/)
+ assert.equal(run('db.goals[0].frozen=2020;db.goals[0].fulfilled=TODAY;Goals.featured().length'),2)
 })

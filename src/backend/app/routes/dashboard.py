@@ -9,12 +9,13 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, StrictInt
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.database import get_db
 from app.models.account import Account
 from app.models.crypto import CryptoHistory
 from app.models.equity import EquityHistory
-from app.models.goal import Goal, GoalType, TermLength
+from app.models.goal import Goal, GoalTracking, GoalType, TermLength
 from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as K
 from app.models.scheduled_task import RecurrenceType, ScheduledTask
@@ -22,7 +23,7 @@ from app.models.transaction import TradeType as T
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.routes.ledger import background_fetch_crypto_ticker, background_fetch_ticker
-from app.services import buckets
+from app.services import buckets, goal_tracking
 from app.services.books import decimal, money, signed, today
 from app.services.dashboard import (
     SYMBOL,
@@ -320,6 +321,29 @@ def erase(db, state, by_key, key):
     raise HTTPException(404, "Transaction unavailable.")
 
 
+@router.post("/goals")
+def update_goal(c: goal_tracking.GoalCommand, db: Session = Depends(get_db)):
+    try:
+        if not db.get(User, USER):
+            db.add(User(id=USER))
+            db.flush()
+        _, state = settings(db)
+        _, accounts = groups(db)
+        goal_id = goal_tracking.change(db, c, USER, accounts, state)
+        db.flush()
+        tracked = db.get(GoalTracking, goal_id) if c.action != "delete" else None
+        revision = tracked.revision if tracked else 0
+        first = tracked.data.get("first") if tracked else None
+        db.commit()
+        return {"id": goal_id, "revision": revision, "first": first}
+    except StaleDataError as exc:
+        db.rollback()
+        raise HTTPException(409, "Goal changed. Refresh and try again.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
 @router.post("")
 def write(c: Command, bg: BackgroundTasks, db: Session = Depends(get_db)):
     try:
@@ -346,6 +370,8 @@ def apply(db, c, bg):
     if c.op in ("create", "edit", "task", "goal"):
         check(c.name.strip(), "Enter a name.")
     if c.op == "bucket":
+        if c.action == "delete" and c.bucket:
+            goal_tracking.guard_removal(db, USER, by_key, key, c.bucket)
         buckets.change(db, state, items, c)
     elif c.op == "preferences":
         state["preferences"] = {"bubbles": c.bubbles, "pinned": c.pinned}
@@ -399,6 +425,7 @@ def apply(db, c, bg):
     elif c.op == "delete":
         erase(db, state, by_key, key)
     elif c.op == "delete_account":
+        goal_tracking.guard_removal(db, USER, by_key, key)
         erase_account(db, state, key, items, parents.get(key))
     elif c.op == "task":
         db.add(

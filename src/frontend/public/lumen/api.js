@@ -1,7 +1,7 @@
 let writing=false,revision=0
-async function request(payload,since){
+async function request(payload,since,path=''){
  const query=since?'?since_quotes='+encodeURIComponent(since):''
- const res=await fetch('/api/dashboard'+query,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{cache:'no-store'})
+ const res=await fetch('/api/dashboard'+path+query,payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{cache:'no-store'})
  if(res.status===204)return null
  if(!res.ok){
   const detail=(await res.json().catch(()=>({}))).detail
@@ -20,6 +20,7 @@ function install(data){
   for(const e of a.history)e.daysAgo=age(e.date)
  }
  for(const series of Object.values(db.prices))for(const row of series)row[0]=age(row[0])
+ if(data.goals)Goals.install()
 }
 function failure(error){
  const alert=modal.open&&modal.querySelector('[role=alert]')
@@ -32,7 +33,14 @@ async function commit(payload,message,destination){
  const key=A[selected]?.key,submit=modal.querySelector('.end button')
  if(submit)submit.disabled=true
  try{
-  const result=await request(payload)
+  const tracking=payload.op==='trackGoal'
+  if(tracking&&payload.id){
+   const g=db.goals.find(x=>x.id===payload.id)
+   if(!g)throw Error('Goal unavailable.')
+   await g.pending
+   payload.revision=g.revision
+  }
+  const result=await request(payload,null,tracking?'/goals':'')
   let fresh
   try{fresh=await request()}catch{
    dismissDialog();throw Error('Change saved. Reload to get the updated ledger before continuing.')
@@ -40,12 +48,13 @@ async function commit(payload,message,destination){
   historyState.picks=null
   install(fresh)
   selected=A.findIndex(a=>a.key===key)
+  if(tracking)Goals.afterSave(result.id)
   if(payload.op==='create')destination=result.key
   if(ticker&&!Object.hasOwn(db.quotes,ticker))ticker=''
   if(payload.op==='delete_account'){dismissDialog();nav(1);notifySaved(message);return}
-  if(payload.op==='bucket'){dismissDialog();Buckets.refresh();notifySaved(message);return}
+  if(payload.op==='bucket'){dismissDialog();Buckets.refresh();refreshLinkedGoals();notifySaved(message);return}
   done(message,destination?A.findIndex(a=>a.key===destination):null)
-  if(['goal','task'].includes(payload.op))nav(4)
+  if(tracking&&payload.action==='save'&&!payload.id&&page!==4)nav(4)
  }catch(err){failure(err)}
  finally{writing=false;if(submit)submit.disabled=false}
 }
