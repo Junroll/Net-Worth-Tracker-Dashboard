@@ -40,13 +40,31 @@ const Buckets=(()=>{
   }).join('')
   return `<div class="bkDisc"><svg viewBox="0 0 220 220" aria-hidden="true"><circle cx="110" cy="110" r="84" stroke="#ffffff12" stroke-width="34" fill="none"/>${slices}</svg>${hole?`<div><small>${interactive?'After':'Balance'}</small><strong>${moneyText(total)}</strong></div>`:''}</div>`
  }
+ const collapsed=new Map()
+ const storageKey=key=>'lumen.buckets.collapsed.'+key
+ function isCollapsed(key){
+  if(!collapsed.has(key)){
+   try{collapsed.set(key,localStorage.getItem(storageKey(key))==='1')}catch{}
+  }
+  return collapsed.get(key)===true
+ }
+ function toggle(button){
+  const panel=document.getElementById(button.getAttribute('aria-controls'))
+  const key=button.dataset.account
+  panel.hidden=!panel.hidden
+  button.setAttribute('aria-expanded',String(!panel.hidden))
+  collapsed.set(key,panel.hidden)
+  try{localStorage.setItem(storageKey(key),panel.hidden?'1':'0')}catch{}
+ }
  function section(a){
   if(!eligible(a))return ''
   if(!active(a).length&&!state(a).items.length)return '<div class="bkStart">'+btn(icon('plus')+' Create bucket','edit('+a.id+')')+'</div>'
   const values=allocations(a),total=cents(book(a).funds)
   const rows=items(a).map(b=>btn(badge(b)+`<span>${esc(b.name)}</span><small>${total?(100*values.get(b.key)/total).toFixed(1):0}%</small><strong>${moneyText(values.get(b.key))}</strong>`+icon('chevron-right'),`history(${a.id},${b.key})`,'bkRow')).join('')
   const past=state(a).items.filter(b=>b.closed)
-  return block('Buckets',`<div class="bkPanel"><div>${chart(a,values)}</div><div>${rows}${past.length?'<details><summary>Archived buckets</summary>'+past.map(b=>btn(esc(b.name),'history('+a.id+','+b.key+')')).join('')+'</details>':''}</div></div>`,`<div class="row">${active(a).length?btn(icon('arrow-left-right')+' Move funds','transfer('+a.id+')'):''}${btn(icon('plus')+' New bucket','edit('+a.id+')')}</div>`)
+  const hidden=isCollapsed(a.key)
+  const heading=`<button type="button" class="bkToggle" data-account="${esc(a.key)}" aria-expanded="${!hidden}" aria-controls="bucketPanel" onclick="Buckets.toggle(this)">Buckets${icon('chevron-down')}</button>`
+  return block(heading,`<div id="bucketPanel" class="bkPanel" ${hidden?'hidden':''}><div>${chart(a,values)}</div><div>${rows}${past.length?'<details><summary>Archived buckets</summary>'+past.map(b=>btn(esc(b.name),'history('+a.id+','+b.key+')')).join('')+'</details>':''}</div></div>`,`<div class="row">${active(a).length?btn(icon('arrow-left-right')+' Move funds','transfer('+a.id+')'):''}${btn(icon('plus')+' New bucket','edit('+a.id+')')}</div>`)
  }
  function edit(id,key){
   const a=A[id],s=state(a),b=get(a,key),i=s.items.length
@@ -241,7 +259,7 @@ const Buckets=(()=>{
   const root=$('#accountBuckets')
   if(root&&A[selected]){root.innerHTML=section(A[selected]);paint()}
  }
- return {refresh,section,edit,history,transfer,archive,mount,attach,allocations,
+ return {refresh,toggle,section,edit,history,transfer,archive,mount,attach,allocations,
   remove,choose,resetMove,
   split(side){const draft=drafts[side];draft.split=!draft.split;draft.parts=new Map([[draft.key,0]]);draft.percent=false;update(draft)},
   unit(side,p){const draft=drafts[side];if(draft.percent===p)return;draft.percent=p;draft.parts.forEach((v,k)=>draft.parts.set(k,0));update(draft)},

@@ -69,3 +69,10 @@
 @media(prefers-reduced-motion:reduce){.drawer[open]{animation:none}}
 
 .bucketEntry strong{overflow-wrap:anywhere}
+.bkPanel[hidden]{display:none}
+.bkToggle{font:inherit;letter-spacing:inherit;color:inherit;padding:0;min-height:36px}
+.bkToggle svg{width:18px;height:18px;color:var(--mute)}
+.bkToggle:hover svg,.bkToggle:focus-visible svg{color:var(--purple)}
+.bkToggle[aria-expanded=true] svg{transform:rotate(180deg)}
+@media(prefers-reduced-motion:no-preference){.bkToggle svg{transition:transform .18s ease}}
+#accountBuckets section:has(.bkPanel[hidden])>.between{margin-bottom:0}

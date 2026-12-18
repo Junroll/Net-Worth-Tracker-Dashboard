@@ -286,3 +286,27 @@ test('transfer allocations are account-specific and interest stays unallocated',
  assert.match(run('Buckets.section(A[0])'),/Travel/)
  assert.equal(run('Buckets.section(A[1])'),'')
 })
+
+test('bucket disclosure survives rerenders and reloads independently per account',()=>{
+ const run=dashboard()
+ run(`const prefs=new Map()
+ const localStorage={getItem:k=>prefs.get(k),setItem:(k,v)=>prefs.set(k,v)}
+ const panel={hidden:false}
+ document.getElementById=id=>id==='bucketPanel'?panel:null
+ const disclosure={dataset:{account:'i42'},getAttribute:()=> 'bucketPanel',setAttribute(k,v){this[k]=v}}
+ for(const a of [A[0],A[4]]){
+  a.key=a.id?'i43':'i42'
+  a.buckets={items:[{key:1,name:'Trip',color:'#abcdef',icon:'plane'}],moves:[]}
+ }`)
+ assert.match(run('Buckets.section(A[0])'),/aria-expanded="true"/)
+ run('Buckets.toggle(disclosure)')
+ assert.equal(run('panel.hidden'),true)
+ assert.equal(run("disclosure['aria-expanded']"),'false')
+ assert.match(run('Buckets.section(A[0])'),/class="bkPanel" hidden/)
+ assert.match(run('Buckets.section(A[4])'),/aria-expanded="true"/)
+ run(readFileSync(new URL('../public/lumen/buckets.js',import.meta.url),'utf8').replace('const Buckets=', 'const Reloaded='))
+ assert.match(run('Reloaded.section(A[0])'),/aria-expanded="false"/)
+ run('Reloaded.toggle(disclosure)')
+ assert.equal(run('panel.hidden'),false)
+ assert.match(run('Reloaded.section(A[0])'),/aria-expanded="true"/)
+})

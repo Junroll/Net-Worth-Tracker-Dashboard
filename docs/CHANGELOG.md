@@ -11,6 +11,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.10.1] - 2026-12-18
+
+- Collapse the bucket chart and list from the Buckets heading. Remember each account’s preference in this browser while keeping Move funds and New bucket available.
+
 ## [2.10.0] - 2026-12-18
 
 - Add persistent buckets to cash accounts with customizable names, colors, icons, ordering, balance charts and allocation history. Existing balances and interest start in Unallocated.
