@@ -11,6 +11,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.11.1] - 2026-12-18
+
+- Show the target date beside the priority on goal cards, including annual deadlines. Keep the monthly amount or status visible.
+
 ## [2.11.0] - 2026-12-18
 
 - Give Goals its own page with priority ordering and Active, Achieved, Fulfilled and Archived views. Keep task reminders on Overview.

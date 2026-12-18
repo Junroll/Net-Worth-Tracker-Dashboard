@@ -327,3 +327,10 @@ test('goals follow stable account and bucket keys and retain previous achievemen
  assert.doesNotMatch(run('goals(3,1)'),/Linked/)
  assert.equal(run('db.goals[0].frozen=2020;db.goals[0].fulfilled=TODAY;Goals.featured().length'),2)
 })
+
+test('goal cards show dates alongside priority without losing the monthly amount',()=>{
+ const run=dashboard()
+ assert.match(run('goalPage()'),/No target date/)
+ assert.match(run("db.goals[0].due='2035-10-01';goalPage()"),/Important · Target Oct 1, 2035<\/small><small>.*?\/ mo needed/)
+ assert.match(run("db.goals[0].annual=true;goalPage()"),/Target Dec 31, 2026/)
+})

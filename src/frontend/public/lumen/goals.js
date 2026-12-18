@@ -64,7 +64,7 @@ const Goals=(()=>{
   return `<button class="gCard" style="--gc:${tint(i)}" onclick="Goals.open(${i})">
   <span class="between"><span class="gIdentity">${tile(g.icon,tint(i))}<span><b>${esc(g.name)}</b><small>${esc(description(g))}</small></span></span>${icon('chevron-right')}</span>
   <span class="between gNumbers"><span><strong>${liveValue('goal:'+g.id,cashText(v))}</strong> <small>of ${cashText(g.target)}</small></span><b>${liveValue('progress:'+g.id,Math.floor(pct)+'%')}</b></span>${meter(pct)}
-  <span class="between gMeta"><small>${priorities[g.p]}</small><small>${note}</small></span></button>`
+  <span class="between gMeta"><small>${priorities[g.p]}${due?' · Target '+fmt(due):''}</small><small>${note}</small></span></button>`
  }
  function pageView(){
   const rows=entries(tab)
