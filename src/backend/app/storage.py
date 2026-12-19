@@ -1,4 +1,6 @@
-"""Database setup shared by the app and offline maintenance. Starts no jobs."""
+"""Initialize a new ledger or open the current schema before starting local jobs."""
+
+from sqlalchemy import inspect
 
 from .database import Base
 
@@ -16,17 +18,22 @@ from .models import (  # noqa: F401
     transaction,
     user,
 )
-from .models.market import migrate_prices
-from .services.card_statements import migrate_cards
 from .services.change_tracking import install_change_tracking
-from .services.migrations import migrate_transactions
-from .services.normalize import normalize
 
 
 def initialize(engine):
-    migrate_transactions(engine.url.database)
-    normalize(engine.url.database)
+    # create_all cannot upgrade existing tables. Never build an empty holdings
+    # table beside the old ledger, even on a partially upgraded database.
+    schema = inspect(engine)
+    names = set(schema.get_table_names())
+    if names & {"ledger_items", "goal_tracking"} or any(
+        set(table.columns.keys()) - {col["name"] for col in schema.get_columns(table.name)}
+        for table in Base.metadata.tables.values()
+        if table.name in names
+    ):
+        raise RuntimeError(
+            "Incompatible Lumen database. Upgrade older files with alpha.5 (cdc173b) "
+            "before opening them here. No schema changes were made."
+        )
     Base.metadata.create_all(bind=engine)
-    migrate_prices(engine)
-    migrate_cards(engine.url.database)
     install_change_tracking(engine)

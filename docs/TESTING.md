@@ -17,4 +17,10 @@ Both suites read `tests/ledger-replay.json` at the repository root. For a change
 
 Use an isolated empty database. Open each primary page, then open Constellations from Goals. Create a checking account with a 1,200 opening balance, deposit 17.50 and reload. Confirm that the overview shows 1,217.50, switch the allocation grouping and check account history. Create a bucket and change its history range. Check that Back from a delete confirmation preserves an unsaved account name. Create a linked goal and verify only selected links are checked. Open the Constellations guide and milestone editor. Load `#Bubbles` and confirm that the address changes to `#Overview` with no view switcher. Check for errors and horizontal overflow at a 390px viewport.
 
-Verify a fractional purchase funded from checking. Check that cash decreases by the rounded trade cost, both histories show the same date and reversing either entry restores both balances. Repeat with external funding and verify cash stays unchanged. For a legacy copy, compare quantities and dates before and after startup and check that a second startup creates no additional migration backup.
+Verify a fractional purchase funded from checking. Check that cash decreases by the rounded trade cost, both histories show the same date and reversing either entry restores both balances. Repeat with external funding and verify cash stays unchanged.
+
+## Desktop packaging
+
+Run `npm run desktop:build` from `src/frontend` on the target OS. The binary checks send newline-delimited dashboard requests through the same pipes as the Rust shell. They verify an empty ledger, a Unicode savings account, the opening deposit, route restrictions, shutdown and restart in a temporary directory. No portfolio symbols or credentials are needed.
+
+For an interactive check, launch the packaged application with Docker stopped in a clean test profile. Add a cash account, restart, confirm its balance and exit. Check that the local service exits with the window. Check both browser and desktop storage independently before distributing a release.

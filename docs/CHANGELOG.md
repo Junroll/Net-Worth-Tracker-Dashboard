@@ -11,6 +11,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [3.0.0-alpha.6] - 2026-12-19
+
+- Retire transaction, card, price and account upgrade helpers and automatic migration backups. Refuse incompatible older ledgers before initializing tables. Existing alpha.5 data and private backups remain in place.
+- Add native desktop package targets for macOS, Windows and Debian Linux. Verify the frozen ledger before bundling and exercise the packaged service with temporary data after packaging.
+
 ## [3.0.0-alpha.5] - 2026-12-19
 
 - Give every financial account a row and link each holding through a required foreign key. Store account type and bank on the account. Preserve dashboard keys and transaction IDs.

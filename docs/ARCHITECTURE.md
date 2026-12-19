@@ -23,7 +23,7 @@
 - The books service uses weighted-average cost for performance reporting. A sale releases proportional basis and realizes the difference between proceeds and that basis. This calculation does not identify tax lots.
 - Transaction quantities and prices use decimal arithmetic and SQLite text storage. Linked cash movements round to cents. Quotes, cached ledger values and numeric API output still use floating point.
 - Financial dates use the New York calendar. Intraday totals use the day's position at every price point because execution times are unknown. Daily history combines activity and the last available quote for each day with updates.
-- Before startup jobs, the SQLite migration backs up legacy transactions and normalizes written dates. See [local data and recovery](README.md#local-data).
+- Before startup jobs, the SQLite schema check rejects legacy ledgers. See [local data](README.md#local-data).
 
 ## Background jobs and preferences
 
@@ -57,4 +57,4 @@ Widgets in `src/frontend/src/ui` return JSX and pass callbacks to controls. Reac
 - Existing transaction, goal and task references point to `holdings.id`. The transaction column keeps its public name `ledger_item_id`. The ledger API still supplies portfolio IDs in its response attributes. Dashboard keys remain stable for goal links, buckets and settings.
 - `goals` stores the target, nullable tracking document and optimistic revision. An unconfigured goal uses the existing metric or holding fallback. Constellations remain separate.
 - `users` identifies the local owner. `user_settings` stores display preferences and annotations. Scheduled tasks and alerts support background jobs and notification history.
-- `services/normalize.py` verifies the [alpha.5 upgrade](README.md#upgrade-from-alpha4-to-alpha5) against a private SQLite backup. Existing holding identities retain their IDs and revisions. Merged tracking rows retain deletion markers in `lumen_records` so future transfers cannot recreate obsolete rows. Portable snapshots use version 2 and accept version 1 on restore.
+- Existing holding identities retain their IDs and revisions. Merged tracking rows retain deletion markers in `lumen_records` so future transfers cannot recreate obsolete rows. Portable snapshots use version 2 and accept version 1 on restore.

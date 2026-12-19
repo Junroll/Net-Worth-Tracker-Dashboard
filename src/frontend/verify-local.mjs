@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+// Exercise the same newline-delimited protocol as the native shell. No live prices needed.
+export function verifyLedger(binary) {
+  const cwd = mkdtempSync(join(tmpdir(), 'Lumen test '))
+  const path = '/api/dashboard'
+  function request(...messages) {
+    const input = messages.map(m => JSON.stringify(m)).join('\n') + '\n'
+    const output = execFileSync(binary, [], {
+      cwd, input, encoding: 'utf8', timeout: 90000, windowsHide: true,
+      stdio: ['pipe', 'pipe', 'inherit']
+    })
+    const replies = output.trim().split('\n').map(line => JSON.parse(line))
+    assert.equal(replies.length, messages.length)
+    return replies
+  }
+  try {
+    const name = 'Café – 東京'
+    const [empty, created, denied] = request(
+      { path }, { path, payload: { op: 'create', type: 'Savings', name, amount: 12.34 } },
+      { path: '/api/ledger/' }
+    )
+    assert.equal(empty.status, 200)
+    assert.deepEqual(JSON.parse(empty.body).accounts, [])
+    assert.equal(created.status, 200)
+    assert.equal(denied.status, 404)
+    const [reopened] = request({ path })
+    assert.equal(reopened.status, 200)
+    const snapshot = JSON.parse(reopened.body)
+    assert.equal(snapshot.accounts.length, 1)
+    assert.equal(snapshot.accounts[0].name, name)
+    assert.equal(snapshot.accounts[0].key, JSON.parse(created.body).key)
+    assert.equal(snapshot.events[0].amount, 12.34)
+    console.log('Verified local ledger startup, private pipe, writes, restart and clean exit.')
+  } finally {
+    rmSync(cwd, { recursive: true, force: true, maxRetries: 3 })
+  }
+}

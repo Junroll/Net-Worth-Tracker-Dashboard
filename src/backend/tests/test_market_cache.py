@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 
 from app.models.equity import EquityHistory
 from app.models.ledger import LedgerItemType as Kind
-from app.models.market import migrate_prices
 from app.services.market_data import refresh_quotes, store_quotes
 from app.services.market_provider import Quote, YahooLocal
 
@@ -26,17 +25,12 @@ def quote(price, interval="1d"):
 
 def test_legacy_rows_are_not_reclassified_or_deleted():
     db = create_engine("sqlite://")
+    EquityHistory.__table__.create(db)
     with db.begin() as conn:
         conn.exec_driver_sql(
-            "CREATE TABLE equity_history (id INTEGER PRIMARY KEY,"
-            "ticker TEXT, date DATETIME, close_price FLOAT)"
-        )
-        conn.exec_driver_sql(
-            "INSERT INTO equity_history VALUES "
+            "INSERT INTO equity_history(id,ticker,date,close_price) VALUES "
             "(1,'ABC','2025-05-02 04:00:00',12),(2,'ABC','2025-05-02 04:00:00',13)"
         )
-    migrate_prices(db)
-    migrate_prices(db)
     with Session(db) as session:
         store_quotes(session, Kind.EQUITY, [quote(25), quote(26, "5m"), quote(27)])
         session.commit()
