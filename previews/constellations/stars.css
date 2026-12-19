@@ -373,3 +373,9 @@ dialog:has(.stLesson){width:min(454px,94vw);max-height:94dvh;padding:24px}
  body:not(.paused) .stWelcome>svg~button{animation-delay:175ms}
 }
 dialog>.pvActions{flex-wrap:wrap}
+
+@media(max-width:760px){
+ aside:has(>.navSurface),.skyPage aside:has(>.navSurface) nav{background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none}
+ aside>.navSurface{position:fixed;z-index:-1;box-sizing:border-box;border:1px solid;pointer-events:none;backdrop-filter:blur(16px)}
+ aside:has(>.navSurface) nav{position:relative}
+}

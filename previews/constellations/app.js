@@ -189,9 +189,52 @@ function rollWorth(node,before,after){
  const first=node.firstElementChild
  setTimeout(()=>{if(node.firstElementChild===first)node.textContent=to},400)
 }
+// The full-width bar uses display:contents for nav. Measure its outer rail
+// and the floating nav separately so the icons can move without stretching.
+function mobileNavFrame(){
+ const rail=$('aside'),sky=document.body.classList.contains('skyPage')
+ const surface=rail.querySelector('.navSurface')|| (sky?rail.querySelector('nav'):rail)
+ const rect=surface.getBoundingClientRect(),style=getComputedStyle(surface)
+ const frame={left:rect.left+'px',bottom:(innerHeight-rect.bottom)+'px',width:rect.width+'px',height:rect.height+'px',
+  backgroundColor:style.backgroundColor,borderRadius:style.borderRadius,borderColor:style.borderTopColor,boxShadow:style.boxShadow}
+ const items=[...rail.querySelectorAll('nav>:is(button,.stNav),:scope>.plus')]
+ return {frame,items:items.map(el=>({el,rect:el.getBoundingClientRect()}))}
+}
+function animateMobileNav(before){
+ const rail=$('aside'),after=mobileNavFrame()
+ const timing={duration:330,easing:'cubic-bezier(.22,.78,.24,1)'}
+ const surface=document.createElement('div')
+ surface.className='navSurface'
+ surface.setAttribute('aria-hidden','true')
+ rail.prepend(surface)
+ const morph=surface.animate([before.frame,after.frame],{...timing,fill:'both'})
+ morph.onfinish=morph.oncancel=()=>surface.remove()
+ for(const [i,{el,rect}] of after.items.entries()){
+  const previous=before.items[i]
+  if(!previous)continue
+  const from=previous.rect
+  if(!rect.width){
+   if(!from.width)continue
+   const ghost=previous.el
+   ghost.inert=true
+   Object.assign(ghost.style,{position:'fixed',display:'flex',left:from.left+'px',top:from.top+'px',width:from.width+'px'})
+   rail.append(ghost)
+   const fade=ghost.animate([{opacity:1},{opacity:0,transform:'scale(.65)'}],{duration:135,fill:'both'})
+   fade.onfinish=fade.oncancel=()=>ghost.remove()
+  }else if(!from.width){
+   el.animate([{opacity:0,transform:'scale(.65)'},{opacity:1,transform:'none'}],{duration:180,delay:95,fill:'backwards'})
+  }else{
+   const dx=from.left-rect.left+(Math.min(from.width,46)-Math.min(rect.width,46))/2
+   el.animate([{translate:dx+'px '+(from.top-rect.top)+'px'},{translate:'0px 0px'}],timing)
+  }
+ }
+}
 function render(){
+ const morphNav=document.body.classList.contains('skyPage')!==(page===5)&&$('aside nav')&&!paused&&matchMedia('(max-width:760px) and (prefers-reduced-motion:no-preference)').matches
+ const before=morphNav&&mobileNavFrame()
  document.body.className=(page===5?'skyPage ':'')+(paused?'paused':'')
  shell()
+ if(before)animateMobileNav(before)
  const html=ticker?security():selected>=0?details():[overview,directory,investments,activityPage,goalPage,Stars.pageView][page]()
  $('#app').innerHTML=`<main style="--accent:${selected<0?'#af99ff':tone(selected)}">${html}<footer>Lumen &nbsp; · &nbsp; Interactive sample portfolio &nbsp; · &nbsp; December 16, 2026</footer></main>`
  drawCharts()
