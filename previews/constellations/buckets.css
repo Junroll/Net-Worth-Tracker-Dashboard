@@ -1,0 +1,71 @@
+.bkPanel{display:grid;grid-template-columns:minmax(220px,32%) 1fr;gap:clamp(24px,5vw,88px);align-items:center;padding:12px 0 24px}
+.bkPanel>div:first-child{display:grid;justify-items:center;gap:12px}
+.bkPanel>div{min-width:0}
+.bkPanel summary{cursor:pointer;font-size:.84rem;color:var(--mute);margin:14px 0}
+.bkStart{margin:8px 0 20px}
+.bkDisc{width:min(100%,254px);margin:auto;position:relative;aspect-ratio:1}
+.bkDisc svg{width:100%;height:100%;overflow:visible}
+.bkDisc path{stroke:#14141c;stroke-width:2.3;cursor:pointer;transition:opacity .2s,filter .2s,d .38s ease;transform-origin:center}
+.bkDisc path:hover{filter:brightness(1.2)}
+.bkDisc>div{position:absolute;inset:0;display:grid;place-content:center;gap:5px;text-align:center;pointer-events:none}
+.bkDisc strong,.bkHistory strong{font:440 1.65rem News,Georgia,serif;letter-spacing:-.04em}
+.bkDisc small{font-size:.76rem}
+.bkSwitch{display:inline-flex;gap:2px;border:1px solid var(--line);border-radius:30px;padding:3px;background:#ffffff03}
+.bkSwitch button{padding:6px 13px;border-radius:22px;color:#acaab8;font-size:.8rem}
+.bkSwitch .chosen{background:#b49aff2a;color:#ede7ff}
+.bkRow{display:grid;width:100%;grid-template-columns:auto minmax(0,1fr) 72px minmax(104px,18%) 20px;gap:14px;text-align:left;color:#f7f6fd;align-items:center;padding:18px 14px;border-bottom:1px solid var(--line);border-radius:0;font-size:1rem}
+.bkRow span,.bkChoose span{overflow-wrap:anywhere}
+.bkRow>svg,.bkChoose>svg{width:16px;color:var(--mute)}
+.bkRow small,.bkRow strong{font-variant-numeric:tabular-nums;text-align:right}
+.bkRow strong{font-weight:510}
+.bkRow:hover,.bkChoose:hover{background:#ffffff07}
+.bkIcon{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;color:var(--ink);background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.bkIcon svg{width:19px}
+.bkHistory{margin-top:30px}
+.bkHistory>svg{width:100%;margin:22px auto 4px;overflow:visible}
+.bkHistory>.row{margin-top:20px}
+.bkHistory h3{margin:24px 0 6px;font:440 1.48rem News,Georgia,serif}
+.bkEvent{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.93rem;padding:14px 0;border-bottom:1px solid var(--line)}
+.bkEvent small{display:block;margin-top:4px}
+.bkChoices{display:flex;gap:9px;flex-wrap:wrap;margin:10px 0 24px}
+.bkChoices label{position:relative;cursor:pointer;margin:0}
+.bkChoices i{display:grid;place-items:center;height:35px;width:35px;border-radius:50%;background:#ffffff09}
+.bkChoices svg{width:18px}
+.bkChoices input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.bkChoices input:is(:checked,:focus-visible)+i{outline:2px solid #dcd4ff;outline-offset:2px}
+.bucketEntry{margin:0 0 19px;border-top:1px solid var(--line);padding-top:15px}
+.bucketEntry>.between{margin-bottom:7px}
+.bucketEntry>.between>.sub{padding:6px 0}
+.bkGraphic .bkDisc{width:190px}
+.bkGraphic strong{font-size:1.2rem}
+.bkPick{border:1px solid transparent;display:flex;align-items:center;margin:3px 0;border-radius:11px}
+.bkPick.on{background:color-mix(in srgb,var(--ink) 7%,transparent);border-color:color-mix(in srgb,var(--ink) 38%,transparent)}
+.bkChoose{display:grid;width:100%;min-width:0;grid-template-columns:9px 1fr auto auto;gap:9px;text-align:left;color:#eeedf5;padding:11px;font-size:.85rem}
+.bkChoose small{font-size:.76rem;text-align:right}
+.bkChoose i{height:9px;width:9px;border-radius:50%;background:var(--ink)}
+.bkChoose svg{color:var(--ink);height:16px}
+.drawer .bkPick input{width:85px;margin:0 6px 0 0;padding:8px;font-size:.87rem}
+.bkPick:has(input) .bkChoose,.bkChoose:has(small:not(:empty)){row-gap:3px}
+.bkPick:has(input) small{grid-column:2;text-align:left}
+.bkPick:has(input) svg{grid-row:1;grid-column:3}
+.bkNotice{font-size:.82rem;margin:10px 4px;color:var(--mute)}
+.bkNotice.loss{color:#ffa5b1}
+@media(max-width:740px){
+.bkPanel{grid-template-columns:1fr;gap:12px}
+.bkDisc{width:202px}
+.bkRow{padding:13px 7px;gap:8px;grid-template-columns:auto minmax(0,1fr) auto auto 15px;font-size:.88rem}
+.bkRow small{font-size:.76rem}
+.bkSwitch button{padding:6px 10px}
+.bkChoose{grid-template-columns:9px minmax(0,1fr) auto;row-gap:3px}
+.bkChoose small{grid-column:2;text-align:left}
+.bkChoose svg{grid-column:3;grid-row:1}
+}
+@media(prefers-reduced-motion:reduce){.bkDisc path{transition:none}}
+.bkHistory{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding-inline:4px}
+.bkHistory .bkArchive{width:100%;justify-content:center;margin:16px auto}
+#movePicker .bkDisc{width:180px}
+#movePicker b{grid-column:4;grid-row:1;color:var(--ink);font-weight:550}
+#movePicker button:disabled{visibility:hidden}
+@media(prefers-reduced-motion:reduce){.drawer[open]{animation:none}}
+
+.bucketEntry strong{overflow-wrap:anywhere}
