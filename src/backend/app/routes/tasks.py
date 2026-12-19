@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.local import CURRENT_USER_ID
+from app.local import CURRENT_USER_ID, ensure_owner
 from app.models.scheduled_task import ScheduledTask
 from app.schemas.scheduled_task import TaskCreate, TaskResponse, TaskUpdate
 
@@ -22,6 +22,7 @@ def get_tasks(upcoming: bool = Query(True), limit: int = Query(50), db: Session 
 
 @router.post("/", response_model=TaskResponse)
 def create_task(task: TaskCreate, db: Session = Depends(get_db)):
+    ensure_owner(db)
     user_id = CURRENT_USER_ID
     new_task = ScheduledTask(**task.model_dump(), user_id=user_id)
     db.add(new_task)

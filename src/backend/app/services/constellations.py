@@ -106,8 +106,8 @@ def save(db, user, command, groups, state):
         require(node and node.kind == "goal" and not node.goalId, "Choose a milestone.")
         require(c.action == "save" and not c.id, "Expected a new goal.")
         node.goalId = goals.change(db, c, user, groups, state)
-        tracking = db.get(goals.GoalTracking, node.goalId)
-        tracking.data = dict(tracking.data, constellation=True, icon=node.icon)
+        goal = db.get(goals.Goal, node.goalId)
+        goal.tracking = dict(goal.tracking, constellation=True, icon=node.icon)
     if not row:
         row = MapRecord(user_id=user)
         db.add(row)

@@ -1,4 +1,4 @@
-"""Translate the existing single-user ledger to account groups without rewriting it."""
+"""Build dashboard projections from accounts and their holdings."""
 
 import re
 from collections import defaultdict
@@ -70,15 +70,31 @@ def save_settings(db, row, state):
 
 
 def groups(db):
-    accounts = {
-        f"a{x.id}": x
-        for x in db.query(Account).filter_by(user_id=CURRENT_USER_ID).order_by(Account.id)
-    }
-    items = {key: [] for key in accounts}
+    """Preserve public keys used by saved goal links and bucket allocations."""
+    accounts = {}
+    items = {}
+    grouped = defaultdict(list)
     for item in db.query(LedgerItem).filter_by(user_id=CURRENT_USER_ID).order_by(LedgerItem.id):
-        parent = f"a{(item.attributes or {}).get('account_id')}"
-        key = parent if parent in accounts and item.category in (*MARKETS, *CASH) else f"i{item.id}"
-        items.setdefault(key, []).append(item)
+        grouped[item.account_id].append(item)
+    rows = db.query(Account).filter_by(user_id=CURRENT_USER_ID).order_by(Account.id)
+
+    # Portfolio keys predate single-balance accounts. Keep the existing order
+    # so account indices in events and saved dashboard selections remain stable.
+    def display_order(account):
+        entries = grouped[account.id]
+        if account.portfolio or not entries:
+            return (0, account.id)
+        return (1, entries[0].id)
+
+    for account in sorted(rows, key=display_order):
+        holdings = grouped.pop(account.id, [])
+        if not account.portfolio and len(holdings) != 1:
+            raise ValueError("Expected one balance for a single-holding account")
+        key = f"a{account.id}" if account.portfolio else f"i{holdings[0].id}"
+        accounts[key] = account
+        items[key] = holdings
+    if grouped:
+        raise ValueError("Missing account for holding")
     return accounts, items
 
 
@@ -122,15 +138,15 @@ def snapshot(db):
     txs = []
     latest = None
     for key, items in groups_by_key.items():
-        main = parents.get(key) or items[0]
+        main = parents[key]
         meta = state.get(key, {})
         attrs = (items[0].attributes or {}) if items else {}
         markets = [i for i in items if i.category in MARKETS]
-        kind = markets[0].category if markets else (K.EQUITY if key in parents else main.category)
-        typ = (
-            meta.get("type") or TYPES.get(kind, "Loan" if main.is_liability else "Other asset")
-            if key not in parents
-            else meta.get("type", TYPES[kind])
+        kind = (
+            markets[0].category if markets else (K.EQUITY if main.portfolio else items[0].category)
+        )
+        typ = main.account_type or TYPES.get(
+            kind, "Loan" if items and items[0].is_liability else "Other asset"
         )
         idx = len(accounts)
         a = dict(
@@ -139,12 +155,12 @@ def snapshot(db):
             name=main.name,
             type=typ,
             customLabel=meta.get("customLabel", ""),
-            bank=meta.get("bank", attrs.get("institution") or ""),
+            bank=main.bank if main.bank is not None else attrs.get("institution") or "",
             apy=attrs.get("apy") or 0,
             apyHistory=meta.get("apyHistory", {}),
             undatedApy=meta.get("undatedApy"),
             start=meta.get("start", stamp(main.created_at)),
-            checked=meta.get("checked", stamp(main.updated_at)),
+            checked=meta.get("checked", stamp((main if main.portfolio else items[0]).updated_at)),
             visible=meta.get("visible", True),
             include=meta.get("include", True),
             closed=meta.get("closed"),

@@ -30,26 +30,22 @@ For recovery, stop the stack with `docker compose down`. Move the development da
 
 The API assumes a single local user. Keep it on a trusted machine. The current setup has no sign-in or user isolation suitable for public hosting.
 
-### Optional one-time cleanup after alpha.3
+### Upgrade from alpha.4 to alpha.5
 
-Close database browsers and stop any other process using this file. From the repository root, preview the changes first. The audit prints private account names, holding categories, tickers and counts locally.
+Close any database editor. From the repository root on the development branch run
 
 ```sh
 docker compose down
 git switch lumen-dev
 git pull --ff-only origin lumen-dev
-docker compose build backend
-docker compose run --rm --no-deps backend uv run --locked python -m app.cleanup --audit
-```
-
-Review every proposed removal. Applying the plan drops extra tables (including legacy chat), columns, views, triggers and indexes outside the current schema, including custom objects. It also removes unsupported alert types and obsolete settings or orphaned annotations. Keep any custom data you want separately before proceeding. If the preview looks right, run
-
-```sh
-docker compose run --rm --no-deps backend uv run --locked python -m app.cleanup --apply
 docker compose up --build
 ```
 
-Cleanup never runs on startup. Before making changes the helper creates a verified private backup under `src/backend/.lumen-backups/before-cleanup-*.db`. It checks retained data against that backup and rolls back on validation failure. SQLite reuses freed pages, so file size can stay the same. To undo cleanup, stop all writers, move the database and its matching WAL, SHM or journal files aside together, copy the backup to `src/backend/networth-dev.db` and restart. Backups include removed personal data.
+The backend upgrades the mounted database automatically before starting market jobs. The previous one-time cleanup command has been retired. The upgrade leaves unrelated tables alone. A database already cleaned with alpha.4 should now have 13 application tables. Expect one account per former standalone balance in addition to the existing portfolios. Every holding has an account. Each goal includes its own optional tracking settings.
+
+Before converting the ledger, the backend creates and verifies a private SQLite backup at `src/backend/.lumen-backups/before-alpha5-*.db`. Keep this backup. The migration compares financial records, settings, account membership, price history, goal links and tracking identities against that copy. Validation failure stops startup and rolls the normalization transaction back. Later starts detect the converted schema and skip the conversion.
+
+To return to alpha.4, stop all writers and set aside the current database plus any matching WAL, SHM or journal files together. Switch to the alpha.4 revision `74e31e8` while the stack is stopped. Copy the verified pre-alpha.5 backup to `src/backend/networth-dev.db` and rebuild. Opening the upgraded database in an older backend can create conflicting tables. The backup predates any changes made after the upgrade.
 
 ## Further reading
 

@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 # SQLite database file path
@@ -6,6 +6,13 @@ SQLALCHEMY_DATABASE_URL = "sqlite:///./networth-dev.db"
 
 # connect_args={"check_same_thread": False} is needed only for SQLite.
 engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+
+
+@event.listens_for(engine, "connect")
+def enforce_foreign_keys(connection, _):
+    connection.execute("PRAGMA foreign_keys=ON")
+
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()

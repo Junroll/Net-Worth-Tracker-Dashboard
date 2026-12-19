@@ -33,15 +33,13 @@ def test_upgrade_tracks_manual_valuations_but_not_market_repricing():
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     with engine.begin() as db:
-        db.exec_driver_sql("""INSERT INTO ledger_items(id,category,value,current_price,is_liability)
-            VALUES (1,'VEHICLE',200,1,0),(2,'EQUITY',50,25,0)""")
-        db.exec_driver_sql("""CREATE TRIGGER lumen_ledger_items_update
-            AFTER UPDATE OF name ON ledger_items
-            BEGIN SELECT 1; END""")
+        db.exec_driver_sql("""INSERT INTO holdings
+            (account_id,id,category,value,current_price,is_liability)
+            VALUES (1,1,'VEHICLE',200,1,0),(2,2,'EQUITY',50,25,0)""")
     install_change_tracking(engine)
     install_change_tracking(engine)
     with engine.begin() as db:
-        db.exec_driver_sql("UPDATE ledger_items SET value=value+10,current_price=30")
+        db.exec_driver_sql("UPDATE holdings SET value=value+10,current_price=30")
         assert db.exec_driver_sql(
             "SELECT local_id,revision FROM lumen_records ORDER BY local_id"
         ).all() == [(1, 2), (2, 1)]

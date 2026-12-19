@@ -4,7 +4,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.local import CURRENT_USER_ID
+from app.local import CURRENT_USER_ID, ensure_owner
 from app.models.ledger import LedgerItem
 from app.models.transaction import Transaction
 from app.schemas.ledger import LedgerItemCreate, LedgerItemResponse, LedgerItemUpdate
@@ -15,13 +15,21 @@ from app.services.transactions import require_item
 router = APIRouter()
 
 
+def ledger_response(item):
+    result = LedgerItemResponse.model_validate(item)
+    if item.account.portfolio:
+        result.attributes = {**(result.attributes or {}), "account_id": item.account_id}
+    return result
+
+
 @router.post("/", response_model=LedgerItemResponse, status_code=status.HTTP_201_CREATED)
 def create_ledger_item(
     item: LedgerItemCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)
 ):
+    ensure_owner(db)
     db_item = ledger.create_ledger_item(db, item, background_tasks)
     db.commit()
-    return db_item
+    return ledger_response(db_item)
 
 
 @router.get("/", response_model=List[LedgerItemResponse])
@@ -35,7 +43,7 @@ def get_ledger_items(skip: int = 0, limit: int = 100, db: Session = Depends(get_
         .all()
     )
     return [
-        LedgerItemResponse.model_validate(row.item).model_copy(
+        ledger_response(row.item).model_copy(
             update={"value": row.value, "attributes": row.attributes}
         )
         for row in positions(db, items)
@@ -46,7 +54,7 @@ def get_ledger_items(skip: int = 0, limit: int = 100, db: Session = Depends(get_
 def update_ledger_item(item_id: int, item_update: LedgerItemUpdate, db: Session = Depends(get_db)):
     item = ledger.update_ledger_item(db, item_id, item_update)
     db.commit()
-    return item
+    return ledger_response(item)
 
 
 @router.delete("/all", status_code=status.HTTP_204_NO_CONTENT)
@@ -85,6 +93,8 @@ def delete_ledger_item(item_id: int, db: Session = Depends(get_db)):
 
     if any(tx.link_id for tx in db_item.transactions):
         raise HTTPException(409, "Remove linked trades before deleting this item")
+    if not db_item.account.portfolio:
+        db.delete(db_item.account)
     db.delete(db_item)
     db.commit()
     return None

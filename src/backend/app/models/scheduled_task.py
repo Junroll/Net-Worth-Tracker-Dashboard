@@ -1,7 +1,10 @@
 import enum
-from sqlalchemy import Column, Integer, String, Text, DateTime, Enum, ForeignKey, Boolean, Float
+
+from sqlalchemy import Boolean, Column, DateTime, Enum, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.sql import func
+
 from app.database import Base
+
 
 class RecurrenceType(str, enum.Enum):
     WEEKLY = "WEEKLY"
@@ -20,6 +23,6 @@ class ScheduledTask(Base):
     recurrence = Column(Enum(RecurrenceType), nullable=False)
     next_due = Column(DateTime(timezone=True), nullable=False)
     amount = Column(Float, nullable=True)
-    asset_id = Column(Integer, ForeignKey("ledger_items.id"), nullable=True)
+    asset_id = Column(Integer, ForeignKey("holdings.id"), nullable=True)
     completed = Column(Boolean, default=False)
     created_at = Column(DateTime(timezone=True), default=func.now())

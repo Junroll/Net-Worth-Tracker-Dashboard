@@ -11,6 +11,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [3.0.0-alpha.5] - 2026-12-19
+
+- Give every financial account a row and link each holding through a required foreign key. Store account type and bank on the account. Preserve dashboard keys and transaction IDs.
+- Merge tracking data and revision checks into goals. Keep historical references, Constellations and contribution records.
+- Back up and verify the automatic SQLite upgrade before committing. Retire the alpha.4 cleanup command and retain support for its legacy alert schema.
+- Upgrade portable snapshots to version 2 and support restoring version 1. Enable foreign key enforcement in the local API.
+
 ## [3.0.0-alpha.4] - 2026-12-19
 
 - Fix legacy alert migration during cleanup. Preserve milestone references to goals and report unresolved foreign keys before applying changes.

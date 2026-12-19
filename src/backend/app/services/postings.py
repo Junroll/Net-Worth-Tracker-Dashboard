@@ -158,11 +158,11 @@ def post(db, command: Command, background_tasks, state, parents, by_key):
     )
     require(command.amount > 0 or command.type == "Valuation", "Enter a positive amount.")
     if (
-        key in parents
+        parents[key].portfolio
         and not any(i.category in CASH for i in items)
         and (command.internal or command.type in INFLOWS | {"Withdraw"})
     ):
-        holding(db, items, key, parents[key].name, Kind.CASH_CHECKING, day)
+        holding(db, items, parents[key].id, parents[key].name, Kind.CASH_CHECKING, day)
     fund = None
     if command.internal:
         fund = cash_item(items).id
@@ -176,7 +176,8 @@ def post(db, command: Command, background_tasks, state, parents, by_key):
         fund = cash_item(by_key[command.other]).id
     if command.parts:
         require(
-            key not in parents and command.type in EARNED | {"Deposit", "Transfer", "Withdraw"},
+            not parents[key].portfolio
+            and command.type in EARNED | {"Deposit", "Transfer", "Withdraw"},
             "Invalid bucket allocation.",
         )
         buckets.validate_parts(
@@ -187,7 +188,10 @@ def post(db, command: Command, background_tasks, state, parents, by_key):
         )
     if command.otherParts:
         require(
-            command.type == "Transfer" and command.other and command.other not in parents,
+            command.type == "Transfer"
+            and command.other
+            and command.other in parents
+            and not parents[command.other].portfolio,
             "Choose a receiving cash account.",
         )
         buckets.validate_parts(
@@ -198,7 +202,7 @@ def post(db, command: Command, background_tasks, state, parents, by_key):
             trade_amount(command.units, command.price) == command.amount,
             "Units and price do not match the total.",
         )
-        account_type = meta.get("type") or (
+        account_type = parents[key].account_type or (
             "Crypto" if any(i.category == Kind.CRYPTO for i in items) else "Brokerage"
         )
         tx = add_trade(

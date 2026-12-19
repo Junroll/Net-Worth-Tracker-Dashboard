@@ -87,7 +87,7 @@ def investments(db, user, kind, period):
                 id=item.id,
                 name=item.name,
                 ticker=ticker,
-                account_id=attrs.get("account_id"),
+                account_id=item.account_id if item.account.portfolio else None,
                 quantity=float(book.units),
                 purchase_price=float(book.average),
                 current_price=pos.price or 0,

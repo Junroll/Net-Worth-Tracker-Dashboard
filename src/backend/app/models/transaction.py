@@ -43,7 +43,7 @@ class Transaction(Base):
 
     id = Column(Integer, primary_key=True)
     ledger_item_id = Column(
-        Integer, ForeignKey("ledger_items.id", ondelete="CASCADE"), nullable=False, index=True
+        Integer, ForeignKey("holdings.id", ondelete="CASCADE"), nullable=False, index=True
     )
     trade_type = Column(Enum(TradeType), nullable=False)
     shares = Column(ExactAmount, nullable=False)

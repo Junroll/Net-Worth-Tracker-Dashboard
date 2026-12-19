@@ -91,16 +91,25 @@ def save_account(db, command: Command, background_tasks, state, parents, items):
         require(
             not command.stocks or command.type in INVESTMENT_TYPES, "Choose an investment account."
         )
-        if command.type in INVESTMENT_TYPES:
-            parent = Account(user_id=CURRENT_USER_ID, name=command.name)
-            db.add(parent)
-            db.flush()
-            key = f"a{parent.id}"
-            kind = Kind.CASH_CHECKING
-        else:
-            kind = CATEGORIES[command.type]
+        parent = Account(
+            user_id=CURRENT_USER_ID,
+            name=command.name,
+            portfolio=command.type in INVESTMENT_TYPES,
+            account_type=command.type,
+        )
+        db.add(parent)
+        db.flush()
+        key = f"a{parent.id}"
+        kind = Kind.CASH_CHECKING if parent.portfolio else CATEGORIES[command.type]
         item = holding(
-            db, items, key, command.name, kind, day, institution=command.bank, apy=command.apy or 0
+            db,
+            items,
+            parent.id,
+            command.name,
+            kind,
+            day,
+            institution=command.bank,
+            apy=command.apy or 0,
         )
         if command.type not in INVESTMENT_TYPES:
             key = f"i{item.id}"
@@ -121,14 +130,17 @@ def save_account(db, command: Command, background_tasks, state, parents, items):
                 price=price,
                 day=day,
             )
-        meta = {"type": command.type, "start": str(day), "checked": str(today())}
+        meta = {"start": str(day), "checked": str(today())}
         if command.type in ("Checking", "Savings") and command.apy is not None:
             meta["apyHistory"] = {str(day): command.apy}
     else:
-        (parents.get(key) or items[0]).name = command.name
+        parent = parents[key]
+        parent.name = command.name
+        if not parent.portfolio:
+            items[0].name = command.name
         if command.apy is not None:
             require(
-                key not in parents and len(items) == 1 and items[0].category in CASH,
+                not parent.portfolio and len(items) == 1 and items[0].category in CASH,
                 "Choose a bank account.",
             )
             item = items[0]
@@ -146,8 +158,8 @@ def save_account(db, command: Command, background_tasks, state, parents, items):
                 rates[str(effective)] = command.apy
                 meta["apyHistory"] = rates
                 item.attributes = {**attrs, "apy": rates[max(rates)]}
+    parent.bank = command.bank
     meta.update(
-        bank=command.bank,
         customLabel=command.customLabel,
         include=command.include,
         visible=command.visible,

@@ -3,6 +3,7 @@
 from fastapi import HTTPException
 
 from app.local import CURRENT_USER_ID
+from app.models.account import Account
 from app.models.ledger import LedgerItem
 from app.models.transaction import TradeType, Transaction
 from app.services import market_data
@@ -18,6 +19,15 @@ from app.services.transactions import (
 )
 
 
+def owner_account(db, parent_id, name):
+    if parent_id is None:
+        return Account(user_id=CURRENT_USER_ID, name=name, portfolio=False)
+    account = db.get(Account, parent_id)
+    if not account or account.user_id != CURRENT_USER_ID or not account.portfolio:
+        raise HTTPException(422, "Choose an existing investment account")
+    return account
+
+
 def create_ledger_item(db, item, background_tasks):
     attrs = item.attributes.model_dump(mode="json")
     category = item.attributes.type
@@ -31,6 +41,7 @@ def create_ledger_item(db, item, background_tasks):
         if not attrs["ticker"]:
             raise HTTPException(422, "A symbol is required")
     db_item = LedgerItem(
+        account=owner_account(db, attrs.pop("account_id", None), item.name),
         user_id=CURRENT_USER_ID,
         name=item.name,
         category=category,
@@ -66,6 +77,15 @@ def update_ledger_item(db, item_id, item_update):
         raise HTTPException(409, "Changing the type of an existing holding is unsupported")
     if attrs.get("date_purchased"):
         attrs["date_purchased"] = parse_day(attrs["date_purchased"]).isoformat()
+    if "account_id" in attrs:
+        parent_id = attrs.pop("account_id")
+        if parent_id != item.account_id:
+            old = item.account
+            item.account = owner_account(db, parent_id, item.name)
+            if not old.portfolio:
+                db.delete(old)
+    if "name" in changes and not item.account.portfolio:
+        item.account.name = changes["name"]
     original_units = (item.attributes or {}).get("holdings")
     if attrs:
         item.attributes = {**(item.attributes or {}), **attrs}

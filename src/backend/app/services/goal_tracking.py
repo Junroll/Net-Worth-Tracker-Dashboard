@@ -1,15 +1,14 @@
-"""Read legacy targets and maintain the optional dashboard goal extensions."""
+"""Manage goal targets, contributions and progress in one versioned record."""
 
 from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, Field
-from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.local import require
-from app.models.goal import Goal, GoalTracking, GoalType, TermLength
+from app.models.goal import Goal, GoalType, TermLength
 from app.services.books import decimal, money, today
 from app.services.portfolio import MARKETS, positions
 
@@ -49,14 +48,13 @@ class GoalCommand(BaseModel):
 def targets(db, user):
     return (
         db.query(Goal)
-        .options(joinedload(Goal.tracking))
         .filter_by(user_id=user, goal_type=GoalType.TARGET_BALANCE)
         .order_by(Goal.id)
     )
 
 
 def describe(g, item_keys):
-    data = g.tracking.data if g.tracking else {}
+    data = g.tracking or {}
     links = data.get("links", [])
     kind = data.get("kind")
     if not kind:
@@ -77,7 +75,7 @@ def describe(g, item_keys):
         first = None
     return dict(
         id=g.id,
-        revision=g.tracking.revision if g.tracking else 0,
+        revision=g.revision if g.tracking is not None else 0,
         name=g.title,
         kind=kind,
         links=links,
@@ -198,7 +196,7 @@ def change(db, c, user, groups, state):
         if c.action == "delete":
             db.delete(g)
             return c.id
-        data = dict(g.tracking.data if g.tracking else {})
+        data = dict(g.tracking or {})
         if c.action in ("archive", "restore"):
             data["archived"] = c.action == "archive"
         else:
@@ -248,13 +246,9 @@ def change(db, c, user, groups, state):
             [*view["entries"], dict(date=str(c.day), amount=float(c.amount))],
             key=lambda e: e["date"],
         )
-    if not g.tracking:
-        g.tracking = GoalTracking(data=data)
-    else:
-        g.tracking.data = data
-        # Title and target changes live on the parent but also invalidate stale dialogs.
-        if c.action == "save":
-            flag_modified(g.tracking, "data")
+    g.tracking = data
+    if c.action == "save":
+        flag_modified(g, "tracking")
     db.flush()
     if c.action in ("save", "add", "fulfill", "observe"):
         data = dict(data)
@@ -266,5 +260,5 @@ def change(db, c, user, groups, state):
             data.update(fulfilled=str(today()), frozen=float(amount))
         if reached and not view["first"]:
             data["first"] = str(today())
-        g.tracking.data = data
+        g.tracking = data
     return g.id

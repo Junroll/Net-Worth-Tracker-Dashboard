@@ -7,26 +7,27 @@ tie-breaker for same-day transactions even when SQLite assigns different IDs.
 import json
 import re
 from copy import deepcopy
+from uuid import uuid4
 
 from app.local import CURRENT_USER_ID
 from app.schemas.setting import Preferences
 from app.services.change_tracking import ENTITIES
 from app.storage import Base
 
-VERSION = 1
+VERSION = 2
 REFERENCES = {
-    "transactions": {"ledger_item_id": "ledger_items"},
-    "goals": {"linked_item_id": "ledger_items"},
-    "goal_tracking": {"goal_id": "goals"},
-    "scheduled_tasks": {"asset_id": "ledger_items"},
+    "transactions": {"ledger_item_id": "holdings"},
+    "goals": {"linked_item_id": "holdings"},
+    "holdings": {"account_id": "accounts"},
+    "scheduled_tasks": {"asset_id": "holdings"},
 }
 DOCUMENTS = {
-    "ledger_items": "attributes",
-    "goal_tracking": "data",
+    "holdings": "attributes",
+    "goals": "tracking",
     "constellation_maps": "data",
     "user_settings": "config",
 }
-PREFIXES = {"a": "accounts", "i": "ledger_items", "tx": "transactions"}
+PREFIXES = {"a": "accounts", "i": "holdings", "tx": "transactions"}
 
 
 def fields(entity):
@@ -59,16 +60,14 @@ def mapped(data, table, lookup, *, exporting):
     for column, target in REFERENCES.get(table, {}).items():
         if data[column] is not None:
             data[column] = ref(target, data[column])
-    if table == "ledger_items":
+    if table == "holdings":
         attrs = data["attributes"] or {}
-        if attrs.get("account_id") is not None:
-            attrs["account_id"] = ref("accounts", attrs["account_id"])
         for event in attrs.get("lumen_events", []):
             if "cashTx" in event:
                 event["cashTx"] = ref("transactions", event["cashTx"])
-                event["funding"] = ref("ledger_items", event["funding"])
-    elif table == "goal_tracking" and "links" in data["data"]:
-        data["data"]["links"] = [tag(link) for link in data["data"]["links"]]
+                event["funding"] = ref("holdings", event["funding"])
+    elif table == "goals" and "links" in (data["tracking"] or {}):
+        data["tracking"]["links"] = [tag(link) for link in data["tracking"]["links"]]
     elif table == "constellation_maps":
         for node in data["data"].get("nodes", []):
             if node.get("goalId") is not None:
@@ -122,13 +121,70 @@ def export_snapshot(db):
                 result.append(entry)
             if rows:
                 raise ValueError("Untracked local records")
+        for entity, _, uid, revision, deleted in records:
+            if entity == "goal_tracking" and deleted:
+                result.append({"entity": entity, "id": uid, "revision": revision})
         if len(records) != len(result):
             raise ValueError("Unknown tracked entity")
         return {"version": VERSION, "records": result}
 
 
+def upgrade_v1(snapshot):
+    """Translate alpha.4 offline data before assigning any local integer keys."""
+    records = deepcopy(snapshot["records"])
+    goals = {}
+    dashboard = {}
+    for record in records:
+        data = record.get("data")
+        if data is None:
+            continue
+        if record["entity"] == "user_settings":
+            dashboard = data["config"].get("dashboard", {})
+        elif record["entity"] == "goals":
+            goals[record["id"]] = data
+            data.update(tracking=None, revision=1)
+
+    def account(tag, data, portfolio):
+        meta = dashboard.get(tag, {})
+        data.update(
+            portfolio=int(portfolio),
+            account_type=meta.pop("type", None),
+            bank=meta.pop("bank", None),
+        )
+
+    new_accounts = []
+    for record in records:
+        if record["entity"] == "ledger_items":
+            record["entity"] = "holdings"
+        if "data" not in record:
+            continue
+        data = record["data"]
+        if record["entity"] == "accounts":
+            account("a" + record["id"], data, True)
+        elif record["entity"] == "holdings":
+            parent = (data["attributes"] or {}).pop("account_id", None)
+            if parent is None:
+                parent = uuid4().hex
+                row = {k: data[k] for k in ("name", "created_at", "updated_at")}
+                account("i" + record["id"], row, False)
+                new_accounts.append(
+                    {"entity": "accounts", "id": parent, "revision": 1, "data": row}
+                )
+            data["account_id"] = parent
+        elif record["entity"] == "goal_tracking":
+            goal = goals.get(data["goal_id"])
+            if goal is None or goal["tracking"] is not None:
+                raise ValueError("Missing or duplicate goal for tracking data")
+            goal.update(tracking=data["data"], revision=data["revision"])
+            del record["data"]
+            record["revision"] += 1
+    return {"version": VERSION, "records": records + new_accounts}
+
+
 def restore_snapshot(db, snapshot):
     """Rekey an entire trusted snapshot atomically. Never overwrite local changes."""
+    if snapshot["version"] == 1:
+        snapshot = upgrade_v1(snapshot)
     if db.in_transaction or snapshot["version"] != VERSION:
         raise ValueError("Use a dedicated connection and a supported snapshot")
     with db:
@@ -146,6 +202,13 @@ def restore_snapshot(db, snapshot):
             if not re.fullmatch("[0-9a-f]{32}", uid) or uid in seen or record["revision"] < 1:
                 raise ValueError("Invalid identity or revision")
             seen.add(uid)
+            if record["entity"] == "goal_tracking" and "data" not in record:
+                db.execute(
+                    """INSERT INTO lumen_records(record_id,entity,revision,deleted,local_id)
+                    VALUES(?, 'goal_tracking', ?, 1, ?)""",
+                    (uid, record["revision"], -len(seen)),
+                )
+                continue
             if record["entity"] not in by_entity:
                 raise ValueError("Unknown snapshot entity")
             by_entity[record["entity"]].append(record)
@@ -154,11 +217,7 @@ def restore_snapshot(db, snapshot):
             for i, entry in enumerate(entries, 1):
                 if "data" not in entry:
                     continue
-                if table == "goal_tracking":
-                    i = lookup.get(("goals", entry["data"]["goal_id"]))
-                    if i is None:
-                        raise ValueError("Missing goal for tracking data")
-                elif table == "constellation_maps":
+                if table == "constellation_maps":
                     i = CURRENT_USER_ID
                 lookup[table, entry["id"]] = i
         db.execute("INSERT INTO users(id) VALUES(?)", (CURRENT_USER_ID,))

@@ -2,12 +2,12 @@
 
 ## From an entry to the dashboard
 
-1. Vite starts `src/frontend/src/main.tsx`. React renders the navigation, dashboard and page components in `App.tsx`. The controllers in `src/ui` use explicit ES imports. The transport in `src/core/transport.ts` sends dashboard commands over the Vite proxy in browser development or through the desktop process pipes. Account groups are currently represented by an account ID inside ledger attributes.
-2. FastAPI validates input and stores ledger items and their transactions in SQLite via SQLAlchemy. Trade quantity represents shares or coins. For cash entries it represents the amount. Current stored totals are snapshots. Some older records contain only snapshots.
+1. Vite starts `src/frontend/src/main.tsx`. React renders the navigation, dashboard and page components in `App.tsx`. The controllers in `src/ui` use explicit ES imports. The transport in `src/core/transport.ts` sends dashboard commands over the Vite proxy in browser development or through the desktop process pipes.
+2. FastAPI validates input and stores accounts, holdings and their transactions in SQLite via SQLAlchemy. Trade quantity represents shares or coins. For cash entries it represents the amount. Current stored totals are snapshots. Some older records contain only snapshots.
 3. The portfolio service in `src/backend/app/services/portfolio.py` groups signed transaction quantities by ledger ID and reads the latest prices in batches, separately for equities and crypto. The timestamp and then row ID break price ties. Prices are shared by ticker within each market. Positions belong to the user.
 4. The portfolio endpoint returns items, asset and liability totals, net worth and asset distribution in one response. The distribution route remains available for older clients. The ledger list and goal progress use the same valuation logic. Goal alerts consume the goal results.
 5. Normal portfolio reads leave stored values alone. Explicit ledger sync and historical price backfills use the reconciliation function to update tracked balances. Manual values such as a car or loan survive sync. An actual zero after a sale or withdrawal overrides a stale snapshot. An absent transaction history retains the stored cash balance or recorded quantity.
-6. The dashboard groups ledger rows by account ID and presents unattached rows individually. Browser views share a cached daily ledger replay. A holding without an earlier market quote uses its execution price. Manual snapshots start on the purchase or creation date. Account display settings and transaction annotations live in the local user's dashboard settings. Manual asset and debt changes are dated entries in ledger attributes.
+6. The dashboard groups holdings by the required account foreign key. Browser views share a cached daily ledger replay. A holding without an earlier market quote uses its execution price. Manual snapshots start on the purchase or creation date. Account display settings and transaction annotations live in the local user's dashboard settings. Manual asset and debt changes are dated entries in ledger attributes.
 
 ## Backend responsibilities
 
@@ -53,7 +53,8 @@ Widgets in `src/frontend/src/ui` return JSX and pass callbacks to controls. Reac
 
 ## Local storage relationships
 
-- `accounts` groups related ledger items. A brokerage can have a cash item and several security items linked through `attributes.account_id`. Standalone ledger items can appear directly as dashboard accounts. Transactions point to ledger items.
-- `goals` holds targets. Optional `goal_tracking` rows store extra progress and linking data. Constellation maps store the graph separately.
-- `users` identifies the local owner and `user_settings` stores preferences and annotations. Scheduled tasks and alerts support background jobs and notification history. Migration markers prevent repeated data conversions.
-- The optional [cleanup helper](README.md#optional-one-time-cleanup-after-alpha3) compares the development file with a fresh schema. It preserves empty groups, deleted-record markers and historical prices. Row counts alone cannot identify obsolete records.
+- `accounts` stores ownership, name, portfolio mode, account type and bank. Portfolios can hold multiple securities and cash balances. A single-balance account has one holding. `holdings.account_id` enforces the relationship. The application enables SQLite foreign keys on every backend connection.
+- Existing transaction, goal and task references point to `holdings.id`. The transaction column keeps its public name `ledger_item_id`. The ledger API still supplies portfolio IDs in its response attributes. Dashboard keys remain stable for goal links, buckets and settings.
+- `goals` stores the target, nullable tracking document and optimistic revision. An unconfigured goal uses the existing metric or holding fallback. Constellations remain separate.
+- `users` identifies the local owner. `user_settings` stores display preferences and annotations. Scheduled tasks and alerts support background jobs and notification history.
+- `services/normalize.py` verifies the [alpha.5 upgrade](README.md#upgrade-from-alpha4-to-alpha5) against a private SQLite backup. Existing holding identities retain their IDs and revisions. Merged tracking rows retain deletion markers in `lumen_records` so future transfers cannot recreate obsolete rows. Portable snapshots use version 2 and accept version 1 on restore.

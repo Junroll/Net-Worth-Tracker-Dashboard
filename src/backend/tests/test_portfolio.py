@@ -7,13 +7,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.database import Base
-from app.models.user import User
+from app.models.account import Account
+from app.models.crypto import CryptoHistory
+from app.models.equity import EquityHistory
+from app.models.goal import Goal
 from app.models.ledger import LedgerItem
 from app.models.transaction import Transaction
-from app.models.equity import EquityHistory
-from app.models.crypto import CryptoHistory
-from app.models.goal import Goal
-from app.routes import market, goals, ledger
+from app.models.user import User
+from app.routes import goals, ledger, market
 
 DAY = datetime(2026, 1, 5)
 
@@ -26,8 +27,16 @@ def db():
         session.add(User(id=1, email="example@example.invalid"))
         session.add_all(
             [
-                LedgerItem(id=1, user_id=1, name="Bank", category="CASH_CHECKING", value=80),
                 LedgerItem(
+                    account=Account(user_id=1, name="Test", portfolio=False),
+                    id=1,
+                    user_id=1,
+                    name="Bank",
+                    category="CASH_CHECKING",
+                    value=80,
+                ),
+                LedgerItem(
+                    account=Account(user_id=1, name="Test", portfolio=False),
                     id=2,
                     user_id=1,
                     name="Fund",
@@ -35,11 +44,31 @@ def db():
                     value=30,
                     attributes={"ticker": "TEST", "holdings": 1.5},
                 ),
-                LedgerItem(id=3, user_id=1, name="Car", category="VEHICLE", value=500),
                 LedgerItem(
-                    id=4, user_id=1, name="Loan", category="AUTO_LOAN", value=200, is_liability=1
+                    account=Account(user_id=1, name="Test", portfolio=False),
+                    id=3,
+                    user_id=1,
+                    name="Car",
+                    category="VEHICLE",
+                    value=500,
                 ),
-                LedgerItem(id=5, user_id=2, name="Other", category="VEHICLE", value=999),
+                LedgerItem(
+                    account=Account(user_id=1, name="Test", portfolio=False),
+                    id=4,
+                    user_id=1,
+                    name="Loan",
+                    category="AUTO_LOAN",
+                    value=200,
+                    is_liability=1,
+                ),
+                LedgerItem(
+                    account=Account(user_id=2, name="Test", portfolio=False),
+                    id=5,
+                    user_id=2,
+                    name="Other",
+                    category="VEHICLE",
+                    value=999,
+                ),
                 EquityHistory(ticker="TEST", date=datetime(2026, 1, 2), close_price=15),
                 EquityHistory(ticker="TEST", date=DAY, close_price=20),
                 CryptoHistory(ticker="TEST", date=DAY, close_price=99),
@@ -110,8 +139,15 @@ def test_reads_ignore_stale_snapshots_without_persisting(db):
 def test_no_history_vs_zero_and_same_symbol(db):
     db.add_all(
         [
-            LedgerItem(user_id=1, name="Savings", category="CASH_SAVINGS", value=300),
             LedgerItem(
+                account=Account(user_id=1, name="Test", portfolio=False),
+                user_id=1,
+                name="Savings",
+                category="CASH_SAVINGS",
+                value=300,
+            ),
+            LedgerItem(
+                account=Account(user_id=1, name="Test", portfolio=False),
                 user_id=1,
                 name="Coin",
                 category="CRYPTO",
@@ -136,6 +172,7 @@ def test_valuation_query_count_does_not_scale_with_positions(db):
     db.add_all(
         [
             LedgerItem(
+                account=Account(user_id=1, name="Test", portfolio=False),
                 user_id=1,
                 name=str(i),
                 category="EQUITY",
@@ -155,10 +192,12 @@ def test_valuation_query_count_does_not_scale_with_positions(db):
 def test_latest_prices_multiple_symbols_and_exclusive_cutoff(db):
     from app.services.portfolio import latest_prices
 
-    db.add_all([
-        EquityHistory(ticker="TEST", date=DAY, close_price=22),
-        EquityHistory(ticker="OTHER", date=DAY, close_price=100),
-    ])
+    db.add_all(
+        [
+            EquityHistory(ticker="TEST", date=DAY, close_price=22),
+            EquityHistory(ticker="OTHER", date=DAY, close_price=100),
+        ]
+    )
     db.commit()
     symbols = {"TEST", "OTHER", "MISSING"}
     assert latest_prices(db, EquityHistory, symbols) == {"TEST": 22, "OTHER": 100}

@@ -10,10 +10,9 @@ from app.services.portfolio import CASH, MARKETS
 from app.services.transactions import record
 
 
-def holding(db, items, key, name, kind, day, **attrs):
-    if key.startswith("a"):
-        attrs["account_id"] = int(key[1:])
+def holding(db, items, account_id, name, kind, day, **attrs):
     item = LedgerItem(
+        account_id=account_id,
         user_id=CURRENT_USER_ID,
         category=kind,
         name=name,
@@ -71,7 +70,7 @@ def add_trade(
         item = holding(
             db,
             items,
-            key,
+            int(key[1:]),
             symbol,
             kind,
             day,

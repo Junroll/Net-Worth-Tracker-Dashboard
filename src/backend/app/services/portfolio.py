@@ -25,9 +25,12 @@ class Position:
 
     @property
     def attributes(self):
+        attrs = self.item.attributes
+        if self.item.account.portfolio:
+            attrs = {**(attrs or {}), "account_id": self.item.account_id}
         if self.price is None:
-            return self.item.attributes
-        return {**(self.item.attributes or {}), "holdings": self.quantity}
+            return attrs
+        return {**(attrs or {}), "holdings": self.quantity}
 
 
 def latest_prices(db, model, tickers, before=None):
@@ -137,4 +140,4 @@ def reconcile(db: Session, items: list[LedgerItem], histories=None):
             row.item.value = row.value
         if row.price is not None:
             row.item.current_price = row.price
-            row.item.attributes = row.attributes
+            row.item.attributes = {**(row.item.attributes or {}), "holdings": row.quantity}

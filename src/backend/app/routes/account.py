@@ -3,7 +3,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.local import CURRENT_USER_ID
+from app.local import CURRENT_USER_ID, ensure_owner
 
 from ..database import get_db
 from ..models.account import Account
@@ -20,6 +20,7 @@ def get_accounts(db: Session = Depends(get_db)):
 
 @router.post("/", response_model=AccountResponse, status_code=status.HTTP_201_CREATED)
 def create_account(account: AccountCreate, db: Session = Depends(get_db)):
+    ensure_owner(db)
     # Check for existing account with same name
     existing = (
         db.query(Account)
@@ -50,6 +51,8 @@ def update_account(account_id: int, account: AccountUpdate, db: Session = Depend
 
     if account.name is not None:
         db_account.name = account.name
+        if not db_account.portfolio:
+            db.query(LedgerItem).filter_by(account_id=account_id).update({"name": account.name})
 
     db.commit()
     db.refresh(db_account)
@@ -67,19 +70,11 @@ def delete_account(account_id: int, db: Session = Depends(get_db)):
     if not db_account:
         raise HTTPException(status_code=404, detail="Account not found")
 
-    # Nullify any associated equities/crypto
-    # This matches the transition to "Uncategorized" state defined in architecture
-    from sqlalchemy.orm.attributes import flag_modified
-
-    items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
+    items = db.query(LedgerItem).filter_by(user_id=CURRENT_USER_ID, account_id=account_id)
+    if not db_account.portfolio and items.first():
+        raise HTTPException(409, "Delete this balance through the dashboard.")
     for item in items:
-        if item.attributes and item.attributes.get("account_id") == account_id:
-            attrs = item.attributes.copy()
-            attrs["account_id"] = None
-            item.attributes = attrs
-            flag_modified(item, "attributes")
-            db.add(item)
-
+        item.account = Account(user_id=CURRENT_USER_ID, name=item.name, portfolio=False)
     db.delete(db_account)
     db.commit()
     return None

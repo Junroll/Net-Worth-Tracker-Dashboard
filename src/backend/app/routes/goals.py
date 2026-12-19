@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.local import CURRENT_USER_ID
+from app.local import CURRENT_USER_ID, ensure_owner
 from app.models.goal import Goal
 from app.schemas.goal import GoalCreate, GoalResponse, GoalUpdate
 from app.services.goals import list_goals, save_goal
@@ -19,6 +19,7 @@ def get_goals(db: Session = Depends(get_db)):
 
 @router.post("/", response_model=GoalResponse, status_code=status.HTTP_201_CREATED)
 def create_goal(goal_in: GoalCreate, db: Session = Depends(get_db)):
+    ensure_owner(db)
     return save_goal(db, Goal(**goal_in.model_dump(), user_id=CURRENT_USER_ID))
 
 

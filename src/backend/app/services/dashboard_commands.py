@@ -4,21 +4,13 @@ from datetime import datetime, time
 
 from fastapi import BackgroundTasks
 
-from app.local import CURRENT_USER_ID, require
-from app.models.goal import Goal, GoalTracking, GoalType, TermLength
+from app.local import CURRENT_USER_ID, ensure_owner, require
+from app.models.goal import Goal, GoalType, TermLength
 from app.models.scheduled_task import RecurrenceType, ScheduledTask
-from app.models.user import User
 from app.schemas.dashboard import Command
 from app.services import accounts, balance_events, buckets, constellations, goal_tracking, postings
 from app.services.books import today
 from app.services.dashboard import groups, save_settings, settings
-
-
-def ensure_owner(db):
-    # Initialize only an empty local owner on the first explicit write.
-    if not db.get(User, CURRENT_USER_ID):
-        db.add(User(id=CURRENT_USER_ID))
-        db.flush()
 
 
 def change_goal(db, command: goal_tracking.GoalCommand):
@@ -29,9 +21,9 @@ def change_goal(db, command: goal_tracking.GoalCommand):
     if command.action == "delete":
         constellations.detach(db, CURRENT_USER_ID, goal_id)
     db.flush()
-    tracked = db.get(GoalTracking, goal_id) if command.action != "delete" else None
-    revision = tracked.revision if tracked else 0
-    first = tracked.data.get("first") if tracked else None
+    goal = db.get(Goal, goal_id) if command.action != "delete" else None
+    revision = goal.revision if goal else 0
+    first = goal.tracking.get("first") if goal else None
     return {"id": goal_id, "revision": revision, "first": first}
 
 

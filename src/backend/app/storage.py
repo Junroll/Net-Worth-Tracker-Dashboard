@@ -20,10 +20,12 @@ from .models.market import migrate_prices
 from .services.card_statements import migrate_cards
 from .services.change_tracking import install_change_tracking
 from .services.migrations import migrate_transactions
+from .services.normalize import normalize
 
 
 def initialize(engine):
     migrate_transactions(engine.url.database)
+    normalize(engine.url.database)
     Base.metadata.create_all(bind=engine)
     migrate_prices(engine)
     migrate_cards(engine.url.database)

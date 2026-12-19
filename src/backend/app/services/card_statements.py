@@ -85,8 +85,10 @@ def migrate_cards(path):
                     db.execute("UPDATE lumen_migrations SET backup=NULL WHERE name='cards-v1'")
             return
         saved = None
+        has_holdings = db.execute("PRAGMA table_info(holdings)").fetchone()
+        table = "holdings" if has_holdings else "ledger_items"
         for key, raw, value in db.execute(
-            "SELECT id, attributes, value FROM ledger_items WHERE user_id=1 "
+            f"SELECT id, attributes, value FROM {table} WHERE user_id=1 "
             "AND category='CREDIT_CARD' AND is_liability=1"
         ).fetchall():
             attrs = json.loads(raw or "null") or {}
@@ -95,9 +97,9 @@ def migrate_cards(path):
                 continue
             saved = saved or backup(path, folder)
             convert(events, attrs.get("lumen_opening", 0))
-            db.execute("UPDATE ledger_items SET attributes=? WHERE id=?", (json.dumps(attrs), key))
+            db.execute(f"UPDATE {table} SET attributes=? WHERE id=?", (json.dumps(attrs), key))
             after, current = db.execute(
-                "SELECT attributes, value FROM ledger_items WHERE id=?", (key,)
+                f"SELECT attributes, value FROM {table} WHERE id=?", (key,)
             ).fetchone()
             if current != value:
                 raise RuntimeError("Card balance changed")

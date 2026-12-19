@@ -4,11 +4,11 @@ from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from app.database import Base, get_db
+from app.database import Base, enforce_foreign_keys, get_db
 from app.main import app
 from app.models.setting import UserSettings
 from app.models.user import User
@@ -20,6 +20,7 @@ def api():
     engine = create_engine(
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     )
+    event.listen(engine, "connect", enforce_foreign_keys)
     Base.metadata.create_all(engine)
     with Session(engine) as session:
         session.add(User(id=1, email="test@example.invalid"))
@@ -713,7 +714,7 @@ def test_goal_tracking_lifecycle(api):
 
 
 def test_manual_goal_years_and_legacy_metrics(api):
-    from app.models.goal import Goal, GoalTracking, GoalType, TermLength
+    from app.models.goal import Goal, GoalType, TermLength
     from app.services.books import today
 
     client, session = api
@@ -727,7 +728,7 @@ def test_manual_goal_years_and_legacy_metrics(api):
         return client.get("/api/dashboard").json()["goals"]
 
     assert [x["kind"] for x in read()] == ["worth", "invest", "assets", "review"]
-    assert session.query(GoalTracking).count() == 0
+    assert session.query(Goal).filter(Goal.tracking.isnot(None)).count() == 0
     url = "/api/dashboard/goals"
     payload = dict(action="save", name="Annual", kind="manual", annual=True, amount=100)
     g = client.post(url, json=payload).json()
@@ -741,7 +742,7 @@ def test_manual_goal_years_and_legacy_metrics(api):
     g = client.post(url, json=payload).json()
     assert g["first"] == str(today()) and read()[-1]["name"] == "Updated"
     assert client.delete("/api/goals/" + str(g["id"])).is_success
-    assert session.query(GoalTracking).count() == 0
+    assert session.query(Goal).filter(Goal.tracking.isnot(None)).count() == 0
     assert len(read()) == 4
 
 
@@ -794,3 +795,21 @@ def test_constellation_map_and_goal_lifecycle(api):
     final = client.get(url).json()
     assert final["constellations"]["graph"]["nodes"][1]["goalId"] is None
     assert not final["goals"][0]["constellation"]
+
+
+def test_single_balance_and_portfolio_share_account_ownership(api):
+    from app.models.account import Account
+    from app.models.ledger import LedgerItem
+
+    client, session = api
+    session.query(User).delete()
+    session.commit()
+    for typ in ("Savings", "Brokerage"):
+        result = client.post("/api/dashboard", json=dict(op="create", type=typ, name=typ,
+                                                        bank="Bank", amount=50))
+        assert result.is_success, result.text
+    rows = session.query(LedgerItem).order_by(LedgerItem.id).all()
+    assert [r.account.account_type for r in rows] == ["Savings", "Brokerage"]
+    assert all("account_id" not in r.attributes and r.account.bank == "Bank" for r in rows)
+    assert session.query(Account).count() == 2
+    assert client.get("/api/dashboard").json()["accounts"][0]["key"].startswith("a")

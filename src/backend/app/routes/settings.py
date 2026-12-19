@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.local import CURRENT_USER_ID
+from app.local import CURRENT_USER_ID, ensure_owner
 from app.models.setting import UserSettings
 from app.schemas.setting import Preferences, SettingsUpdate
 
@@ -21,6 +21,7 @@ def get_user_settings(db: Session = Depends(get_db)):
 
 @router.post("/")
 def update_user_settings(update: SettingsUpdate, db: Session = Depends(get_db)):
+    ensure_owner(db)
     record = db.query(UserSettings).filter_by(user_id=CURRENT_USER_ID).first()
     if not record:
         record = UserSettings(user_id=CURRENT_USER_ID, config={})
