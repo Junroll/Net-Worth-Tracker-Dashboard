@@ -11,6 +11,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [3.0.0-alpha.3] - 2026-12-19
+
+- Separate dashboard requests from account, transaction, card, goal and holding services. Keep the same API paths, response fields, validation and SQLite schema.
+- Share cash and trade calculations, portfolio metrics and goal progress across reads, writes and scheduled alerts. Delete linked transaction annotations using the exact records removed by the ledger service.
+- Route equity and crypto backfills through the same local provider and scheduler, retaining distinct market hours.
+- Remove unused settings and alert schemas, obsolete market wrappers, the empty scripts package and unused UI exports. Keep database migrations, compatibility endpoints and embedded font licenses.
+- Add common Python and TypeScript replay examples for fractional trades, closing and reopening positions, and half-cent settlement.
+
 ## [3.0.0-alpha.2] - 2026-12-19
 
 - Remove Bubbles, its switcher and its saved view controls. Old links return to Overview. The next dashboard settings write clears obsolete flags without changing balances or other preferences.

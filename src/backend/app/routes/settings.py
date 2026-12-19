@@ -1,25 +1,12 @@
-from typing import Literal
-
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.local import CURRENT_USER_ID
 from app.models.setting import UserSettings
+from app.schemas.setting import Preferences, SettingsUpdate
 
 router = APIRouter()
-CURRENT_USER_ID = 1
-
-
-class Preferences(BaseModel):
-    allowDuplicates: bool = True
-    alert_balance_threshold: float = Field(default=5, gt=0)
-    alert_cooldown_hours: int = Field(default=24, ge=0)
-    alert_evaluation_mode: Literal["live", "close"] = "close"
-
-
-class SettingsUpdate(BaseModel):
-    settings: Preferences
 
 
 def public_settings(config):

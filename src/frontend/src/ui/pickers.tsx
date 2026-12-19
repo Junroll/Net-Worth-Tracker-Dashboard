@@ -208,13 +208,10 @@ function calendarMonth(pane, y, m, range = null) {
       <div className="monthNav">
         {navBtn(-1, 'Previous', !allowed(iso(0)) || (y === start && m === 0))}
         <select aria-label="Month" defaultValue={m}>
-          {options(
-            months.map((n, i) => [i, n]),
-            m,
-          )}
+          {options(months.map((n, i) => [i, n]))}
         </select>
         <select aria-label="Year" defaultValue={y}>
-          {options(years, y)}
+          {options(years)}
         </select>
         {navBtn(1, 'Next', !allowed(iso(count + 1)) || (y === end && m === 11))}
       </div>
@@ -303,4 +300,4 @@ modal.addEventListener('click', (e) => {
   const pane = modal.querySelector('#monthPane:not([hidden])')
   if (pane && !e.composedPath().includes(pane.parentElement)) closeCalendar(pane)
 })
-export { dateField, syncCalendar, searchField, institutionField, calendarMonth, toggleCalendar }
+export { dateField, syncCalendar, searchField, institutionField, calendarMonth }

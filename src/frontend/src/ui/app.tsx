@@ -908,5 +908,4 @@ export {
   tones,
   colors,
   setExtras,
-  range,
 }

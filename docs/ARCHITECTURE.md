@@ -9,6 +9,14 @@
 5. Normal portfolio reads leave stored values alone. Explicit ledger sync and historical price backfills use the reconciliation function to update tracked balances. Manual values such as a car or loan survive sync. An actual zero after a sale or withdrawal overrides a stale snapshot. An absent transaction history retains the stored cash balance or recorded quantity.
 6. The dashboard groups ledger rows by account ID and presents unattached rows individually. Browser views share a cached daily ledger replay. A holding without an earlier market quote uses its execution price. Manual snapshots start on the purchase or creation date. Account display settings and transaction annotations live in the local user's dashboard settings. Manual asset and debt changes are dated entries in ledger attributes.
 
+## Backend responsibilities
+
+- `routes/dashboard.py` owns the HTTP responses and transaction boundary for browser and desktop commands. `schemas/dashboard.py` validates the request shape. `services/dashboard.py` builds read snapshots and `services/dashboard_commands.py` coordinates writes, including bucket checks before commit.
+- `services/accounts.py` manages account groups, rates and deletion guards. `services/holdings.py` creates positions. `services/postings.py` coordinates transfers, trades, classification and reversal. `services/balance_events.py` replays dated assets, liabilities and statement links.
+- `services/ledger.py` handles opening position edits from the ledger API. Both entry points use `services/transactions.py` for linked cash movements and validation, `services/books.py` for decimal arithmetic and `services/portfolio.py` for valuation.
+- `services/goals.py` provides progress to the public goals API and alert scheduler. `services/goal_tracking.py` handles dashboard sources, contributions and revision checks. Existing goals without tracking metadata remain readable.
+- `services/market_data.py` runs startup refresh, periodic refresh and new-symbol backfills. Only the provider adapter contacts Yahoo. The local owner ID lives in `app/local.py`.
+
 ## Transaction rules
 
 - The transactions service writes an initial position or later trade and its optional linked cash movement in one database transaction. A shared link ID allows either side to be reversed. External trades affect only the investment.

@@ -202,4 +202,4 @@ async function refreshDashboard() {
 function bumpRevision() {
   revision++
 }
-export { commit, transact, request, revision, install, bumpRevision, start }
+export { commit, transact, request, install, bumpRevision, start }

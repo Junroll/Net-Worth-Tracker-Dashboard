@@ -499,6 +499,4 @@ export {
   marketStatus,
   dailyPerformance,
   investments,
-  setMarketPeriod,
-  switchMarket,
 }

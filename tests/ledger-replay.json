@@ -1,0 +1,30 @@
+[
+  {
+    "name": "fractional purchases and partial sale",
+    "trades": [
+      ["Buy", 1.5, 100, 150],
+      ["Buy", 0.5, 120, 60],
+      ["Sell", 0.75, 130, 97.5]
+    ],
+    "units": 1.25, "basis": 131.25, "realized": 18.75, "cashChange": -112.5
+  },
+  {
+    "name": "closing a position and buying again",
+    "trades": [
+      ["Buy", 2, 45, 90],
+      ["Sell", 2, 40, 80],
+      ["Buy", 0.25, 120, 30]
+    ],
+    "units": 0.25, "basis": 30, "realized": -10, "cashChange": -40
+  },
+  {
+    "name": "half-cent settlement keeps unrounded basis",
+    "trades": [["Buy", 0.5, 20.01, 10.01]],
+    "units": 0.5, "basis": 10.005, "realized": 0, "cashChange": -10.01
+  },
+  {
+    "name": "sale of all remaining units",
+    "trades": [["Buy", 0.125, 80, 10], ["Sell", 0.125, 88, 11]],
+    "units": 0, "basis": 0, "realized": 1, "cashChange": 1
+  }
+]

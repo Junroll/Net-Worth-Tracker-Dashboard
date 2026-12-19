@@ -403,7 +403,4 @@ export {
   activityMatches,
   activitySummary,
   activityChips,
-  showPoint,
-  drillActivity,
-  clearDrill,
 }

@@ -1,19 +1,14 @@
-from pydantic import BaseModel
-from typing import List, Dict, Any
+from typing import Literal
 
-class SettingBase(BaseModel):
-    key: str
-    value: str
+from pydantic import BaseModel, Field
 
-class SettingCreate(SettingBase):
-    pass
 
-class SettingResponse(SettingBase):
-    id: int
-    user_id: int
+class Preferences(BaseModel):
+    allowDuplicates: bool = True
+    alert_balance_threshold: float = Field(default=5, gt=0)
+    alert_cooldown_hours: int = Field(default=24, ge=0)
+    alert_evaluation_mode: Literal["live", "close"] = "close"
 
-    class Config:
-        from_attributes = True
 
-class BulkSettingsUpdate(BaseModel):
-    settings: Dict[str, Any] # Dynamic key-value pairs
+class SettingsUpdate(BaseModel):
+    settings: Preferences

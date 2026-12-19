@@ -7,8 +7,10 @@ from sqlalchemy import func
 from sqlalchemy.dialects.sqlite import insert
 
 from app.database import SessionLocal
-from app.models.ledger import LedgerItem, LedgerItemType as Kind
-from app.services.market_provider import EASTERN, MarketProvider, Quote, YahooLocal
+from app.models.ledger import LedgerItem
+from app.models.ledger import LedgerItemType as Kind
+from app.services.books import EASTERN
+from app.services.market_provider import MarketProvider, Quote, YahooLocal
 from app.services.portfolio import MARKETS, reconcile
 
 local_provider = YahooLocal()
@@ -43,9 +45,9 @@ def store_quotes(db, kind, quotes: list[Quote]):
     )
 
 
-def refresh_quotes(
-    db, kind, symbols, *, heartbeat=False, provider: MarketProvider = local_provider
-):
+def refresh_quotes(db, kind, symbols, *, heartbeat=False, provider: MarketProvider | None = None):
+    if provider is None:
+        provider = local_provider
     symbols = sorted(set(symbols))
     if not symbols:
         return
@@ -82,8 +84,10 @@ def refresh_quotes(
             fetch(batch, "1d", start=start, end=today + timedelta(days=1))
 
 
-def fetch_and_store_historical_data(db, tickers):
-    refresh_quotes(db, Kind.EQUITY, tickers)
+def backfill_symbol(kind: Kind, ticker: str):
+    """Background tasks must not reuse the request's database session."""
+    with SessionLocal() as db:
+        refresh_quotes(db, kind, [ticker.upper()])
 
 
 def run_refresh(kind, heartbeat):
@@ -100,9 +104,6 @@ def run_refresh(kind, heartbeat):
             db.commit()
 
 
-def run_startup_gap_fill():
-    run_refresh(Kind.EQUITY, False)
-
-
-def run_heartbeat():
-    run_refresh(Kind.EQUITY, True)
+def refresh_markets(*, heartbeat: bool):
+    for kind in MARKETS:
+        run_refresh(kind, heartbeat)

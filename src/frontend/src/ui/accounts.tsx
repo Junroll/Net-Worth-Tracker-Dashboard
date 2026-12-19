@@ -158,4 +158,4 @@ function setupRail() {
   railObserver = new ResizeObserver(layout)
   railObserver.observe(rail)
 }
-export { accountRail, setupRail, dashboardAccounts, fadeCards }
+export { accountRail, setupRail, fadeCards }

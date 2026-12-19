@@ -510,7 +510,7 @@ const Buckets = (() => {
       low = Math.min(...vals),
       hi = Math.max(...vals)
     const y = (i) => (hi === low ? 64 : 116 - (104 * (vals[i] - low)) / (hi - low))
-    const line = vals.map((v, i) => (i ? 'H' + x(i) + 'V' + y(i) : 'M0 ' + y(0) + 'H' + x(0))).join('')
+    const line = vals.map((_, i) => (i ? 'H' + x(i) + 'V' + y(i) : 'M0 ' + y(0) + 'H' + x(0))).join('')
     const links = sequence(
       [
         ['1M', 30],
@@ -880,7 +880,7 @@ const Buckets = (() => {
       const draft = drafts[side]
       if (draft.percent === p) return
       draft.percent = p
-      draft.parts.forEach((v, k) => draft.parts.set(k, 0))
+      for (const key of draft.parts.keys()) draft.parts.set(key, 0)
       update(draft)
     },
     amount(side, k, v) {

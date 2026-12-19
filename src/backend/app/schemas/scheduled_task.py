@@ -1,7 +1,10 @@
-from pydantic import BaseModel
-from typing import Optional
 from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel
+
 from app.models.scheduled_task import RecurrenceType
+
 
 class TaskBase(BaseModel):
     title: str
@@ -12,8 +15,10 @@ class TaskBase(BaseModel):
     asset_id: Optional[int] = None
     completed: bool = False
 
+
 class TaskCreate(TaskBase):
     pass
+
 
 class TaskUpdate(BaseModel):
     title: Optional[str] = None
@@ -24,10 +29,10 @@ class TaskUpdate(BaseModel):
     asset_id: Optional[int] = None
     completed: Optional[bool] = None
 
+
 class TaskResponse(TaskBase):
     id: int
     user_id: int
     created_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes": True}

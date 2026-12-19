@@ -927,10 +927,10 @@ const Constellations = (() => {
     )
   }
   function pathMap(i, members, archived = false) {
-    const [name, color] = paths[i]
+    const [, color] = paths[i]
     const index = new Map<number, number>(members.map((n, j) => [n.id, j]))
     const rows = sequence(
-      members.map((n, j) => {
+      members.map((n) => {
         const colors = [...new Set([i, ...n.paths])]
           .sort((a, b) => a - b)
           .map((k) => (k === i ? 'var(--pathColor)' : paths[k][1]))

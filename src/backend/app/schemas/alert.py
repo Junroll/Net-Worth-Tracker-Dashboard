@@ -1,7 +1,10 @@
-from pydantic import BaseModel
-from typing import Optional
 from datetime import datetime
-from app.models.alert import AlertType, AlertSeverity
+from typing import Optional
+
+from pydantic import BaseModel
+
+from app.models.alert import AlertSeverity, AlertType
+
 
 class AlertBase(BaseModel):
     title: str
@@ -11,13 +14,10 @@ class AlertBase(BaseModel):
     asset_id: Optional[int] = None
     read: bool = False
 
-class AlertCreate(AlertBase):
-    pass
 
 class AlertResponse(AlertBase):
     id: int
     user_id: int
     created_at: datetime
-    
-    class Config:
-        from_attributes = True
+
+    model_config = {"from_attributes": True}

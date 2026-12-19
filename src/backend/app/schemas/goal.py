@@ -1,7 +1,10 @@
-from pydantic import BaseModel
-from typing import Optional
 from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel
+
 from app.models.goal import GoalType, TermLength
+
 
 class GoalBase(BaseModel):
     title: str
@@ -13,8 +16,10 @@ class GoalBase(BaseModel):
     linked_item_id: Optional[int] = None
     linked_metric: Optional[str] = None
 
+
 class GoalCreate(GoalBase):
     pass
+
 
 class GoalUpdate(BaseModel):
     title: Optional[str] = None
@@ -25,6 +30,7 @@ class GoalUpdate(BaseModel):
     target_date: Optional[datetime] = None
     linked_item_id: Optional[int] = None
     linked_metric: Optional[str] = None
+
 
 class GoalResponse(GoalBase):
     id: int
@@ -37,5 +43,4 @@ class GoalResponse(GoalBase):
     original_loan_amount: Optional[float] = None
     initial_balance: Optional[float] = None
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes": True}

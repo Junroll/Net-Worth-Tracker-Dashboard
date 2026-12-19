@@ -6,14 +6,13 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Literal, Protocol
-from zoneinfo import ZoneInfo
 
 import pandas as pd
 import yfinance as yf
 
 from app.models.ledger import LedgerItemType as Kind
+from app.services.books import EASTERN
 
-EASTERN = ZoneInfo("America/New_York")
 Interval = Literal["1m", "5m", "1d"]
 
 

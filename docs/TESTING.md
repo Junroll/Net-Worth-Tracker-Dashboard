@@ -7,9 +7,11 @@ Run from the repository root with Python 3.12 or later, uv and Node 24.
 (cd src/frontend && npm ci && npm test && npm run build)
 ```
 
-Backend tests use synthetic rows, in-memory SQLite and temporary SQLite files. They exercise API reads, cash deposits and reversals, goal progress, notification deduplication, preference filtering, recurring tasks, market price selection, user scoping, zero balances and manual asset preservation. A query-count test checks that another 50 holdings do not require another 50 price queries. Market providers and scheduled jobs do not run during these tests.
+Backend tests use synthetic rows, in-memory SQLite and temporary SQLite files. They exercise API reads, cash deposits and reversals, goal progress, notification deduplication, preference filtering, recurring tasks, market price selection, user scoping, zero balances and manual asset preservation. A query-count test checks that another 50 holdings do not require another 50 price queries. Tests use provider doubles and exercise scheduling without contacting live markets. Each HTTP request uses its own database session so failed writes cannot affect subsequent requests.
 
 The frontend tests run direct TypeScript calculations and isolated controller fixtures. The production build runs strict TypeScript checks on the core and shared rendering helpers, checks the full app with relaxed null and implicit parameter checks, and bundles the module graph. A real browser check is necessary to catch module initialization and DOM integration errors.
+
+Both suites read `tests/ledger-replay.json` at the repository root. For a change to a trade rule, add a case to that file and run both suites. Each trade lists the side, units, price and expected cash settlement in order. The expected position keeps the unrounded basis.
 
 ## Browser smoke test
 

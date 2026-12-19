@@ -83,3 +83,42 @@ def test_local_crypto_maps_provider_symbol_and_skips_missing_columns(monkeypatch
     rows = YahooLocal().history(Kind.CRYPTO, ["BTC", "ETH"], "1m")
     assert len(rows) == 1
     assert (rows[0].ticker, rows[0].close, rows[0].timestamp.minute) == ("BTC", 11, 1)
+
+
+def test_both_markets_run_at_startup_and_on_heartbeat(monkeypatch):
+    from app.services import market_data
+
+    calls = []
+    monkeypatch.setattr(
+        market_data, "run_refresh", lambda kind, heartbeat: calls.append((kind, heartbeat))
+    )
+    market_data.refresh_markets(heartbeat=False)
+    market_data.refresh_markets(heartbeat=True)
+    assert calls == [
+        (Kind.EQUITY, False),
+        (Kind.CRYPTO, False),
+        (Kind.EQUITY, True),
+        (Kind.CRYPTO, True),
+    ]
+
+
+def test_backfill_uses_local_provider_and_separate_session(monkeypatch):
+    from app.models.crypto import CryptoHistory
+    from app.services import market_data
+
+    engine = create_engine("sqlite://")
+    CryptoHistory.__table__.create(engine)
+    EquityHistory.__table__.create(engine)
+    calls = []
+
+    class Provider:
+        def history(self, kind, symbols, interval, **window):
+            calls.append((kind, symbols, interval))
+            return []
+
+    monkeypatch.setattr(market_data, "SessionLocal", lambda: Session(engine))
+    monkeypatch.setattr(market_data, "local_provider", Provider())
+    for kind, symbol in [(Kind.CRYPTO, "btc"), (Kind.EQUITY, "abc")]:
+        market_data.backfill_symbol(kind, symbol)
+        assert calls[-2:] == [(kind, [symbol.upper()], "5m"), (kind, [symbol.upper()], "1d")]
+    engine.dispose()

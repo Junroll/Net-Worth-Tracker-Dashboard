@@ -122,13 +122,10 @@ const signed = (v, key?) => (
     {usd(Math.abs(v))}
   </span>
 )
-const options = (arr, v) => sequence(arr.map(([id, n]) => <option value={id}>{n}</option>))
+const options = (arr) => sequence(arr.map(([id, n]) => <option value={id}>{n}</option>))
 const selector = (label, arr, v, js) => (
   <select aria-label={label} onChange={js} defaultValue={v}>
-    {options(
-      arr.map((n) => [n, n]),
-      v,
-    )}
+    {options(arr.map((n) => [n, n]))}
   </select>
 )
 const stale = (a) => a.remind > 0 && age(a.checked) >= a.remind
@@ -391,10 +388,7 @@ function crumbs(a) {
                 nav(1, event.currentTarget.value)
               }}
             >
-              {options(
-                A.map((x) => [x.id, x.name]),
-                selected,
-              )}
+              {options(A.map((x) => [x.id, x.name]))}
             </select>
           </>
         ) : (
@@ -1165,7 +1159,6 @@ export {
   stats,
   options,
   activityIcons,
-  heading,
   activityRow,
   selector,
   movers,
@@ -1177,14 +1170,9 @@ export {
   upcoming,
   stale,
   directoryActions,
-  chartSettings,
   quotesInfo,
-  confirmCurrent,
-  toggleSeries,
-  eventDetails,
-  updateBalance,
 }
-export function confirmBalance(id) {
+function confirmBalance(id) {
   commit(
     {
       op: 'confirm',

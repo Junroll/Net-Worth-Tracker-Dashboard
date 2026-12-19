@@ -24,7 +24,12 @@ def api():
     with Session(engine) as session:
         session.add(User(id=1, email="test@example.invalid"))
         session.commit()
-        app.dependency_overrides[get_db] = lambda: session
+        # Match production isolation: a rejected write must not leak objects to the next request.
+        def request_db():
+            with Session(engine, autoflush=False) as request:
+                yield request
+
+        app.dependency_overrides[get_db] = request_db
         client = TestClient(app)
         try:
             yield client, session
@@ -125,10 +130,7 @@ def test_completed_recurring_task_advances_once(api):
 
 
 def create_position(client, monkeypatch, kind="EQUITY", linked=True):
-    from app.routes import ledger
-
-    monkeypatch.setattr(ledger, "background_fetch_ticker", lambda _: None)
-    monkeypatch.setattr(ledger, "background_fetch_crypto_ticker", lambda _: None)
+    monkeypatch.setattr("app.services.market_data.backfill_symbol", lambda kind, symbol: None)
     bank = client.post(
         "/api/ledger/",
         json={
@@ -214,7 +216,6 @@ def test_rejections_are_atomic(api, monkeypatch):
         ("BUY", 20, "2025-02-01"),
     ]:
         assert trade(client, key, op, qty, 100, day, bank).status_code == 409
-        db.rollback()
         assert len(client.get(f"/api/transactions/{key}").json()) == 1
         assert len(client.get(f"/api/transactions/{bank}").json()) == 2
 
@@ -302,7 +303,7 @@ def test_dashboard_no_seed_and_retired_view_preferences(api):
 
 def test_dashboard_linked_trade_and_delete(api,monkeypatch):
     client, db=api
-    monkeypatch.setattr('app.routes.dashboard.background_fetch_ticker',lambda symbol:None)
+    monkeypatch.setattr("app.services.market_data.backfill_symbol", lambda kind, symbol: None)
     def write(**fields):
         res=client.post('/api/dashboard',json=fields)
         assert res.is_success,res.text
@@ -430,7 +431,7 @@ def test_delete_account_group_and_settings(api, monkeypatch):
     from app.models.transaction import Transaction
     from app.services.dashboard import settings
     client, db = api
-    monkeypatch.setattr('app.routes.dashboard.background_fetch_ticker', lambda symbol: None)
+    monkeypatch.setattr("app.services.market_data.backfill_symbol", lambda kind, symbol: None)
     url = '/api/dashboard'
     def write(**fields):
         response = client.post(url, json=fields)

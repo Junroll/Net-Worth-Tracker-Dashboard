@@ -10,7 +10,7 @@ from app.models.crypto import CryptoHistory
 from app.models.equity import EquityHistory
 from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as Kind
-from app.services.books import history_for, money, signed
+from app.services.books import balance, history_for, money, trade_amount
 
 MARKETS = {Kind.EQUITY: EquityHistory, Kind.CRYPTO: CryptoHistory}
 CASH = {Kind.CASH_CHECKING, Kind.CASH_SAVINGS}
@@ -58,7 +58,7 @@ def positions(db: Session, items: list[LedgerItem], histories=None) -> list[Posi
 
     if histories is None:
         histories = history_for(db, ids)
-    balances = {key: sum(signed(tx) for tx in txs) for key, txs in histories.items() if txs}
+    balances = {key: balance(txs) for key, txs in histories.items() if txs}
     quotes = {}
     for kind, model in MARKETS.items():
         symbols = {(i.attributes or {}).get("ticker") for i in items if i.category == kind}
@@ -76,7 +76,7 @@ def positions(db: Session, items: list[LedgerItem], histories=None) -> list[Posi
                 if not trades and price in (None, 1.0) and attrs.get("purchase_price") is not None:
                     price = attrs["purchase_price"]
             if quantity is not None and price is not None:
-                value = money(Decimal(str(quantity)) * Decimal(str(price)))
+                value = trade_amount(quantity, price)
                 result.append(Position(item, float(value), float(quantity), price))
                 continue
         elif item.category in CASH and item.id in balances:
@@ -92,14 +92,48 @@ def portfolio(db: Session, user_id: int):
     return positions(db, items)
 
 
-def totals(rows):
+def portfolio_metrics(rows):
     assets = liabilities = Decimal(0)
     for row in rows:
         if row.item.is_liability:
             liabilities += Decimal(str(row.value))
         else:
             assets += Decimal(str(row.value))
-    return float(assets), float(liabilities)
+    assets, liabilities = float(assets), float(liabilities)
+    return {
+        "TOTAL_ASSETS": assets,
+        "TOTAL_LIABILITIES": liabilities,
+        "NET_WORTH": round(assets - liabilities, 2),
+    }
+
+
+def portfolio_summary(rows):
+    metrics = portfolio_metrics(rows)
+    distribution = {}
+    items = []
+    for row in rows:
+        item = row.item
+        category = item.category.value
+        if not item.is_liability:
+            distribution[category] = distribution.get(category, 0) + row.value
+        items.append(
+            {
+                "id": item.id,
+                "name": item.name,
+                "category": category,
+                "is_liability": bool(item.is_liability),
+                "current_value": row.value,
+                "attributes": row.attributes,
+                "created_at": item.created_at.isoformat() if item.created_at else None,
+            }
+        )
+    return {
+        "total_net_worth": metrics["NET_WORTH"],
+        "total_assets": metrics["TOTAL_ASSETS"],
+        "total_liabilities": metrics["TOTAL_LIABILITIES"],
+        "items": items,
+        "distribution": [{"name": k, "value": round(v, 2)} for k, v in distribution.items()],
+    }
 
 
 def reconcile(db: Session, items: list[LedgerItem], histories=None):

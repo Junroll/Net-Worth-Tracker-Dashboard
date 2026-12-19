@@ -3,9 +3,9 @@
 from collections import defaultdict
 from copy import deepcopy
 
+from app.local import require
 from app.models.transaction import Transaction
 from app.services.books import money, signed, today
-from app.services.dashboard import check
 from app.services.portfolio import CASH
 from app.services.transactions import parse_day
 
@@ -34,12 +34,12 @@ def validate_parts(meta, parts, amount, day):
     if not parts:
         return
     allowed = available(meta.get("buckets", {}), str(day))
-    check(
+    require(
         len(set(k for k, _ in parts)) == len(parts)
         and all(k in allowed and v * amount > 0 for k, v in parts),
         "Choose available buckets and positive allocations.",
     )
-    check(
+    require(
         sum(v for _, v in parts) == amount * 100, "Bucket allocations must match the transaction."
     )
 
@@ -66,12 +66,12 @@ def replay(db, state, item, data):
     for day, delta in sorted(changes.items()):
         for k, v in delta.items():
             balances[k] += v
-            check(
+            require(
                 balances[k] >= 0,
                 f"{names[k]} is short by ${-balances[k] / 100:,.2f} on {day}. Adjust the split.",
             )
     for b in data["items"]:
-        check(
+        require(
             not b.get("closed") or not balances[b["key"]],
             "This would change an archived bucket balance.",
         )
@@ -87,7 +87,7 @@ def validate_accounts(db, state, groups, keys):
 
 def change(db, state, items, c):
     meta = dict(state.get(c.key, {}))
-    check(
+    require(
         c.key.startswith("i")
         and len(items) == 1
         and items[0].category in CASH
@@ -99,10 +99,10 @@ def change(db, state, items, c):
     day = str(parse_day(c.day))
     b = next((x for x in data["items"] if x["key"] == c.bucket), None)
     if c.action in ("edit", "archive", "delete"):
-        check(b and (not b.get("closed") or c.action == "delete"), "Bucket unavailable.")
+        require(b and (not b.get("closed") or c.action == "delete"), "Bucket unavailable.")
     if c.action in ("create", "edit"):
         name = c.name.strip()
-        check(
+        require(
             0 < len(name) <= 32
             and name.casefold() != "unallocated"
             and all(
@@ -111,10 +111,10 @@ def change(db, state, items, c):
             ),
             "Enter a unique bucket name.",
         )
-        check(c.icon in ICONS, "Choose a bucket icon.")
+        require(c.icon in ICONS, "Choose a bucket icon.")
         if c.action == "create":
             opened = meta.get("start") or (item.attributes or {}).get("date_purchased")
-            check(not opened or day >= str(opened)[:10], "Choose a date after account opening.")
+            require(not opened or day >= str(opened)[:10], "Choose a date after account opening.")
             b = {"key": data["next"], "created": day}
             data["next"] += 1
             data["items"].append(b)
@@ -127,7 +127,7 @@ def change(db, state, items, c):
             data["items"].insert(c.position, b)
         b.update(name=name, icon=c.icon, color=c.color)
     elif c.action == "move":
-        check(
+        require(
             c.amount and c.origin != c.target and {c.origin, c.target} <= available(data, day),
             "Choose two different buckets available on that date and a positive amount.",
         )
@@ -135,8 +135,8 @@ def change(db, state, items, c):
             {"from": c.origin, "to": c.target, "amount": int(c.amount * 100), "date": day}
         )
     elif c.action == "restore":
-        check(b and b.get("closed"), "Archived bucket unavailable.")
-        check(
+        require(b and b.get("closed"), "Archived bucket unavailable.")
+        require(
             all(
                 x.get("closed") or x["name"].casefold() != b["name"].casefold()
                 for x in data["items"]
@@ -164,6 +164,6 @@ def change(db, state, items, c):
                 parts[0] = parts.get(0, 0) + parts.pop(c.bucket)
                 state[key] = {**info, "parts": list(parts.items())}
     else:
-        check(False, "Unknown bucket action.")
+        require(False, "Unknown bucket action.")
     replay(db, state, item, data)
     state[c.key] = {**meta, "buckets": data}

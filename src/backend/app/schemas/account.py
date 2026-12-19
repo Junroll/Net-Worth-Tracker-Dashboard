@@ -1,15 +1,20 @@
-from pydantic import BaseModel
-from typing import Optional
 from datetime import datetime
+from typing import Optional
+
+from pydantic import BaseModel
+
 
 class AccountBase(BaseModel):
     name: str
 
+
 class AccountCreate(AccountBase):
     pass
 
+
 class AccountUpdate(BaseModel):
     name: Optional[str] = None
+
 
 class AccountResponse(AccountBase):
     id: int
@@ -17,5 +22,4 @@ class AccountResponse(AccountBase):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
+    model_config = {"from_attributes": True}

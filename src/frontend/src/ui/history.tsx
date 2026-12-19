@@ -127,7 +127,7 @@ function transactionHistory() {
           }}
           defaultValue={h.account}
         >
-          {options([['All', 'All accounts'], ...A.map((a) => [a.id, a.name])], h.account)}
+          {options([['All', 'All accounts'], ...A.map((a) => [a.id, a.name])])}
         </select>
       ) : (
         ''
@@ -139,7 +139,7 @@ function transactionHistory() {
         }}
         defaultValue={h.type}
       >
-        {options([['All', 'All types'], ...types.map((t) => [t, t])], h.type)}
+        {options([['All', 'All types'], ...types.map((t) => [t, t])])}
       </select>
       {selector('Sort transactions', ['Newest first', 'Oldest first'], h.sort, (event) => {
         filterHistory('sort', event.currentTarget.value)
@@ -475,9 +475,4 @@ export {
   activityPanel,
   historyAccount,
   prepareActivity,
-  filterHistory,
-  openHistoryDates,
-  toggleBulk,
-  pickEntry,
-  pickPageRows,
 }

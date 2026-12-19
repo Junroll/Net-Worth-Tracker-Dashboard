@@ -1,14 +1,13 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from app.local import CURRENT_USER_ID
 from app.services.history import investments, market_totals
 
 from ..database import get_db
 from ..models.ledger import LedgerItemType
 
 router = APIRouter()
-
-CURRENT_USER_ID = 1
 
 
 @router.get("/history")

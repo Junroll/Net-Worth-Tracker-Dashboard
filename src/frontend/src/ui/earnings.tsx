@@ -368,4 +368,4 @@ function earningsPanel(list, k, account = null) {
     </small>,
   )
 }
-export { earningsPanel, recordedIncome, cashAverages, toggleSeriesVisibility, inspectIncome, toggleIncome }
+export { earningsPanel, recordedIncome, cashAverages }

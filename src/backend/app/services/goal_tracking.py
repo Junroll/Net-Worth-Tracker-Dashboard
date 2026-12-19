@@ -4,11 +4,11 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.local import require
 from app.models.goal import Goal, GoalTracking, GoalType, TermLength
 from app.services.books import decimal, money, today
 from app.services.portfolio import MARKETS, positions
@@ -44,11 +44,6 @@ class GoalCommand(BaseModel):
     due: date | None = None
     annual: bool = False
     day: date = Field(default_factory=today)
-
-
-def require(ok, message):
-    if not ok:
-        raise HTTPException(409, message)
 
 
 def targets(db, user):

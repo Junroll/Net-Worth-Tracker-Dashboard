@@ -72,7 +72,7 @@ const pick = (label, n, opts, v, attr: React.SelectHTMLAttributes<HTMLSelectElem
   <label>
     {label}
     <select name={n} {...attr} defaultValue={v}>
-      {options(opts, v)}
+      {options(opts)}
     </select>
   </label>
 )
@@ -1166,9 +1166,6 @@ export {
   trade,
   cashFlow,
   manage,
-  openingRow,
-  restoreAccount,
-  editRate,
   editTransaction,
   actions,
   linkPayment,

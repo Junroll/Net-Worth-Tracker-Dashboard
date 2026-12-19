@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.local import CURRENT_USER_ID
 from app.models.ledger import LedgerItem
 from app.models.transaction import Transaction
 from app.schemas.transaction import TransactionCreate, TransactionResponse
@@ -10,7 +11,6 @@ from app.services.portfolio import MARKETS
 from app.services.transactions import record, remove, require_item
 
 router = APIRouter()
-CURRENT_USER_ID = 1
 
 
 @router.post("/", response_model=TransactionResponse, status_code=status.HTTP_201_CREATED)

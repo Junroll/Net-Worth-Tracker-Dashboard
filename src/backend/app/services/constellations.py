@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, NonNegativeInt, PositiveInt, model_validator
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.local import require
 from app.models.constellation import MapRecord
 from app.services import goal_tracking as goals
 
@@ -93,19 +94,17 @@ def detach(db, user, goal_id):
 
 def save(db, user, command, groups, state):
     row = db.get(MapRecord, user)
-    goals.require(
-        command.revision == (row.revision if row else 0), "Map changed. Reload and retry."
-    )
+    require(command.revision == (row.revision if row else 0), "Map changed. Reload and retry.")
     graph = command.graph
     targets = {g.id for g in goals.targets(db, user)}
     for node in graph.nodes:
         if node.goalId is not None:
-            goals.require(node.kind == "goal" and node.goalId in targets, "Goal unavailable.")
+            require(node.kind == "goal" and node.goalId in targets, "Goal unavailable.")
     if command.create:
         c = command.create
         node = next((n for n in graph.nodes if n.id == command.milestone), None)
-        goals.require(node and node.kind == "goal" and not node.goalId, "Choose a milestone.")
-        goals.require(c.action == "save" and not c.id, "Expected a new goal.")
+        require(node and node.kind == "goal" and not node.goalId, "Choose a milestone.")
+        require(c.action == "save" and not c.id, "Expected a new goal.")
         node.goalId = goals.change(db, c, user, groups, state)
         tracking = db.get(goals.GoalTracking, node.goalId)
         tracking.data = dict(tracking.data, constellation=True, icon=node.icon)

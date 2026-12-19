@@ -4,17 +4,19 @@ import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
-from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, select
 
+from app.local import CURRENT_USER_ID
 from app.models.account import Account
+from app.models.crypto import CryptoHistory
+from app.models.equity import EquityHistory
 from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as K
 from app.models.scheduled_task import ScheduledTask
 from app.models.setting import UserSettings
 from app.models.transaction import TradeType
 from app.services import constellations, goal_tracking
-from app.services.books import history_for, money, today
+from app.services.books import history_for, today, trade_amount
 from app.services.intraday import intraday
 from app.services.portfolio import CASH, MARKETS, positions
 
@@ -23,7 +25,6 @@ def can_classify(t, item):
     return item.category in CASH and t.trade_type == TradeType.DEPOSIT and not t.link_id
 
 
-USER = 1
 TYPES = {
     K.CASH_SAVINGS: "Savings",
     K.CASH_CHECKING: "Checking",
@@ -36,19 +37,26 @@ TYPES = {
 SYMBOL = re.compile(r"[A-Z0-9^][A-Z0-9.=_^/-]{0,30}")
 
 
-def check(ok, message):
-    if not ok:
-        raise HTTPException(409, message)
+def quote_version(db):
+    # Heartbeats append rows. Read both indexed high-water marks before the
+    # snapshot so a concurrent commit can never be marked as already seen.
+    equity, crypto = db.execute(
+        select(
+            select(func.max(EquityHistory.id)).scalar_subquery(),
+            select(func.max(CryptoHistory.id)).scalar_subquery(),
+        )
+    ).one()
+    return f"{today()}-{equity or 0}-{crypto or 0}"
 
 
 def settings(db):
-    row = db.query(UserSettings).filter_by(user_id=USER).first()
+    row = db.query(UserSettings).filter_by(user_id=CURRENT_USER_ID).first()
     return row, dict((row.config if row else {}).get("dashboard", {}))
 
 
 def save_settings(db, row, state):
     if row is None:
-        row = UserSettings(user_id=USER, config={})
+        row = UserSettings(user_id=CURRENT_USER_ID, config={})
         db.add(row)
     # Retire the former view switcher on the next normal write.
     preferences = state.get("preferences")
@@ -63,10 +71,11 @@ def save_settings(db, row, state):
 
 def groups(db):
     accounts = {
-        f"a{x.id}": x for x in db.query(Account).filter_by(user_id=USER).order_by(Account.id)
+        f"a{x.id}": x
+        for x in db.query(Account).filter_by(user_id=CURRENT_USER_ID).order_by(Account.id)
     }
     items = {key: [] for key in accounts}
-    for item in db.query(LedgerItem).filter_by(user_id=USER).order_by(LedgerItem.id):
+    for item in db.query(LedgerItem).filter_by(user_id=CURRENT_USER_ID).order_by(LedgerItem.id):
         parent = f"a{(item.attributes or {}).get('account_id')}"
         key = parent if parent in accounts and item.category in (*MARKETS, *CASH) else f"i{item.id}"
         items.setdefault(key, []).append(item)
@@ -194,7 +203,7 @@ def snapshot(db):
             canClassify=can_classify(t, item),
             date=str(t.date),
             type=desc.get("type", t.trade_type.value.title()),
-            amount=float(money(t.price * t.shares)),
+            amount=float(trade_amount(t.shares, t.price)),
             note=desc.get("note", ""),
             source=desc.get("source", ""),
         )
@@ -227,10 +236,12 @@ def snapshot(db):
         for s, dt, price in quote_series(db, kind, tickers):
             prices[s].append([stamp(dt), price])
             latest = max(latest or dt, dt)
-    goals = goal_tracking.rows(db, USER, groups_by_key)
+    goals = goal_tracking.rows(db, CURRENT_USER_ID, groups_by_key)
     tasks = [
         [t.title, (t.next_due.date() - today()).days, t.completed, t.id]
-        for t in db.query(ScheduledTask).filter_by(user_id=USER).order_by(ScheduledTask.next_due)
+        for t in db.query(ScheduledTask)
+        .filter_by(user_id=CURRENT_USER_ID)
+        .order_by(ScheduledTask.next_due)
     ]
     return dict(
         accounts=accounts,
@@ -239,7 +250,7 @@ def snapshot(db):
         prices=prices,
         windows=windows,
         goals=goals,
-        constellations=constellations.snapshot(db, USER),
+        constellations=constellations.snapshot(db, CURRENT_USER_ID),
         tasks=tasks,
         latest=latest.isoformat() + "Z" if latest else None,
         today=str(today()),

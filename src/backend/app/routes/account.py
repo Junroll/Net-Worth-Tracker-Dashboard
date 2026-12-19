@@ -1,28 +1,32 @@
+from typing import List
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from typing import List
+
+from app.local import CURRENT_USER_ID
 
 from ..database import get_db
 from ..models.account import Account
 from ..models.ledger import LedgerItem
-from ..schemas.account import AccountCreate, AccountUpdate, AccountResponse
+from ..schemas.account import AccountCreate, AccountResponse, AccountUpdate
 
 router = APIRouter()
 
-CURRENT_USER_ID = 1
 
 @router.get("/", response_model=List[AccountResponse])
 def get_accounts(db: Session = Depends(get_db)):
     return db.query(Account).filter(Account.user_id == CURRENT_USER_ID).all()
 
+
 @router.post("/", response_model=AccountResponse, status_code=status.HTTP_201_CREATED)
 def create_account(account: AccountCreate, db: Session = Depends(get_db)):
     # Check for existing account with same name
-    existing = db.query(Account).filter(
-        Account.user_id == CURRENT_USER_ID,
-        Account.name.ilike(account.name)
-    ).first()
-    
+    existing = (
+        db.query(Account)
+        .filter(Account.user_id == CURRENT_USER_ID, Account.name.ilike(account.name))
+        .first()
+    )
+
     if existing:
         return existing
 
@@ -32,13 +36,15 @@ def create_account(account: AccountCreate, db: Session = Depends(get_db)):
     db.refresh(db_account)
     return db_account
 
+
 @router.put("/{account_id}", response_model=AccountResponse)
 def update_account(account_id: int, account: AccountUpdate, db: Session = Depends(get_db)):
-    db_account = db.query(Account).filter(
-        Account.id == account_id,
-        Account.user_id == CURRENT_USER_ID
-    ).first()
-    
+    db_account = (
+        db.query(Account)
+        .filter(Account.id == account_id, Account.user_id == CURRENT_USER_ID)
+        .first()
+    )
+
     if not db_account:
         raise HTTPException(status_code=404, detail="Account not found")
 
@@ -49,19 +55,22 @@ def update_account(account_id: int, account: AccountUpdate, db: Session = Depend
     db.refresh(db_account)
     return db_account
 
+
 @router.delete("/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_account(account_id: int, db: Session = Depends(get_db)):
-    db_account = db.query(Account).filter(
-        Account.id == account_id,
-        Account.user_id == CURRENT_USER_ID
-    ).first()
-    
+    db_account = (
+        db.query(Account)
+        .filter(Account.id == account_id, Account.user_id == CURRENT_USER_ID)
+        .first()
+    )
+
     if not db_account:
         raise HTTPException(status_code=404, detail="Account not found")
 
     # Nullify any associated equities/crypto
     # This matches the transition to "Uncategorized" state defined in architecture
     from sqlalchemy.orm.attributes import flag_modified
+
     items = db.query(LedgerItem).filter(LedgerItem.user_id == CURRENT_USER_ID).all()
     for item in items:
         if item.attributes and item.attributes.get("account_id") == account_id:
@@ -70,7 +79,7 @@ def delete_account(account_id: int, db: Session = Depends(get_db)):
             item.attributes = attrs
             flag_modified(item, "attributes")
             db.add(item)
-            
+
     db.delete(db_account)
     db.commit()
     return None

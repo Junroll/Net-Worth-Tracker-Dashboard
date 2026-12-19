@@ -8,7 +8,15 @@ from fastapi import HTTPException
 from app.models.ledger import LedgerItem
 from app.models.transaction import TradeType as Kind
 from app.models.transaction import Transaction
-from app.services.books import decimal, history_for, money, replay, signed, today
+from app.services.books import (
+    decimal,
+    history_for,
+    money,
+    replay,
+    signed,
+    today,
+    trade_amount,
+)
 from app.services.portfolio import CASH, MARKETS, reconcile
 
 
@@ -87,10 +95,20 @@ def refresh(db, items):
     reconcile(db, items, histories)
 
 
-def cash_leg(db, tx, cash):
-    amount = money(decimal(tx.shares) * decimal(tx.price))
+def check_cash_precision(value):
+    if money(value) != decimal(value):
+        raise HTTPException(422, "Cash amounts must use whole cents")
+
+
+def settlement(tx):
+    amount = trade_amount(tx.shares, tx.price)
     if amount <= 0:
         raise HTTPException(422, "Linked trades must settle for at least one cent")
+    return amount
+
+
+def cash_leg(db, tx, cash):
+    amount = settlement(tx)
     tx.link_id = uuid4().hex
     db.add(
         Transaction(
@@ -112,8 +130,8 @@ def record(db, item, kind, shares, price, day, funding_id=None, opening=False):
         or (item.category in CASH and kind in (Kind.DEPOSIT, Kind.WITHDRAW))
     ):
         raise HTTPException(422, "Invalid transaction type for this holding")
-    if not market and money(shares) != decimal(shares):
-        raise HTTPException(422, "Cash amounts must use whole cents")
+    if not market:
+        check_cash_precision(shares)
     if not opening:
         opening_balance(db, item, day)
     tx = Transaction(
@@ -148,6 +166,7 @@ def remove(db, tx):
         )
         if len(rows) != 2:
             raise HTTPException(409, "Incomplete linked transaction")
+    removed_ids = [row.id for row in rows]
     affected = [row.ledger_item for row in rows]
     for row in rows:
         db.delete(row)
@@ -161,3 +180,4 @@ def remove(db, tx):
         else:
             parent.value = 0
     refresh(db, remaining)
+    return removed_ids

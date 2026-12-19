@@ -24,6 +24,11 @@ def money(value):
     return decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def trade_amount(units, price):
+    """Round the product once for cash settlement. Basis keeps full precision."""
+    return money(decimal(units) * decimal(price))
+
+
 def history_for(db, ids):
     grouped = defaultdict(list)
     if ids:
@@ -40,6 +45,11 @@ def history_for(db, ids):
 def signed(tx):
     amount = decimal(tx.shares)
     return amount if tx.trade_type in (TradeType.BUY, TradeType.DEPOSIT) else -amount
+
+
+def balance(txs, through=None):
+    """Sum signed units, optionally up to and including a calendar day."""
+    return sum((signed(tx) for tx in txs if through is None or tx.date <= through), ZERO)
 
 
 @dataclass

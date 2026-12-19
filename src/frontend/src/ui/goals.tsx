@@ -142,7 +142,7 @@ const Goals = (() => {
       ></i>
     </span>
   )
-  function card({ g, i, v, pct, gap, due, need, status }) {
+  function card({ g, i, v, pct, due, need, status }) {
     const note =
       g.kind === 'review'
         ? 'Edit to reconnect'
