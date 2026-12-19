@@ -281,15 +281,23 @@ def test_intraday_uses_daily_position_and_carries_prior_quotes(api, monkeypatch)
     assert [point["close"] for point in series] == [420, 450]
 
 
-def test_dashboard_no_seed_and_preferences(api):
+def test_dashboard_no_seed_and_retired_view_preferences(api):
     client, db = api
     assert client.get('/api/dashboard').json()['accounts'] == []
     assert client.post('/api/ledger/reset').status_code in (404,405)
-    assert client.post('/api/dashboard', json=dict(op='preferences',bubbles=True,pinned=False)).is_success
+    previous = {"bubbles": True, "pinned": True, "unrelated": "keep"}
+    row = UserSettings(user_id=1, config={"dashboard": {"preferences": previous}})
+    db.add(row)
+    db.commit()
+    assert client.post('/api/dashboard', json=dict(op='preferences',bubbles=True)).status_code == 422
     client.post('/api/settings/',json={'settings':{'allowDuplicates':False}})
     data=client.get('/api/dashboard').json()
     assert not data['accounts']
-    assert data['preferences']=={'bubbles':True,'pinned':False}
+    assert 'preferences' not in data
+    created = client.post('/api/dashboard', json=dict(op='create', type='Checking', name='Cash', amount=25))
+    assert created.is_success
+    db.refresh(row)
+    assert row.config['dashboard']['preferences'] == {'unrelated': 'keep'}
 
 
 def test_dashboard_linked_trade_and_delete(api,monkeypatch):

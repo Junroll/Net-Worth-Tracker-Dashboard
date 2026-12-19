@@ -50,6 +50,14 @@ def save_settings(db, row, state):
     if row is None:
         row = UserSettings(user_id=USER, config={})
         db.add(row)
+    # Retire the former view switcher on the next normal write.
+    preferences = state.get("preferences")
+    if isinstance(preferences, dict):
+        remaining = {k: v for k, v in preferences.items() if k not in ("bubbles", "pinned")}
+        if remaining:
+            state["preferences"] = remaining
+        else:
+            state.pop("preferences", None)
     row.config = {**row.config, "dashboard": state}
 
 
@@ -235,5 +243,4 @@ def snapshot(db):
         tasks=tasks,
         latest=latest.isoformat() + "Z" if latest else None,
         today=str(today()),
-        preferences=state.get("preferences", {}),
     )

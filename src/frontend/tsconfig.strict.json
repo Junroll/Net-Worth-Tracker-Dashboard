@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noImplicitAny": true, "strictNullChecks": true },
+  "include": ["src/core", "src/ui/render.tsx", "src/ui/Icon.tsx", "src/ui/elements.d.ts"]
+}

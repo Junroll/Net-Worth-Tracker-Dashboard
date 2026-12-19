@@ -21,7 +21,7 @@
 
 The FastAPI lifespan initializes tables, starts a background price backfill and schedules a five-minute heartbeat for market updates, alert checks and recurring tasks. Run one scheduler per database. Tests bypass the lifespan and substitute an in-memory session.
 
-The settings API accepts duplicate-entry preferences, balance threshold, cooldown and evaluation mode. The scheduler owns its last evaluation date. The frontend reads saved preferences into a separate Lumen browser key and only carries forward supported fields. Existing unused database tables remain untouched.
+The settings API accepts duplicate-entry preferences, balance threshold, cooldown and evaluation mode. The scheduler owns its last evaluation date. The dashboard ignores the old view selection and clears its two flags on the next dashboard settings write. Existing unused database tables remain untouched.
 
 ## Lumen Local
 
@@ -33,8 +33,12 @@ The local market provider receives asset class, symbols and time windows. Yahoo-
 
 The SQLite ledger uses local integer keys. The `lumen_records` table associates private rows with stable random IDs and tracks revisions and deletion markers transactionally, including when a local key is reused. Market caches stay outside this table. There is no uploader or subscription check. Before adding remote sync, translate references embedded in account settings and graphs, handle conflicts, test restore and device pairing, and validate commercial data rights. A shared price archive would be a separate service.
 
+## React rendering
+
+Widgets in `src/frontend/src/ui` return JSX and pass callbacks to controls. React escapes user text. The icon registry bundles Lucide components. The desktop script policy no longer needs inline actions. Each active dialog has its own React host so a confirmation can restore its parent form with the original input values, focus and scroll position. The chart and gesture controllers measure the DOM after rendering. Panel updates use React state to avoid rebuilding adjacent controls.
+
 ## Remaining migration work
 
-- Replace HTML widget renderers, inline actions in `actions.js` and DOM event controllers with typed React controls. Remove inline script permission before distributing a desktop release.
+- Extend strict null and implicit parameter checks from the core, icons and rendering helpers to the remaining UI modules. Move remaining direct DOM event bindings into component lifecycles as the controllers evolve.
 - Validate the Tauri shell on each desktop target. Mobile needs its own local storage and runtime strategy. The Python executable is desktop-only.
 - Keep a backup of private data. Test a copy against historical balances before adopting an alpha build.

@@ -1,12 +1,57 @@
 import { readFileSync } from 'node:fs'
 import ts from 'typescript'
-const ledger = ts.transpile(readFileSync(new URL('../src/core/ledger.ts',import.meta.url),'utf8'),
-  {target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}).replace(/^export /gm,'')
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 
-// Run individual controllers against the deterministic VM fixtures used in the ledger tests.
+export function markup(value) {
+  return React.isValidElement(value) || (Array.isArray(value) && value.some(React.isValidElement))
+    ? renderToStaticMarkup(value)
+    : value
+}
+export const renderer = {
+  React,
+  markup,
+  Icon: ({ name }) => React.createElement('i', { 'data-lucide': name }),
+  sequence(items) {
+    const rows = items
+      .filter((r) => r != null && r !== false && r !== '')
+      .map((r, i) => (React.isValidElement(r) && r.key === null ? React.cloneElement(r, { key: i }) : r))
+    return rows.length ? rows : null
+  },
+  region: (node) => node,
+  replaceContent(target, node) {
+    target.outerHTML = renderToStaticMarkup(node)
+  },
+  mountContent(target, node) {
+    target.innerHTML = renderToStaticMarkup(node)
+  },
+}
+
+const cache = new Map()
+function compile(path) {
+  if (!cache.has(path)) {
+    const file = new URL('../src/' + path, import.meta.url)
+    const text = readFileSync(file, 'utf8')
+    cache.set(
+      path,
+      ts
+        .transpileModule(text, {
+          fileName: path,
+          compilerOptions: {
+            target: ts.ScriptTarget.ES2022,
+            module: ts.ModuleKind.ESNext,
+            jsx: ts.JsxEmit.React,
+          },
+        })
+        .outputText.replace(/^(import |export \{).*$/gm, '')
+        .replace(/^export /gm, ''),
+    )
+  }
+  return cache.get(path)
+}
+
 export function sourceFor(name) {
-  const folder = name === 'model' ? 'core' : 'ui'
-  const prelude = name === 'model' ? ledger : ''
-  return prelude + readFileSync(new URL('../src/'+folder+'/'+name+'.js',import.meta.url),'utf8')
-    .replace(/^export function /gm,'function ').replace(/^(import |export ).*$/gm,'')
+  return name === 'model'
+    ? compile('core/ledger.ts') + '\n' + compile('core/model.ts')
+    : compile('ui/' + name + '.tsx')
 }

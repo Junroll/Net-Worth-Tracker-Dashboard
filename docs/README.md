@@ -1,6 +1,6 @@
 # Lumen
 
-Lumen is a single-user wealth tracker for cash, investments, other assets and debt. The dashboard combines current balances with allocation, market history and financial goals. Select Portfolio or Bubbles in the profile menu. Pin the switcher only if you want both buttons in the header.
+Lumen is a single-user wealth tracker for cash, investments, other assets and debt. The dashboard combines current balances with allocation, market history and financial goals. Select the Lumen logo to return to Overview.
 
 ## Run the development branch
 
@@ -16,7 +16,7 @@ Open [the dashboard](http://localhost:5173) or [the API documentation](http://lo
 
 Use Node 24, Python 3.12, uv, Rust and the Tauri 2 build prerequisites for the host OS. From `src/frontend`, run `npm ci` then `npm run tauri dev` or `npm run tauri build`. The build creates icons from the existing Lumen mark and freezes the local Python service on the host. The desktop process uses a private pipe and starts in the application local data directory. Its database is separate from the Docker development file. This target is experimental. Browser development remains available without Rust.
 
-After pulling the frontend dependency changes, recreate any stale frontend node_modules volume or run `docker compose run --rm --no-deps frontend npm ci` before starting an existing stack.
+When upgrading from alpha.1, use `docker compose up --build --renew-anon-volumes` to refresh the anonymous frontend dependencies volume. The development database uses a separate bind mount.
 
 ## Local data
 

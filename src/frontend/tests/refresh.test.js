@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sourceFor} from './source.js'
+import {sourceFor,renderer} from './source.js'
 import vm from 'node:vm'
 
 async function dashboard(){
@@ -8,7 +8,7 @@ async function dashboard(){
  const number={dataset:{live:'headline'},querySelector:()=>null,style:{setProperty(){}}}
  const document={hidden:false,querySelector:s=>s==='dialog'?modal:number,querySelectorAll:s=>s.includes('[data-live]')?[number]:[],
   addEventListener:(name,fn)=>events[name]=fn}
- const context=vm.createContext({document,window:{},matchMedia:()=>({matches:false}),
+ const context=vm.createContext({...renderer,document,window:{},matchMedia:()=>({matches:false}),
   setInterval:(fn,ms)=>{events.tick=fn;events.delay=ms},setTimeout:()=>{},
   localRequest:async url=>{
    calls.push(url)

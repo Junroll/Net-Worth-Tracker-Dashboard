@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sourceFor} from './source.js'
+import {sourceFor,renderer,markup} from './source.js'
 import vm from 'node:vm'
 
 const source=sourceFor('history')
 function fixture(events=[]){
- const context=vm.createContext({
+ const context=vm.createContext({...renderer,
   db:{events},A:[{name:'Savings'},{name:'Checking'}],selected:-1,ticker:'',page:3,
-  TODAY:'2024-03-31',activityRow:({idx})=>'<row>'+idx+'</row>',
+  TODAY:'2024-03-31',activityRow:({idx})=>renderer.React.createElement('row',null,idx),
   icon:()=>'',selector:()=>'',empty:()=>'',period:3
  })
  vm.runInContext(source+'\nthis.filters=historyState',context)
@@ -43,18 +43,18 @@ test('custom dates are inclusive, preserve original event indices, and include b
 
 test('pagination clamps after deletion and renders at most the chosen size',()=>{
  const c=fixture(Array.from({length:101},()=>({id:0,type:'Deposit',date:'2024-01-01'})))
- assert.match(c.historyResults(),/Showing 1–50 of 101/)
+ assert.match(markup(c.historyResults()),/Showing 1–50 of 101/)
  c.filters.number=3
- assert.match(c.historyResults(),/Showing 101–101 of 101/)
+ assert.match(markup(c.historyResults()),/Showing 101–101 of 101/)
  c.db.events.pop()
- assert.match(c.historyResults(),/Showing 51–100 of 100/)
+ assert.match(markup(c.historyResults()),/Showing 51–100 of 100/)
  for(const size of [25,50,100]){
   Object.assign(c.filters,{size,number:1})
-  assert.equal(c.historyResults().match(/<row>/g).length,size)
+  assert.equal(markup(c.historyResults()).match(/<row>/g).length,size)
  }
  c.block=(_,body)=>body
  c.act=()=>""
- assert.equal(c.activityPanel().match(/<row>/g).length,5)
+ assert.equal(markup(c.activityPanel()).match(/<row>/g).length,5)
 })
 
 test('income sources are searchable and only eligible entries can be selected',()=>{
@@ -69,7 +69,7 @@ test('income sources are searchable and only eligible entries can be selected',(
  c.filters.query=''
  c.filters.picks=new Set([events[0]])
  Object.assign(c,{fmt:String,usd:String,esc:String})
- const html=c.historyResults()
+ const html=markup(c.historyResults())
  assert.match(html,/1 selected/)
  assert.match(html,/data-pick="0"/)
  assert.doesNotMatch(html,/data-pick="1"/)

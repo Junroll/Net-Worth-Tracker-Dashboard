@@ -322,7 +322,7 @@ dialog:has(.stLesson){width:min(454px,94vw);max-height:94dvh;padding:24px}
 .pvGroup .pvItem{grid-template-columns:54px minmax(0,1fr)}
 .stArchive .pvText small{margin:0}
 .stArchive .pvText .pvLink{display:flex}
-.stComposer.account-settings-drawer>.pvArchive{flex:none;padding:8px 0 0}
+.stComposer.account-settings-drawer>[data-dialog-body]>.pvArchive{flex:none;padding:8px 0 0}
 
 .stEdge{opacity:.58}
 .stEdge.required{opacity:.42}
@@ -372,7 +372,7 @@ dialog:has(.stLesson){width:min(454px,94vw);max-height:94dvh;padding:24px}
  body:not(.paused) .stWelcome>svg~p{animation-delay:120ms}
  body:not(.paused) .stWelcome>svg~button{animation-delay:175ms}
 }
-dialog>.pvActions{flex-wrap:wrap}
+dialog>[data-dialog-body]>.pvActions{flex-wrap:wrap}
 
 @media(max-width:760px){
  aside:has(>.navSurface),.skyPage aside:has(>.navSurface) nav{background:transparent;border-color:transparent;box-shadow:none;backdrop-filter:none}

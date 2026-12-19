@@ -78,7 +78,6 @@ class Command(BaseModel):
         "delete",
         "delete_account",
         "archive_account",
-        "preferences",
         "goal",
         "task",
         "complete",
@@ -107,8 +106,6 @@ class Command(BaseModel):
     payment: str = ""
     note: str = Field("", max_length=200)
     internal: bool = False
-    pinned: bool = False
-    bubbles: bool = False
     task: int = 0
     completed: bool = False
     action: str = ""
@@ -366,7 +363,7 @@ def apply(db, c, bg):
     row, state = settings(db)
     parents, by_key = groups(db)
     key = c.key
-    if c.op not in ("create", "preferences", "classify", "delete", "task", "complete"):
+    if c.op not in ("create", "classify", "delete", "task", "complete"):
         check(key in by_key, "Account unavailable. Refresh the dashboard.")
     items = by_key.get(key, [])
     meta = dict(state.get(key, {}))
@@ -376,8 +373,6 @@ def apply(db, c, bg):
         if c.action == "delete" and c.bucket:
             goal_tracking.guard_removal(db, USER, by_key, key, c.bucket)
         buckets.change(db, state, items, c)
-    elif c.op == "preferences":
-        state["preferences"] = {"bubbles": c.bubbles, "pinned": c.pinned}
     elif c.op == "link_payment":
         check(len(items) == 1 and items[0].category == K.CREDIT_CARD, "Choose a credit card.")
         item = items[0]

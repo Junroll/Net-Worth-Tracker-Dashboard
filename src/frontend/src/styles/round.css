@@ -33,7 +33,7 @@ td:first-child .symbolRow button{margin-bottom:0}
 .drawer #preview p:first-child{margin:0}
 .drawer form{padding-bottom:8px}
 @media(max-width:1100px){.ranges button{padding-inline:10px}}
-@media(max-width:760px){.timebox .ranges{flex-wrap:wrap;border-radius:17px}.timebox .ranges button{padding-inline:5px;min-width:30px}.timebox .ranges:has(button:nth-child(8)) button{flex-basis:21%}.dates span:last-child{display:inline}.bubbletop .ranges{flex-wrap:wrap}.timebox .row{gap:5px}.timebox .squared{padding:7px}}
+@media(max-width:760px){.timebox .ranges{flex-wrap:wrap;border-radius:17px}.timebox .ranges button{padding-inline:5px;min-width:30px}.timebox .ranges:has(button:nth-child(8)) button{flex-basis:21%}.dates span:last-child{display:inline}.timebox .row{gap:5px}.timebox .squared{padding:7px}}
 @media(max-width:440px){.reviewActions{grid-template-columns:1fr}.timebox .ranges button{font-size:.75rem}.reviewActions button{padding:12px}}
 #notifications{width:min(338px,94vw);max-height:calc(100dvh - 100px);overflow-y:auto;overscroll-behavior:contain}
 #notifications h2{font:1.55rem News,serif;letter-spacing:-.03em;margin:11px 13px 6px}
@@ -47,7 +47,6 @@ td:first-child .symbolRow button{margin-bottom:0}
  #notifications{position-anchor:--bell;top:calc(anchor(bottom,66px) + 10px);right:clamp(3vw,anchor(right,5vw),97vw - min(338px,94vw))}
 }
 @media(max-width:760px){.tools{gap:4px}.tools .bell{padding:8px}}
-@media(max-width:440px){header:has(.modes) strong{display:none}}
 .lookup{position:relative}
 .drawer input.suggest{padding-right:36px}
 .drawer :is(input,select,#dateTrigger):focus{outline:2px solid #ab98ed;outline-offset:1px}
@@ -88,16 +87,10 @@ main .cards{display:flex;overflow-x:auto;overscroll-behavior-inline:contain;scro
 .cards .wrap:focus-within{outline-offset:-3px}
 .railActions{min-height:36px}
 @media(max-width:440px){.railActions{gap:3px}.railActions .sub{padding:6px}.railActions button[data-shift]{width:30px;height:30px}}
-.bubbleTools{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 26px}
-.water .controls,.water .bubbletop{flex-wrap:wrap;gap:8px;justify-content:center}
-.water .bubbletop{justify-content:space-between}
-.water .satellites .orb span,.water .globe .kicker{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
-.water .satellites .orb span{display:block;max-width:calc(var(--size)*.81);margin-inline:auto}
 .removeAction{margin-top:20px;padding-top:14px;border-top:1px solid var(--line)}
 .danger{color:#ff9fad;background:#ff708512}
 .danger:hover{background:#ff70852b}
 dialog [role=alert]:not(:empty){color:#ffacb4;margin:12px 0}
-@media(max-width:760px){.water .bubbletop{justify-content:center}.water .ranges{justify-content:center}.water .bubbleBody .crumb{gap:8px;flex-wrap:wrap}}
 .railActions.scrollable button[hidden]{display:inline-flex;visibility:hidden}
 .railActions.scrollable button[data-shift="-1"][hidden]{display:none}
 header .wordmark{font:inherit;letter-spacing:inherit;padding:0}
@@ -107,16 +100,12 @@ aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c
 :is(.cards .wrap,.stGoalCard)[data-edge="right"]{--toward:right}
 :is(.cards .wrap,.stGoalCard):is([data-edge="left"],[data-edge="right"]){mask-image:linear-gradient(to var(--toward),#000 0%,#000 var(--edge-start),transparent var(--edge-end))}
 :is(.cards .wrap,.stGoalCard):is([data-edge="left"],[data-edge="right"])::after{content:"";position:absolute;inset:0;border-radius:17px;pointer-events:none;backdrop-filter:blur(5px);mask-image:linear-gradient(to var(--toward),transparent var(--edge-start),#000 var(--edge-end))}
-.satellites .orb{user-select:none;-webkit-touch-callout:none}
-.satellites .orb.charging{outline:2px solid var(--c);outline-offset:4px;transition:outline-color .3s}
-
 /* Each legend entry keeps the same column even on the final row. */
 .keys.allocationKeys{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,max(15rem,24%)),1fr));gap:16px 1%}
 .keys.allocationKeys>span{display:grid;grid-template-columns:9px minmax(0,1fr);gap:4px 9px;margin:0;align-content:start;overflow-wrap:anywhere}
 .keys.allocationKeys i{align-self:start;margin-top:.35em}
 .keys.allocationKeys strong{grid-column:2;margin:0;font-variant-numeric:tabular-nums}
 .removeAction{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-
 /* Transaction history */
 #transactionHistory{scroll-margin-top:78px}
 #transactionHistory .historyTabs{margin:0;max-width:100%;flex-wrap:wrap;border-radius:21px}
@@ -149,13 +138,10 @@ aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c
  .historyFoot{justify-content:space-between}
  .historyFoot nav{margin:auto}
 }
-
-
 .marketPanel h2.kicker{font:inherit;color:var(--mute);letter-spacing:normal;margin:0}
 .marketPanel .hero .gain span{white-space:normal}
 .intraday .dates span:last-child{display:inline}
 @media(max-width:620px){.intraday .dates span:nth-child(even){display:none}}
-
 .marketSwitch{display:inline-flex;border:1px solid var(--line);padding:4px;gap:3px;border-radius:30px;background:#ffffff03}
 .marketSwitch button{padding:9px 18px;border-radius:24px;font-size:.89rem;color:var(--mute);font-weight:500;transition:background .2s,color .2s}
 .marketSwitch button:hover{color:white}
@@ -166,14 +152,12 @@ aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c
 .incomeChart summary svg{width:16px;height:16px;transition:transform .2s}
 .incomeChart[open] summary svg{transform:rotate(180deg)}
 .incomeReadout{display:block;margin-top:5px;font-variant-numeric:tabular-nums}
-
 /* Account settings: independently scrolling form and fixed-size bottom action. */
 .drawer.account-settings-drawer[open]{display:flex;flex-direction:column;overflow:hidden;padding-bottom:24px}
-.account-settings-drawer>.between{flex:none}
-.drawer.account-settings-drawer>form{flex:1;min-height:0;overflow-y:auto;padding-bottom:8px}
+.account-settings-drawer>[data-dialog-body]>.between{flex:none}
+.drawer.account-settings-drawer>[data-dialog-body]>form{flex:1;min-height:0;overflow-y:auto;padding-bottom:8px}
 .account-delete-footer{flex:none;padding-top:16px}
 .account-delete-footer button{width:100%;height:42px;min-height:42px;max-height:42px;justify-content:center;box-sizing:border-box}
-
 .marketSwitch+.number{margin-top:32px}
 .hero .plot{margin-right:var(--axis-space,62px)}
 .hero .axis{right:calc(-1 * var(--axis-space,62px));white-space:nowrap}
@@ -214,7 +198,6 @@ aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c
 .incomeTip{pointer-events:none;position:absolute;z-index:3;width:max-content;max-width:min(260px,100%);background:#302d40;border:1px solid #ffffff20;box-shadow:0 6px 20px #0005;padding:10px 12px;border-radius:12px;font-size:.85rem;line-height:1.55}
 @media(prefers-reduced-motion:no-preference){body:not(.paused) .incomeBars svg{animation:traceIncome .8s ease-out}}
 @keyframes traceIncome{from{clip-path:inset(-3px 100% -3px 0)}to{clip-path:inset(-3px 0)}}
-
 .directoryRow{display:grid;grid-template-columns:auto minmax(0,1fr) 36px auto;align-items:center;column-gap:12px;border-bottom:1px solid var(--line)}
 .directoryRow:last-child,.directoryRow>.line{border:0}
 .directoryRow:is(:hover,:focus-within){background:#c7baff08}
@@ -233,7 +216,6 @@ aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c
 .pickRow input,.bulkTools input{width:17px;height:17px;accent-color:#ad95ff;cursor:pointer}
 #editPicked:disabled{opacity:.45;cursor:default}
 .drawer label[hidden]{display:none}
-
 /* Shared horizontal inset on list rows and table edges. */
 .line,#notifications .line{padding-inline:12px}
 .pickRow{padding-inline-start:12px}
@@ -281,12 +263,11 @@ th:last-child,td:last-child{padding-inline-end:12px}
  .activityPlot{height:93px}.noFlow{height:50px}
  .flowHead .historyTabs button{padding:8px 7px;font-size:.79rem}
 }
-
 /* Overview and touch account actions share the same dialog. */
 dialog:has(.shortcutGrid){width:min(460px,94vw);padding:clamp(14px,4.5vw,24px);max-height:90dvh}
-dialog:has(.shortcutGrid)>.between{gap:4px;margin-bottom:18px}
+dialog:has(.shortcutGrid)>[data-dialog-body]>.between{gap:4px;margin-bottom:18px}
 dialog:has(.shortcutGrid) h2{flex:1;overflow-wrap:anywhere;margin:0 8px 0 0}
-dialog:has(.shortcutGrid)>.between button{width:40px;height:40px;padding:0;flex:none}
+dialog:has(.shortcutGrid)>[data-dialog-body]>.between button{width:40px;height:40px;padding:0;flex:none}
 .shortcutSettings svg{width:19px;height:19px}
 .shortcutGrid{display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));gap:10px}
 .shortcutGrid .shortcut{flex-direction:column;min-height:92px;gap:10px;padding:12px 5px;border:1px solid #ffffff0d;background:#ffffff04;border-radius:14px;color:#ecebf5;font-size:.85rem;line-height:1.25;--tint:var(--purple)}
@@ -298,7 +279,6 @@ dialog:has(.shortcutGrid)>.between button{width:40px;height:40px;padding:0;flex:
 .shortcutGrid .shortcut:last-child:nth-child(3){grid-column:1/-1}
 @media(max-width:420px){.shortcutGrid{gap:7px}.shortcutGrid .shortcut{min-height:82px;font-size:.78rem;padding:9px 3px}}
 @media(max-width:335px){.shortcutGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.shortcutGrid .shortcut:last-child:nth-child(odd){grid-column:1/-1}}
-
 .holdingsTable .cashHolding{cursor:default}
 .marketQuote.investments{--accent:#af99ff}
 .marketQuote.crypto{--accent:#ffc080}
@@ -308,8 +288,7 @@ dialog:has(.shortcutGrid)>.between button{width:40px;height:40px;padding:0;flex:
  body:not(.paused) .marketPing::after{content:"";position:absolute;inset:0;border:1px solid var(--accent);border-radius:50%;animation:marketPulse 2s ease-out infinite}
 }
 @keyframes marketPulse{from{transform:scale(1);opacity:.85}75%,to{transform:scale(2.6);opacity:0}}
-
-.quoteRefresh:is(.trace,.fill,.globe){animation:none!important}
+.quoteRefresh:is(.trace,.fill){animation:none!important}
 .paused .rollSlot roll-face:first-child{display:none}
 @media(prefers-reduced-motion:reduce){.rollSlot roll-face:first-child{display:none}}
 .rollSlot{display:inline-block;position:relative;vertical-align:top;white-space:nowrap}
@@ -317,16 +296,15 @@ dialog:has(.shortcutGrid)>.between button{width:40px;height:40px;padding:0;flex:
 .rollSlot roll-face:first-child{position:absolute;inset:0;animation-name:rollOut}
 @keyframes rollIn{from{opacity:0;transform:translateY(var(--travel))}to{opacity:1;transform:none}}
 @keyframes rollOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(calc(-1 * var(--travel)))}}
-
 aside nav .marketOpen::after{content:"";position:absolute;bottom:6px;left:50%;transform:translateX(-50%);width:15px;height:2px;border-radius:2px;background:#af99ff;opacity:.65}
 @media (prefers-reduced-motion:no-preference){
  body:not(.paused) aside nav .marketOpen::after{animation:marketBreathe 4.8s ease-in-out infinite}
 }
 @keyframes marketBreathe{0%,100%{opacity:.32}50%{opacity:.9}}
-dialog>.cardHeader{gap:8px;align-items:center}
-dialog>.cardHeader h2{flex:1;min-width:0;overflow-wrap:anywhere}
-dialog>.cardHeader>button{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0}
-dialog>.cardHeader>button.squared{display:flex;justify-content:center}
+dialog>[data-dialog-body]>.cardHeader{gap:8px;align-items:center}
+dialog>[data-dialog-body]>.cardHeader h2{flex:1;min-width:0;overflow-wrap:anywhere}
+dialog>[data-dialog-body]>.cardHeader :is(button.cardMore,button.cardBack),dialog>[data-dialog-body]>.cardHeader>button{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0}
+dialog>[data-dialog-body]>.cardHeader :is(button.cardMore,button.cardBack),dialog>[data-dialog-body]>.cardHeader>button.squared{display:flex;justify-content:center}
 .cardMenu{position:fixed;inset:auto;margin:0;min-width:205px;max-width:calc(100vw - 20px);padding:6px;border:1px solid #ffffff20;background:#20202c;color:#eeeef7;border-radius:16px;box-shadow:0 12px 36px #0006}
 .cardMenu button{display:flex;width:100%;gap:11px;justify-content:flex-start;border-radius:10px;padding:13px 14px;font-size:14px;color:inherit}
 .cardMenu button:last-child{color:#ff9caa}
@@ -334,7 +312,7 @@ dialog>.cardHeader>button.squared{display:flex;justify-content:center}
 .cardMenu button+button:before{content:"";position:absolute;top:-3px;left:10px;right:10px;border-top:1px solid var(--line)}
 .cardMenu button:is(:hover,:focus-visible){background:#ffffff0c}
 .cardMenu button svg{width:17px;height:17px}
-.cardMore:has(+button+.cardMenu:popover-open){background:#b39bff25;color:#cbbaff}
+.cardMore:has(+.cardMenu:popover-open){background:#b39bff25;color:#cbbaff}
 @media(prefers-reduced-motion:no-preference){
  body:not(.paused) .cardMenu:popover-open{animation:cardMenuOpen .16s ease-out;transform-origin:top right}
 }

@@ -27,5 +27,5 @@
 #gLinks .gChild{padding-left:28px;color:var(--mute)}
 @media(max-width:800px){.gGrid{grid-template-columns:1fr}.gTabs button{font-size:.8rem;gap:4px}.gTabs{justify-content:space-between;gap:10px}}
 @media(max-width:410px){.gTabs span{display:none}}
-.drawer.account-settings-drawer>.gDetail{flex:1;min-height:0;overflow-y:auto;padding:0 4px}
+.drawer.account-settings-drawer>[data-dialog-body]>.gDetail{flex:1;min-height:0;overflow-y:auto;padding:0 4px}
 .drawer.account-settings-drawer:has(.gDetail) h2,dialog:has(.reviewActions) strong{overflow-wrap:anywhere;min-width:0}

@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sourceFor} from './source.js'
+import {sourceFor,renderer,markup} from './source.js'
 import vm from 'node:vm'
 
 function fixture(){
- const context=vm.createContext({page:3,selected:-1,ticker:''})
+ const context=vm.createContext({...renderer,page:3,selected:-1,ticker:''})
  const run=code=>vm.runInContext(code,context)
  for(const file of ['model','history','activity'])run(sourceFor(file))
  run(`TODAY='2026-12-17'

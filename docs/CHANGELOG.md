@@ -11,6 +11,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [3.0.0-alpha.2] - 2026-12-19
+
+- Remove Bubbles, its switcher and its saved view controls. Old links return to Overview. The next dashboard settings write clears obsolete flags without changing balances or other preferences.
+- Convert dashboard widgets, charts, account and transaction dialogs, pickers, buckets, goals and Constellations to React and TypeScript. Replace HTML strings and global action dispatch with JSX and callbacks.
+- Bundle icons through Lucide React and remove the desktop permission for inline scripts. Rebuild the frontend dependencies volume when upgrading from alpha.1.
+
 ## [3.0.0-alpha.1] - 2026-12-19
 
 - Move Lumen into React, TypeScript and Vite modules. Retire the unused dashboard and its dependencies. Keep interactive widgets working through a temporary controller bridge.

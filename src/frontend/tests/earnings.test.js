@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sourceFor} from './source.js'
+import {sourceFor,renderer,markup} from './source.js'
 import vm from 'node:vm'
 
 function dashboard(){
- const context=vm.createContext({lucide:{createIcons(){}},document:{querySelector:()=>null},window:{},matchMedia:()=>({matches:false})})
- const run=s=>vm.runInContext(s,context)
+ const context=vm.createContext({...renderer,lucide:{createIcons(){}},document:{querySelector:()=>null},window:{},matchMedia:()=>({matches:false})})
+ const run=s=>markup(vm.runInContext(s,context))
  for(const file of ['model','accounts','app','earnings','views','markets','history','buckets','goals','api']){
   run(sourceFor(file))
  }
@@ -25,7 +25,7 @@ function dashboard(){
 test('wealth separates included credits without double counting',()=>{
  const run=dashboard()
  assert.equal(run('recordedIncome(included(),30).total'),9)
- assert.deepEqual(Array.from(run('wealth().match(/[+]\\$[0-9.]+/g)')),['+$0.00','+$9.00','+$300.00','+$309.00'])
+ assert.deepEqual(Array.from(run('markup(wealth()).match(/[+]\\$[0-9.]+/g)')),['+$0.00','+$9.00','+$300.00','+$309.00'])
 })
 test('cash earnings weight closing balances, ignore current APY and suppress short estimates',()=>{
  const run=dashboard()
@@ -106,8 +106,8 @@ test('market defaults, quote indicators and user choices follow the session',()=
  run(`page=2;Date.now=()=>Date.parse('2026-12-17T14:30Z')
  const setTimeout=()=>1,clearTimeout=()=>{}
  watchSession(true)`)
- assert.match(run('investments()'),/marketPing.*class="active"[^>]+>1D/s)
- assert.match(run("activeMarket='crypto';investments()"),/marketPing.*class="active"[^>]+>1M/s)
+ assert.match(run('investments()'),/marketPing.*class="active"[^>]*>1D/s)
+ assert.match(run("activeMarket='crypto';investments()"),/marketPing.*class="active"[^>]*>1M/s)
  run("activeMarket='investments';document.querySelector=()=>({focus(){}});drawMarket=()=>{};setMarketPeriod('investments',3);syncSession(Date.parse('2026-12-17T21:00Z'))")
  assert.equal(run('marketPeriods.investments'),3)
  run("Date.now=()=>Date.parse('2026-12-17T21:00Z');watchSession(true)")
@@ -254,9 +254,9 @@ test('account quote indicators follow the relevant market and ignore unrelated q
  assert.match(run('status(A[3])'),/marketQuote crypto.*marketPing/)
 })
 
-test('1D bubbles follow actual session and crypto timestamps and refresh with the ledger',()=>{
+test('1D account sparklines follow actual session and crypto timestamps and refresh with the ledger',()=>{
  const run=dashboard()
- run(`period=0;bubble=true
+ run(`period=0
  A[1].stocks={ABC:[2,10]}
  A[3].stocks={BTC:[1,10]}
  const equity={start:0,end:400,prices:{ABC:[[0,10],[40,13],[200,11]]}}
@@ -304,7 +304,7 @@ test('bucket disclosure survives rerenders and reloads independently per account
  assert.equal(run("disclosure['aria-expanded']"),'false')
  assert.match(run('Buckets.section(A[0])'),/class="bkPanel" hidden/)
  assert.match(run('Buckets.section(A[4])'),/aria-expanded="true"/)
- run(sourceFor('buckets').replace('const Buckets=', 'const Reloaded='))
+ run(sourceFor('buckets').replace('const Buckets =', 'const Reloaded ='))
  assert.match(run('Reloaded.section(A[0])'),/aria-expanded="false"/)
  run('Reloaded.toggle(disclosure)')
  assert.equal(run('panel.hidden'),false)
@@ -324,7 +324,7 @@ test('goals follow stable account and bucket keys and retain previous achievemen
  assert.equal(run('Goals.featured()[2].v'),50)
  assert.match(run('Goals.presentation().cards'),/Previously achieved/)
  assert.match(run('goals(3,4)'),/Linked/)
- assert.doesNotMatch(run('goals(3,1)'),/Linked/)
+ assert.equal(run('goals(3,1)'),null)
  assert.equal(run('db.goals[0].frozen=2020;db.goals[0].fulfilled=TODAY;Goals.featured().length'),2)
 })
 

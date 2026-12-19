@@ -9,11 +9,18 @@ export interface Account {
   start: string
   opening: number
   stocks: Record<string, [number, number]>
+  visible: boolean
+  marks: LedgerEntry[]
+  checked?: string
+  customLabel?: string
+  apy?: number
+  buckets?: { items: { key: number; name: string; closed?: boolean }[] }
   history: LedgerEntry[]
 }
 
 export interface LedgerEntry {
   type: string
+  date: string
   daysAgo: number
   other?: number
   amount: number
@@ -54,7 +61,7 @@ export function valueAccount(account: Account, days: number, accountAge: number,
           h.units = qty(h.units + e.units)
           h.basis += e.units * e.price
         } else {
-          const cost = h.units ? e.units / h.units * h.basis : 0
+          const cost = h.units ? (e.units / h.units) * h.basis : 0
           realized += e.amount - cost
           h.units = qty(h.units - e.units)
           h.basis = h.units ? h.basis - cost : 0
@@ -63,16 +70,18 @@ export function valueAccount(account: Account, days: number, accountAge: number,
       } else if (e.type === 'Valuation') {
         funds = e.amount
       } else {
-        const credit = inflows.includes(e.type) || ['Statement','Charge','Borrow'].includes(e.type)
+        const credit = inflows.includes(e.type) || ['Statement', 'Charge', 'Borrow'].includes(e.type)
         funds += credit ? e.amount : -e.amount
       }
       funds = round(funds)
     }
   }
-  const rows = [...positions.values()].filter(h => h.units > 0).map(h => {
-    const price = priceAt(h.s, days, h.last)
-    const value = round(h.units * price)
-    return { ...h, price, value, gain: round(value - h.basis) }
-  })
-  return { funds, rows, realized, value: round(funds + rows.reduce((v,h) => v + h.value, 0)) }
+  const rows = [...positions.values()]
+    .filter((h) => h.units > 0)
+    .map((h) => {
+      const price = priceAt(h.s, days, h.last)
+      const value = round(h.units * price)
+      return { ...h, price, value, gain: round(value - h.basis) }
+    })
+  return { funds, rows, realized, value: round(funds + rows.reduce((v, h) => v + h.value, 0)) }
 }
