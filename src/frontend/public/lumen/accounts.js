@@ -5,6 +5,20 @@ function accountRail(){
  const tools=`<div class="railActions">${act('View all','nav(1)')}<button hidden aria-label="Previous account" data-shift="-1">${icon('chevron-left')}</button><button hidden aria-label="Next account" data-shift="1">${icon('chevron-right')}</button></div>`
  return block('Accounts',cards.length?`<div class="cards" tabindex="0" role="region" aria-label="Account cards">${cards.map(card).join('')}</div>`:(A.length?empty('Select accounts to show here in account settings.'):act('Add your first account','create()','plus','primary')),tools)
 }
+function fadeCards(rail){
+ const bounds=rail.getBoundingClientRect()
+ if(!bounds.width)return
+ for(const card of rail.children){
+  const {left,right,width}=card.getBoundingClientRect()
+  const edge=left<bounds.left-1&&right>bounds.left?'left':right>bounds.right+1&&left<bounds.right?'right':''
+  if(card.dataset.edge!==edge)card.dataset.edge=edge
+  if(edge){
+   const amount=edge==='left'?right-bounds.left:bounds.right-left
+   card.style.setProperty('--edge-end',amount+'px')
+   card.style.setProperty('--edge-start',Math.max(0,amount-width/3)+'px')
+  }
+ }
+}
 function setupRail(){
  railObserver?.disconnect()
  const rail=$('.cards')
@@ -13,19 +27,7 @@ function setupRail(){
  let stride=0,drag=null,suppress=false,target=null
  const max=()=>rail.scrollWidth-rail.clientWidth
  const update=()=>{
-  const width=rail.firstElementChild.getBoundingClientRect().width
-  const left=rail.scrollLeft
-  const right=left+rail.clientWidth
-  for(const [i,card] of [...rail.children].entries()){
-   const x=i*stride
-   const clipped=x<left-1&&x+width>left?'left':x+width>right+1&&x<right?'right':''
-   if(card.dataset.edge!==clipped)card.dataset.edge=clipped
-   if(clipped){
-    const amount=clipped==='left'?x+width-left:right-x
-    card.style.setProperty('--edge-end',amount+'px')
-    card.style.setProperty('--edge-start',Math.max(0,amount-width/3)+'px')
-   }
-  }
+  fadeCards(rail)
   prev.hidden=rail.scrollLeft<=1
   next.hidden=rail.scrollLeft>=max()-1
   railStart=Math.round(rail.scrollLeft/stride)

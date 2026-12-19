@@ -103,10 +103,10 @@ dialog [role=alert]:not(:empty){color:#ffacb4;margin:12px 0}
 header .wordmark{font:inherit;letter-spacing:inherit;padding:0}
 aside button.logo{padding:0;width:100%;border-radius:0}
 aside button.logo:hover,header .wordmark:hover{background:transparent;color:#d1c6ff}
-.cards .wrap[data-edge="left"]{--toward:left}
-.cards .wrap[data-edge="right"]{--toward:right}
-.cards .wrap:is([data-edge="left"],[data-edge="right"]){mask-image:linear-gradient(to var(--toward),#000 0%,#000 var(--edge-start),transparent var(--edge-end))}
-.cards .wrap:is([data-edge="left"],[data-edge="right"])::after{content:"";position:absolute;inset:0;border-radius:17px;pointer-events:none;backdrop-filter:blur(5px);mask-image:linear-gradient(to var(--toward),transparent var(--edge-start),#000 var(--edge-end))}
+:is(.cards .wrap,.stGoalCard)[data-edge="left"]{--toward:left}
+:is(.cards .wrap,.stGoalCard)[data-edge="right"]{--toward:right}
+:is(.cards .wrap,.stGoalCard):is([data-edge="left"],[data-edge="right"]){mask-image:linear-gradient(to var(--toward),#000 0%,#000 var(--edge-start),transparent var(--edge-end))}
+:is(.cards .wrap,.stGoalCard):is([data-edge="left"],[data-edge="right"])::after{content:"";position:absolute;inset:0;border-radius:17px;pointer-events:none;backdrop-filter:blur(5px);mask-image:linear-gradient(to var(--toward),transparent var(--edge-start),#000 var(--edge-end))}
 .satellites .orb{user-select:none;-webkit-touch-callout:none}
 .satellites .orb.charging{outline:2px solid var(--c);outline-offset:4px;transition:outline-color .3s}
 
@@ -323,3 +323,26 @@ aside nav .marketOpen::after{content:"";position:absolute;bottom:6px;left:50%;tr
  body:not(.paused) aside nav .marketOpen::after{animation:marketBreathe 4.8s ease-in-out infinite}
 }
 @keyframes marketBreathe{0%,100%{opacity:.32}50%{opacity:.9}}
+dialog>.cardHeader{gap:8px;align-items:center}
+dialog>.cardHeader h2{flex:1;min-width:0;overflow-wrap:anywhere}
+dialog>.cardHeader>button{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0}
+dialog>.cardHeader>button.squared{display:flex;justify-content:center}
+.cardMenu{position:fixed;inset:auto;margin:0;min-width:205px;max-width:calc(100vw - 20px);padding:6px;border:1px solid #ffffff20;background:#20202c;color:#eeeef7;border-radius:16px;box-shadow:0 12px 36px #0006}
+.cardMenu button{display:flex;width:100%;gap:11px;justify-content:flex-start;border-radius:10px;padding:13px 14px;font-size:14px;color:inherit}
+.cardMenu button:last-child{color:#ff9caa}
+.cardMenu button+button{margin-top:5px;position:relative}
+.cardMenu button+button:before{content:"";position:absolute;top:-3px;left:10px;right:10px;border-top:1px solid var(--line)}
+.cardMenu button:is(:hover,:focus-visible){background:#ffffff0c}
+.cardMenu button svg{width:17px;height:17px}
+.cardMore:has(+button+.cardMenu:popover-open){background:#b39bff25;color:#cbbaff}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.paused) .cardMenu:popover-open{animation:cardMenuOpen .16s ease-out;transform-origin:top right}
+}
+@keyframes cardMenuOpen{from{opacity:0;transform:translateY(-5px) scale(.96)}}
+.cardFooter{padding-top:16px;flex:none}
+.cardFooter button{width:100%;min-height:44px;justify-content:center}
+.reviewActions:has(>button:only-child){display:flex;justify-content:flex-end}
+.transactionBody{flex:1;min-height:0;overflow:auto;overflow-wrap:anywhere;padding:12px 3px}
+#createMenu kbd{display:none}
+#createMenu button[aria-keyshortcuts] kbd{display:grid;place-items:center;width:22px;height:22px;margin-left:auto;border:1px solid #ffffff20;border-radius:6px;background:#ffffff06;color:#bdb8d1;font:500 12px Inter,sans-serif}
+#createMenu button:is(:hover,:focus-visible) kbd{color:#ded4ff;border-color:#b59bff66}

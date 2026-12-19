@@ -23,7 +23,7 @@ from app.models.transaction import TradeType as T
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.routes.ledger import background_fetch_crypto_ticker, background_fetch_ticker
-from app.services import buckets, goal_tracking
+from app.services import buckets, constellations, goal_tracking
 from app.services.books import decimal, money, signed, today
 from app.services.dashboard import (
     SYMBOL,
@@ -77,6 +77,7 @@ class Command(BaseModel):
         "link_payment",
         "delete",
         "delete_account",
+        "archive_account",
         "preferences",
         "goal",
         "task",
@@ -330,6 +331,8 @@ def update_goal(c: goal_tracking.GoalCommand, db: Session = Depends(get_db)):
         _, state = settings(db)
         _, accounts = groups(db)
         goal_id = goal_tracking.change(db, c, USER, accounts, state)
+        if c.action == "delete":
+            constellations.detach(db, USER, goal_id)
         db.flush()
         tracked = db.get(GoalTracking, goal_id) if c.action != "delete" else None
         revision = tracked.revision if tracked else 0
@@ -510,6 +513,8 @@ def apply(db, c, bg):
             closed=(meta.get("closed") or str(today())) if c.closed else None,
         )
         state[key] = meta
+    elif c.op == "archive_account":
+        state[key] = {**meta, "closed": (meta.get("closed") or str(today())) if c.closed else None}
     elif c.op == "confirm":
         state[key] = {**meta, "checked": str(today())}
     else:
@@ -643,3 +648,24 @@ def apply(db, c, bg):
         )
     save_settings(db, row, state)
     return key
+
+
+@router.post("/constellations")
+def update_map(c: constellations.MapCommand, db: Session = Depends(get_db)):
+    from sqlalchemy.exc import IntegrityError
+
+    try:
+        if not db.get(User, USER):
+            db.add(User(id=USER))
+            db.flush()
+        _, state = settings(db)
+        _, accounts = groups(db)
+        revision = constellations.save(db, USER, c, accounts, state)
+        db.commit()
+        return {"revision": revision}
+    except (IntegrityError, StaleDataError) as exc:
+        db.rollback()
+        raise HTTPException(409, "Map changed. Reload and retry.") from exc
+    except Exception:
+        db.rollback()
+        raise

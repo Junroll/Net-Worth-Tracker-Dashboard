@@ -21,6 +21,7 @@ function install(data){
  }
  for(const series of Object.values(db.prices))for(const row of series)row[0]=age(row[0])
  if(data.goals)Goals.install()
+ if(data.constellations)Stars.install()
 }
 function failure(error){
  const alert=modal.open&&modal.querySelector('[role=alert]')
@@ -83,7 +84,7 @@ async function start(){
 
 let refreshing=false,lastSnapshot=0
 function refreshBlocked(){
- return document.hidden||modal.open||writing||historyState.picks||locked
+ return document.hidden||modal.open||(typeof Stars!=='undefined'&&Stars.busy())||writing||historyState.picks||locked
 }
 async function refreshDashboard(){
  if(refreshing||refreshBlocked())return

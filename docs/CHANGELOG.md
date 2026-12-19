@@ -11,6 +11,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [2.12.0] - 2026-12-19
+
+- Add Constellations under Goals with an empty map, a guide, shared milestones, prerequisites, progression links and editable layouts. Store pathways and archives in the local database.
+- Link existing goals or create a goal while saving a milestone. Only goals created there appear under Constellations until fulfilled or archived.
+- Animate the mobile navigation bar, add desktop Quick Add shortcuts and move archive and delete confirmations into side panels with a Back button.
+
 ## [2.11.1] - 2026-12-18
 
 - Show the target date beside the priority on goal cards, including annual deadlines. Keep the monthly amount or status visible.

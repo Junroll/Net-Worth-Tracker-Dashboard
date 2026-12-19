@@ -134,6 +134,16 @@ def change(db, state, items, c):
         data["moves"].append(
             {"from": c.origin, "to": c.target, "amount": int(c.amount * 100), "date": day}
         )
+    elif c.action == "restore":
+        check(b and b.get("closed"), "Archived bucket unavailable.")
+        check(
+            all(
+                x.get("closed") or x["name"].casefold() != b["name"].casefold()
+                for x in data["items"]
+            ),
+            "An active bucket has this name.",
+        )
+        b.pop("closed")
     elif c.action == "archive":
         value = replay(db, state, item, data)[c.bucket]
         b["closed"] = str(today())

@@ -612,6 +612,12 @@ def test_bucket_transfer_and_history(api):
     assert event["otherParts"] == [[1, 1750], [0, 750]]
     post(op="bucket", key=dest, action="archive", bucket=1)
     assert read()["accounts"][1]["buckets"]["moves"][-1]["amount"] == 11750
+    post(op="bucket", key=dest, action="restore", bucket=1)
+    assert not read()["accounts"][1]["buckets"]["items"][0].get("closed")
+    post(op="archive_account", key=dest, closed=True)
+    assert read()["accounts"][1]["closed"]
+    post(op="archive_account", key=dest, closed=False)
+    assert not read()["accounts"][1]["closed"]
     post(op="bucket", key=dest, action="delete", bucket=1)
     data = read()
     assert data["accounts"][1]["buckets"]["items"] == []
@@ -749,3 +755,33 @@ def test_observed_goal_survives_balance_drop(api):
     assert snapshot["goals"][0]["first"] == snapshot["today"]
     assert not snapshot["goals"][0]["fulfilled"]
     assert len(snapshot["events"]) == 3
+
+
+def test_constellation_map_and_goal_lifecycle(api):
+    client, _ = api
+    url = "/api/dashboard"
+    initial = client.get(url).json()
+    assert initial["constellations"] == {"revision": 0, "graph": {}}
+    assert initial["goals"] == []
+    goal = dict(action="save", kind="manual", name="Target", amount=10)
+    existing = client.post(url + "/goals", json=goal).json()["id"]
+    first = dict(id=1, name="Start", kind="goal", goalId=existing, icon="star", paths=[0], parents=[])
+    last = dict(id=2, name="End", kind="goal", icon="flag", paths=[0], parents=[dict(id=1, hard=True)])
+    graph = dict(paths=[["Path", "#abcdef"]], nodes=[first, last])
+    command = dict(graph=graph, revision=0, create=goal, milestone=2)
+    post = url + "/constellations"
+    assert client.post(post, json=command).is_success
+    assert client.post(post, json=command).status_code == 409
+    snapshot = client.get(url).json()
+    assert len(snapshot["goals"]) == 2
+    created = next(g for g in snapshot["goals"] if g["constellation"])
+    assert created["id"] != existing and created["icon"] == "flag"
+    saved = snapshot["constellations"]
+    assert saved["graph"]["nodes"][1]["goalId"] == created["id"]
+    first["parents"] = [dict(id=2, hard=True)]
+    assert client.post(post, json=dict(graph=graph, revision=saved["revision"])).status_code == 422
+    delete = dict(action="delete", id=created["id"], revision=created["revision"])
+    assert client.post(url + "/goals", json=delete).is_success
+    final = client.get(url).json()
+    assert final["constellations"]["graph"]["nodes"][1]["goalId"] is None
+    assert not final["goals"][0]["constellation"]

@@ -96,7 +96,8 @@ def describe(g, item_keys):
         fulfilled=data.get("fulfilled"),
         frozen=data.get("frozen"),
         first=first,
-        icon=ICONS.get(kind, "target"),
+        icon=data.get("icon", ICONS.get(kind, "target")),
+        constellation=data.get("constellation", False),
         color=g.id - 1,
     )
 

@@ -1,4 +1,4 @@
-const $=s=>document.querySelector(s), icon=n=>'<i data-lucide="'+n+'"></i>', usd=(v,d=2)=>v.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:d,maximumFractionDigits:d}),pages=['Overview','Accounts','Investments','Activity','Goals'],icons=['house','wallet','chart-no-axes-combined','arrow-left-right','target'],colors=['#b5a1ff','#79c7ff','#62dfbf','#ffc080'],ranges=['1D','1W','1M','6M','YTD','1Y','5Y','15Y'],days=[1,7,30,183,1,365,1825,5475],sum=a=>a.reduce((x,y)=>x+y,0),paint=()=>lucide.createIcons({nameAttr:'data-lucide'} ),modal=$('dialog')
+const $=s=>document.querySelector(s), icon=n=>'<i data-lucide="'+n+'"></i>', usd=(v,d=2)=>v.toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:d,maximumFractionDigits:d}),pages=['Overview','Accounts','Investments','Activity','Goals','Constellations'],icons=['house','wallet','chart-no-axes-combined','arrow-left-right','target','waypoints'],colors=['#b5a1ff','#79c7ff','#62dfbf','#ffc080'],ranges=['1D','1W','1M','6M','YTD','1Y','5Y','15Y'],days=[1,7,30,183,1,365,1825,5475],sum=a=>a.reduce((x,y)=>x+y,0),paint=()=>lucide.createIcons({nameAttr:'data-lucide'} ),modal=$('dialog')
 const logo='<button class="logo" aria-label="Lumen overview" onclick="nav(0)"><svg viewBox="0 0 32 48" fill="none"><defs><linearGradient id="brand" x1="0%" x2="80%" y1="15%" y2="95%"><stop stop-color="#15dfbb"/><stop offset=".52" stop-color="#168cf7"/><stop offset="1" stop-color="#8c3ce7"/></linearGradient></defs><path stroke="url(#brand)" stroke-width="2.7" d="M16 3V25L28.6 15 23 9.5 16 21M21 8L16 2.8 10 9V22L3 15 7 11 M2.5 21V35L13.5 45V35Q13.5 30 9 27ZM3 35L8 30 M29.5 21V35L18.5 45V35Q18.5 30 23 27ZM29 35L24 30"/></svg><span>Lumen</span></button>'
 let orbit=[],bubbleHome=false
 const targets=[]
@@ -14,7 +14,14 @@ function badge(n,i){
   [i===page?'active':'',open?'marketOpen':''].filter(Boolean).join(' '))
 }
 function shell(){
- $('aside').innerHTML=logo+`<nav>${pages.map(badge).join('')}</nav>${button('quick()',icon('plus')+'<span>Quick add</span>','Quick add','plus')}`
+ const old=$('.stNav')
+ const prior=old?.querySelector('.active')?.getAttribute('aria-label')
+ $('aside').innerHTML=logo+`<nav>${pages.slice(0,4).map(badge).join('')+(page>=4?'<div class=stNav>'+badge(pages[4],4)+badge(pages[5],5)+'</div>':badge(pages[4],4))}</nav>${button('quick()',icon('plus')+'<span>Quick add</span>','Quick add','plus')}`
+ const group=$('.stNav')
+ if(group){
+   if(!old&&page===4)group.classList.add('expand')
+   else if(prior!==pages[page])group.classList.add('slide')
+ }
  const switcher=`<div class="modes">${button('mode(false)',icon('chart-spline')+'Portfolio','Portfolio',bubbleHome?'':'active')}${button('mode(true)',icon('orbit')+'Bubbles','Bubbles',bubbleHome?'active':'')}</div>`
  $('header').innerHTML=`<strong><button class="wordmark" onclick="nav(0)">Lumen</button></strong>${pinned?switcher:''}<div class="tools"><button class="bell" popovertarget="notifications" aria-label="Notifications">${icon('bell')}</button><button class="avatar" popovertarget="profile" aria-label="Profile and settings">L</button></div>
  <div id="notifications" popover aria-label="Notifications"><h2>Notifications</h2>${alerts()}</div>
@@ -273,9 +280,51 @@ function rollValue(node,from){
  const first=node.firstElementChild
  setTimeout(()=>{if(node.firstElementChild===first)node.textContent=to},400)
 }
+// The full-width bar uses display:contents for nav. Measure its outer rail
+// and the floating nav separately so the icons can move without stretching.
+function mobileNavFrame(){
+ const rail=$('aside'),sky=document.body.classList.contains('skyPage')
+ const surface=rail.querySelector('.navSurface')|| (sky?rail.querySelector('nav'):rail)
+ const rect=surface.getBoundingClientRect(),style=getComputedStyle(surface)
+ const frame={left:rect.left+'px',bottom:(innerHeight-rect.bottom)+'px',width:rect.width+'px',height:rect.height+'px',
+  backgroundColor:style.backgroundColor,borderRadius:style.borderRadius,borderColor:style.borderTopColor,boxShadow:style.boxShadow}
+ const items=[...rail.querySelectorAll('nav>:is(button,.stNav),:scope>.plus')]
+ return {frame,items:items.map(el=>({el,rect:el.getBoundingClientRect()}))}
+}
+function animateMobileNav(before){
+ const rail=$('aside'),after=mobileNavFrame()
+ const timing={duration:330,easing:'cubic-bezier(.22,.78,.24,1)'}
+ const surface=document.createElement('div')
+ surface.className='navSurface'
+ surface.setAttribute('aria-hidden','true')
+ rail.prepend(surface)
+ const morph=surface.animate([before.frame,after.frame],{...timing,fill:'both'})
+ morph.onfinish=morph.oncancel=()=>surface.remove()
+ for(const [i,{el,rect}] of after.items.entries()){
+  const previous=before.items[i]
+  if(!previous)continue
+  const from=previous.rect
+  if(!rect.width){
+   if(!from.width)continue
+   const ghost=previous.el
+   ghost.inert=true
+   Object.assign(ghost.style,{position:'fixed',display:'flex',left:from.left+'px',top:from.top+'px',width:from.width+'px'})
+   rail.append(ghost)
+   const fade=ghost.animate([{opacity:1},{opacity:0,transform:'scale(.65)'}],{duration:135,fill:'both'})
+   fade.onfinish=fade.oncancel=()=>ghost.remove()
+  }else if(!from.width){
+   el.animate([{opacity:0,transform:'scale(.65)'},{opacity:1,transform:'none'}],{duration:180,delay:95,fill:'backwards'})
+  }else{
+   const dx=from.left-rect.left+(Math.min(from.width,46)-Math.min(rect.width,46))/2
+   el.animate([{translate:dx+'px '+(from.top-rect.top)+'px'},{translate:'0px 0px'}],timing)
+  }
+ }
+}
 function render(){
+ const morphNav=document.body.classList.contains('skyPage')!==(page===5)&&$('aside nav')&&!paused&&matchMedia('(max-width:760px) and (prefers-reduced-motion:no-preference)').matches
+ const before=morphNav&&mobileNavFrame()
  physics?.stop();physics=null
- document.body.className=(bubble?'water ':'')+(paused?'paused':'')
+ document.body.className=(page===5?'skyPage ':bubble?'water ':'')+(paused?'paused':'')
  if(bubble){
   const visible=dashboardAccounts()
   if(!visible.some(a=>a.id===selected))selected=-1
@@ -285,11 +334,13 @@ function render(){
  }
  targets.splice(0,targets.length,...Goals.featured().slice(0,3).map(({g,v})=>[esc(g.name),v,g.target,g.icon]))
  shell()
- const html=bubble?sea():ticker?security():selected>=0?details():[overview,directory,investments,activityPage,goalPage][page]()
+ if(before)animateMobileNav(before)
+ const html=bubble?sea():ticker?security():selected>=0?details():[overview,directory,investments,activityPage,goalPage,Stars.pageView][page]()
  $('#app').innerHTML=`<main style="--accent:${selected<0?'#af99ff':tone(selected)}">${html}<footer>Lumen &nbsp; · &nbsp; ${fmt(TODAY)}</footer></main>`
  drawCharts()
  paint()
  setupRail()
+ Stars.mount()
  if(bubble)physics=makePool()
 }
 function show(title,b,tools=''){resetExit();modal.className='';modal.innerHTML=`<div class="between"><h2>${title}</h2>${tools}${button('dismissDialog()',icon('x'),'Close')}</div>${b}`;if(!modal.open)modal.showModal();modal.scrollTop=0;paint()}
@@ -314,3 +365,65 @@ function onBackdrop(e){
 let outsidePress=false
 modal?.addEventListener?.('pointerdown',e=>{outsidePress=onBackdrop(e)})
 modal?.addEventListener?.('click',e=>{if(outsidePress&&onBackdrop(e))dismissDialog();outsidePress=false})
+
+function cardActions(entity,remove,archive){
+ const header=modal.querySelector(':scope > .between')
+ header.classList.add('cardHeader')
+ const close=header.lastElementChild
+ const trigger=document.createElement('button')
+ trigger.type='button'
+ trigger.className='squared cardMore'
+ trigger.setAttribute('aria-label','More actions for '+entity)
+ trigger.innerHTML=icon('ellipsis')
+ const menu=document.createElement('div')
+ menu.className='cardMenu'
+ menu.popover='auto'
+ trigger.popoverTargetElement=menu
+ header.insertBefore(trigger,close)
+ header.append(menu)
+ menu.onbeforetoggle=e=>{
+  if(e.newState!=='open')return
+  const b=trigger.getBoundingClientRect()
+  menu.style.right=Math.max(10,innerWidth-b.right)+'px'
+  menu.style.top=b.bottom+8+'px'
+ }
+ function option(label,symbol,callback){
+  const item=document.createElement('button')
+  item.type='button'
+  item.innerHTML=icon(symbol)+label+' '+entity
+  item.onclick=()=>{
+   menu.hidePopover()
+   confirmFromCard(trigger,callback)
+  }
+  menu.append(item)
+ }
+ if(archive)option('Archive','archive',archive)
+ option('Delete','trash-2',remove)
+ paint()
+}
+
+function confirmFromCard(trigger,callback){
+ const header=modal.querySelector(':scope > .between')
+ const children=[...modal.childNodes],style=modal.className
+ const offsets=[modal,...modal.querySelectorAll('*')].filter(el=>el.scrollTop||el.scrollLeft).map(el=>[el,el.scrollLeft,el.scrollTop])
+ callback()
+ const bar=modal.querySelector(':scope > .between')
+ if(bar===header)return
+ const back=document.createElement('button')
+ back.type='button'
+ back.className='squared cardBack'
+ back.setAttribute('aria-label','Back')
+ back.title='Back'
+ back.innerHTML=icon('arrow-left')
+ back.onclick=()=>{
+  resetExit()
+  modal.className=style
+  modal.replaceChildren(...children)
+  for(const [el,x,y] of offsets)el.scrollTo(x,y)
+  trigger.focus({preventScroll:true})
+ }
+ bar.classList.add('cardHeader')
+ bar.prepend(back)
+ paint()
+ back.focus({preventScroll:true})
+}

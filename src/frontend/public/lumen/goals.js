@@ -1,7 +1,7 @@
 const Goals=(()=>{
  const priorities=['Essential','Important','Aspirational']
  const kinds={links:'Accounts & buckets',worth:'Total net worth',invest:'All investment accounts',assets:'Total assets',manual:'Manual contributions'}
- const tabs=['Active','Achieved','Fulfilled','Archived']
+ const tabs=['Active','Achieved','Fulfilled','Archived','Constellations']
  let tab=0,list=[],year
  const account=x=>A.find(a=>a.key===x.split(':')[0])
  const linked=(g,id)=>g.kind==='links'&&g.links.some(x=>account(x)?.id===id)
@@ -22,7 +22,7 @@ const Goals=(()=>{
  }
  function afterSave(id){
   const g=list.find(x=>x.id===id)
-  if(g)tab=read(g).status
+  if(g)tab=goalTab(g,read(g).status)
  }
  function sources(g){
   if(g.kind==='review')return []
@@ -53,8 +53,11 @@ const Goals=(()=>{
   const need=months>0?Math.ceil(gap/months*100)/100:gap
   return {v,gap,pct,status,due,need}
  }
+ function goalTab(g,status){
+  return g.constellation&&!g.archived&&!g.fulfilled?4:status
+ }
  function entries(t){
-  return list.map((g,i)=>({g,i,...read(g)})).filter(x=>x.status===t).sort((a,b)=>a.g.p-b.g.p||(a.due||'z').localeCompare(b.due||'z'))
+  return list.map((g,i)=>({g,i,...read(g)})).filter(x=>goalTab(x.g,x.status)===t).sort((a,b)=>a.g.p-b.g.p||(a.due||'z').localeCompare(b.due||'z'))
  }
  const featured=()=>[...entries(0),...entries(1)].filter(x=>x.g.kind!=='review')
  const description=g=>g.kind==='links'?g.links.map(label).join(' + '):(kinds[g.kind]||'Review tracking source')+(g.annual?' · '+(g.fulfilled||year).slice(0,4):'')
@@ -70,7 +73,7 @@ const Goals=(()=>{
   const rows=entries(tab)
   return heading('Goals','',act('New goal','Goals.edit()','plus','primary'))+
   `<div class="gTabs">${tabs.map((t,i)=>`<button aria-pressed="${tab===i}" onclick="Goals.switchTo(${i})">${t} <span>${entries(i).length}</span></button>`).join('')}</div>
-  <div class="gGrid">${rows.map(card).join('')}</div>`+(rows.length?'':empty('No '+tabs[tab].toLowerCase()+' goals.'))
+  <div class="gGrid">${rows.map(card).join('')}</div>`+(rows.length?'':empty(tab===4?'Create a goal in Constellations to see it here.':'No '+tabs[tab].toLowerCase()+' goals.'))
  }
  function compact(limit,id){
   return featured().filter(({g})=>id<0||linked(g,id)).slice(0,limit).map(({g,i,v,pct})=>button('Goals.open('+i+')',tile(g.icon,tint(i))+`<span style="--gc:${tint(i)}">${esc(g.name)}<small>${liveValue('goal:'+g.id,cashText(v))} of ${cashText(g.target)}</small>${meter(pct)}</span>${liveValue('progress:'+g.id,Math.floor(pct)+'%')}`,esc(g.name),'line')).join('')
@@ -100,19 +103,22 @@ const Goals=(()=>{
    if(start>=30&&added>0&&gap&&!g.annual)details+=row('Estimated at recent pace',fmt(ago(-Math.ceil(gap*(start+1)/added))))
    details+='<h3>Contributions</h3>'+([...g.entries].reverse().map(e=>row(fmt(e.date),signed(e.amount))).join('')||'<small>No contributions yet.</small>')
   }
-  const controls=g.archived?action('Restore','archive','archive-restore'):`<div class="between">${g.fulfilled?'':action('Edit','edit','pencil')}${action('Archive','archive','archive')}</div>${g.kind==='manual'&&!g.fulfilled?action('Record contribution','add','plus','primary'):''}${status===1?action('Mark fulfilled','fulfill','check','primary'):''}`
-  show(esc(g.name),`<div class="gDetail" style="--gc:${tint(i)}"><small>${esc(description(g))}</small><div class="between gNumbers"><span><strong>${liveValue('goal:'+g.id,cashText(v))}</strong> <small>of ${cashText(g.target)}</small></span><b>${liveValue('progress:'+g.id,Math.floor(pct)+'%')}</b></div>${meter(pct)}${graph(g)}${details}<div class="gControls">${controls}</div></div><div class="account-delete-footer">${action('Delete goal','remove','trash-2','danger')}</div>`)
+  const footer=g.archived?action('Restore goal','archive','archive-restore','primary'):g.fulfilled?'':action('Edit goal','edit','pencil','primary')
+  const controls=g.archived?'':`${g.kind==='manual'&&!g.fulfilled?action('Record contribution','add','plus','primary'):''}${status===1?action('Mark fulfilled','fulfill','check','primary'):''}`
+  show(esc(g.name),`<div class="gDetail" style="--gc:${tint(i)}"><small>${esc(description(g))}</small><div class="between gNumbers"><span><strong>${liveValue('goal:'+g.id,cashText(v))}</strong> <small>of ${cashText(g.target)}</small></span><b>${liveValue('progress:'+g.id,Math.floor(pct)+'%')}</b></div>${meter(pct)}${graph(g)}${details}<div class="gControls">${controls}</div></div>${cardFooter(footer)}`)
   modal.className='drawer account-settings-drawer'
+  cardActions('goal',()=>remove(i),g.archived?null:()=>{
+   drawer('Archive goal?',`<p>Move ${esc(g.name)} to Archived? Its progress history and milestone links will be preserved.</p>`,'Archive goal',()=>Goals.archive(i))
+  })
  }
  function remove(i){
   const g=list[i]
   if(!g)return
   const history=g.entries.length?'progress history and manual contributions':'progress history'
-  show('Delete goal?',`<p>Delete <strong>${esc(g.name)}</strong> and its ${history}? This cannot be undone.</p><p>Your accounts, buckets, and transactions will stay unchanged.</p><div role="alert"></div><div class="reviewActions">${act('Cancel','Goals.open('+i+')')}<button type="button" class="danger">Delete goal</button></div>`)
-  modal.querySelector('.reviewActions .danger').onclick=()=>{
+  deleteDrawer('Delete goal?',`${Stars.uses(g)?'<p>Linked milestones will lose their tracking until you choose another goal.</p>':''}<p>Delete <strong>${esc(g.name)}</strong> and its ${history}? This cannot be undone.</p><p>Your accounts, buckets, and transactions will stay unchanged.</p>`,'Delete goal',()=>{
    if(list[i]!==g)return
    saveGoal(g,'delete',{},'Goal deleted')
-  }
+  })
  }
  function add(i){
   const g=list[i]
@@ -121,33 +127,47 @@ const Goals=(()=>{
    saveGoal(g,'add',{day:d.date,amount:d.amount},'Contribution recorded')
   })
  }
+ function settings(g={},inline=false){
+  const choices=live().filter(a=>!debt(a)).flatMap(a=>[a.key,...(a.buckets?.items||[]).filter(b=>!b.closed).map(b=>a.key+':'+b.key)])
+  const links=choices.map(x=>`<label class="check ${x.includes(':')?'gChild':''}"><input type="checkbox" name="link" value="${esc(x)}" ${g.links?.includes(x)?'checked':''}>${esc(label(x))}</label>`).join('')
+  return pick(inline?'Goal tracks':'Track','kind',Object.entries(kinds),g.kind||'links')+
+   `<div id="gLinks"><small>Choose whole accounts or individual buckets.</small>${links||'<p>No accounts available.</p>'}</div><div id="gManual">${check('Reset contributions each January','annual',g.annual)}</div>`+
+   money('Target ($)','target',g.target||'',.01)+pick('Priority','priority',priorities.map((n,i)=>[i,n]),g.p??1)+
+   input('Monthly target ($, optional)','pace',g.pace||'','number','min="0" step=".01"')
+ }
+ function dateSettings(g){
+  return `<div id="gDated">${check('Set a target date','dated',g.due)}<div id="gDate">${dateField('Target date',g.due||ago(-365),true)}</div></div>`
+ }
+ function syncSettings(enabled=true){
+  const manual=enabled&&field('kind').value==='manual'
+  $('#gLinks').hidden=field('kind').value!=='links'
+  $('#gManual').hidden=!manual
+  $('#gDated').hidden=manual&&field('annual').checked
+  $('#gDate').hidden=!field('dated').checked
+ }
+ function goalDraft(data,validate=true){
+  const d=Object.fromEntries(data)
+  const name=d.name.trim(),kind=d.kind,annual=kind==='manual'&&!!d.annual
+  const links=kind==='links'?data.getAll('link'):[]
+  if(validate){
+   if(!name)throw Error('Enter a goal name.')
+   if(kind==='links'&&!links.length)throw Error('Select at least one account or bucket.')
+   if(links.some(x=>x.includes(':')&&links.includes(x.split(':')[0])))throw Error('Select the full account or its buckets to avoid counting money twice.')
+   if(!(Number(d.target)>0))throw Error('Enter a target amount.')
+  }
+  return {name,kind,links,annual,target:+d.target,pace:+d.pace,p:+d.priority,due:!annual&&d.dated?d.date:null}
+ }
  function edit(i){
   const g=list[i]||{name:'',kind:'links',links:[],p:1,entries:[],icon:'target'}
-  const choices=live().filter(a=>!debt(a)).flatMap(a=>[a.key,...(a.buckets?.items||[]).filter(b=>!b.closed).map(b=>a.key+':'+b.key)])
-  const links=choices.map(x=>`<label class="check ${x.includes(':')?'gChild':''}"><input type="checkbox" name="link" value="${esc(x)}" ${g.links.includes(x)?'checked':''}>${esc(label(x))}</label>`).join('')
-  drawer(list[i]?'Edit goal':'New goal',input('Name','name',g.name,'text','maxlength="100" required')+money('Target ($)','target',g.target||'',.01)+pick('Priority','priority',priorities.map((n,i)=>[i,n]),g.p)+pick('Track','kind',Object.entries(kinds),g.kind)+
-   `<div id="gLinks">${links}</div><div id="gManual">${check('Reset contributions each January','annual',g.annual)}</div>`+
-   input('Monthly target ($, optional)','pace',g.pace||'','number','min="0" step=".01"')+
-   `<div id="gDated">${check('Set a target date','dated',g.due)}<div id="gDate">${dateField('Target date',g.due||ago(-365),true)}</div></div>`,list[i]?'Save changes':'Create goal',d=>{
-    const name=d.name.trim(),kind=d.kind,annual=kind==='manual'&&!!d.annual
-    const links=kind==='links'?new FormData(modal.querySelector('form')).getAll('link'):[]
-    if(!name)throw Error('Enter a goal name.')
-    if(kind==='links'&&!links.length)throw Error('Select at least one account or bucket.')
-    if(links.some(x=>x.includes(':')&&links.includes(x.split(':')[0])))throw Error('Select the full account or its buckets to avoid counting money twice.')
-    if(g.entries.length&&kind!=='manual')throw Error('Keep manual tracking to preserve your contributions.')
-    saveGoal(g,'save',{name,kind,links,annual,amount:d.target,pace:d.pace||0,priority:+d.priority,due:!annual&&d.dated?d.date:null},'Goal saved')
-   })
-  function sync(){
-   const manual=field('kind').value==='manual'
-   $('#gLinks').hidden=field('kind').value!=='links'
-   $('#gManual').hidden=!manual
-   $('#gDated').hidden=manual&&field('annual').checked
-   $('#gDate').hidden=!field('dated').checked
-  }
-  for(const key of ['kind','annual','dated'])field(key).onchange=sync
-  sync()
+  drawer(list[i]?'Edit goal':'New goal',input('Name','name',g.name,'text','maxlength="100" required')+settings(g)+dateSettings(g),list[i]?'Save changes':'Create goal',()=>{
+   const {name,kind,links,annual,target,pace,p,due}=goalDraft(new FormData(modal.querySelector('form')))
+   if(g.entries.length&&kind!=='manual')throw Error('Keep manual tracking for recorded contributions.')
+   saveGoal(g,'save',{name,kind,links,annual,amount:target,pace,priority:p,due},'Goal saved')
+  })
+  for(const key of ['kind','annual','dated'])field(key).onchange=()=>syncSettings()
+  syncSettings()
  }
- return {install,afterSave,open,remove,edit,add,compact,pageView,featured,switchTo(i){tab=i;render()},
+ return {settings,dateSettings,syncSettings,goalDraft,tint,all:()=>list,balance:g=>g.frozen??value(g),install,afterSave,open,remove,edit,add,compact,pageView,featured,switchTo(i){tab=i;render()},
   archive(i){const g=list[i];saveGoal(g,g.archived?'restore':'archive',{},g.archived?'Goal restored':'Goal archived')},
   fulfill(i){const g=list[i];drawer('Mark fulfilled?',`<p>Keep ${esc(g.name)} complete even if the balance drops later.</p>`,'Mark fulfilled',()=>saveGoal(g,'fulfill',{},'Goal fulfilled'))}
  }

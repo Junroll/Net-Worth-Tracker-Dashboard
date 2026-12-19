@@ -13,7 +13,7 @@ from app.models.ledger import LedgerItemType as K
 from app.models.scheduled_task import ScheduledTask
 from app.models.setting import UserSettings
 from app.models.transaction import TradeType
-from app.services import goal_tracking
+from app.services import constellations, goal_tracking
 from app.services.books import history_for, money, today
 from app.services.intraday import intraday
 from app.services.portfolio import CASH, MARKETS, positions
@@ -231,6 +231,7 @@ def snapshot(db):
         prices=prices,
         windows=windows,
         goals=goals,
+        constellations=constellations.snapshot(db, USER),
         tasks=tasks,
         latest=latest.isoformat() + "Z" if latest else None,
         today=str(today()),

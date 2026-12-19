@@ -129,12 +129,17 @@ function activityRow({e,idx}){
 }
 function eventDetails(i){
  const e=db.events[i]
- show(esc(e.type)+' '+(e.symbol||''),`<p>${fmt(e.date)} · ${esc(e.note||e.type)}</p>${e.source?'<p>Income source · '+esc(e.source)+'</p>':''}${stats([['Amount',usd(e.amount)],...(e.symbol?[['Units',num(e.units)],['Price',usd(e.price)]]:[])])}${[e.id,e.other].filter(j=>j!=null).map(j=>act(esc(A[j].name),'dismissDialog();nav(1,'+j+')')).join('')}<div class="removeAction">${e.type==='Payment'&&A[e.id].type==='Credit card'?act(e.statement?'Change linked statement':'Link statement','linkPayment('+i+')','link'):''}${e.canClassify?act('Edit transaction','editTransaction('+i+')','pencil'):''}${act('Delete transaction','confirmRemoval('+i+')','trash-2','danger')}</div>`)
+ const editable=e.canClassify
+ const statement=e.type==='Payment'&&A[e.id].type==='Credit card'
+ const footer=editable?act('Edit transaction','editTransaction('+i+')','pencil','primary'):''
+ show(esc(e.type)+' '+(e.symbol||''),`<div class="transactionBody"><p>${fmt(e.date)} · ${esc(e.note||e.type)}</p>${e.source?'<p>Income source · '+esc(e.source)+'</p>':''}${stats([['Amount',usd(e.amount)],...(e.symbol?[['Units',num(e.units)],['Price',usd(e.price)]]:[])])}${[e.id,e.other].filter(j=>j!=null).map(j=>act(esc(A[j].name),'dismissDialog();nav(1,'+j+')')).join('')}${statement?`<div class="removeAction">${act(e.statement?'Change linked statement':'Link statement','linkPayment('+i+')','link')}</div>`:''}</div>${cardFooter(footer)}`)
+ modal.className='drawer account-settings-drawer'
+ cardActions('transaction',()=>confirmRemoval(i))
 }
 function confirmRemoval(i){
  const e=db.events[i]
  const linked=[e.id,e.other].filter(id=>id!=null).map(id=>esc(A[id].name))
- show('Delete transaction?',`<p>${esc(e.type)} ${esc(e.symbol||'')} · ${usd(e.amount)} · ${fmt(e.date)}</p><p>This removes the entry from ${linked.join(' and ')} and recalculates balances and history. This cannot be undone.</p><div role="alert"></div><div class="reviewActions">${act('Cancel','eventDetails('+i+')','x') }${act('Delete','removeEntry('+i+')','trash-2','danger')}</div>`)
+ deleteDrawer('Delete transaction?',`<p>${esc(e.type)} ${esc(e.symbol||'')} · ${usd(e.amount)} · ${fmt(e.date)}</p><p>This removes the entry from ${linked.join(' and ')} and recalculates balances and history. This cannot be undone.</p>`,'Delete transaction',()=>removeEntry(i))
 }
 function removeEntry(i){commit({op:'delete',key:db.events[i].key},'Transaction deleted')}
 function linkedGoals(){

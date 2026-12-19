@@ -25,13 +25,55 @@ function done(msg,dest){
 function notifySaved(msg){
  $('.toast')?.remove();let el=document.createElement('div');el.className='toast';el.role='status';el.textContent=msg;document.body.append(el);setTimeout(()=>el.remove(),3000)
 }
+function deleteDrawer(title,body,label,confirm){
+ drawer(title,body,label,confirm)
+ modal.querySelector('.end button').className='danger'
+}
+function cardFooter(action){
+ return action?`<div class="cardFooter">${action}</div>`:''
+}
+const quickActions=[
+ ['Transaction','arrow-left-right',()=>trade(selected,'',ticker)],
+ ['Account','wallet',()=>create()],
+ ['Holding','chart-candlestick',()=>trade(inv(A[selected]||{})?selected:-1,'Buy')],
+ ['Asset','house',()=>create('asset')],
+ ['Liability','credit-card',()=>create('liability')],
+ ['Goal','target',()=>plan(true)],
+ ['Task','calendar',()=>plan(false)]
+]
+function startQuick(index){
+ const menu=$('#createMenu')
+ if(menu?.matches(':popover-open'))menu.hidePopover()
+ quickActions[index][2]()
+}
+// A narrow desktop window still supports Quick Add shortcuts.
+const touchInput=matchMedia('(any-pointer: coarse)')
+const preciseInput=matchMedia('(any-pointer: fine)')
+const quickKeysEnabled=()=>!touchInput.matches||preciseInput.matches
+function syncQuickKeys(){
+ const menu=$('#createMenu')
+ if(!menu)return
+ const enabled=quickKeysEnabled()
+ menu.querySelectorAll('button').forEach((item,index)=>{
+  if(enabled)item.setAttribute('aria-keyshortcuts',String(index+1))
+  else item.removeAttribute('aria-keyshortcuts')
+ })
+}
+touchInput.addEventListener?.('change',syncQuickKeys)
+preciseInput.addEventListener?.('change',syncQuickKeys)
 function quick(){
  let el=$('#createMenu')
  if(!el){
- el=document.createElement('div');el.id='createMenu';el.popover='auto';document.body.append(el)
- el.innerHTML=[['Transaction','arrow-left-right',"trade(selected,'',ticker)"],['Account','wallet','create()'],['Holding','chart-candlestick',"trade(inv(A[selected]||{})?selected:-1,'Buy')"],['Asset','house',"create('asset')"],['Liability','credit-card',"create('liability')"],['Goal','target','plan(true)'],['Task','calendar','plan(false)']].map(([n,i,js])=>act(n,'this.parentElement.hidePopover();'+js,i)).join('')
- paint()
+  el=document.createElement('div');el.id='createMenu';el.popover='auto';document.body.append(el)
+  quickActions.forEach(([name,glyph],index)=>{
+   const item=document.createElement('button')
+   item.innerHTML=icon(glyph)+name+'<kbd aria-hidden="true">'+(index+1)+'</kbd>'
+   item.onclick=()=>startQuick(index)
+   el.append(item)
+  })
+  paint()
  }
+ syncQuickKeys()
  el.togglePopover()
 }
 function actions(id){
@@ -172,18 +214,24 @@ function openingRow(){
 }
 function manage(id=selected){
  let a=A[id]
- drawer('Account settings',(a.type.startsWith('Other ')?input('Custom type (optional)','customLabel',a.customLabel||'','text','maxlength="38"'):'')+input('Name','name',a.name,'text','required maxlength="38"')+institutionField(a.bank)+rateField(a)+visibility(a)+(a.closed?'<p>Archived accounts retain their history.</p>':'<p>Archiving removes the current balance from totals starting today. History before today stays intact.</p>')+check('Archived','closed',a.closed),'Save changes',d=>{
+ drawer('Account settings',(a.type.startsWith('Other ')?input('Custom type (optional)','customLabel',a.customLabel||'','text','maxlength="38"'):'')+input('Name','name',a.name,'text','required maxlength="38"')+institutionField(a.bank)+rateField(a)+visibility(a)+(a.closed?'<p>Archived accounts retain their history.</p>'+act('Restore account','restoreAccount('+id+')','archive-restore').replace('<button ','<button type="button" '):''),'Save changes',d=>{
  if(!d.name.trim()||A.some(x=>x!==a&&x.name.toLowerCase()===d.name.trim().toLowerCase()))throw Error('Choose a distinct name.')
- commit({op:'edit',key:a.key,name:d.name.trim(),customLabel:d.customLabel?.trim()||'',bank:d.bank.trim(),...rateEdit(a,d),visible:!!d.visible,include:!!d.include,remind:+d.remind,closed:!!d.closed},'Settings saved')
+ commit({op:'edit',key:a.key,name:d.name.trim(),customLabel:d.customLabel?.trim()||'',bank:d.bank.trim(),...rateEdit(a,d),visible:!!d.visible,include:!!d.include,remind:+d.remind,closed:!!a.closed},'Settings saved')
  })
  if(field('apy'))field('apy').oninput=editRate
  modal.classList.add('account-settings-drawer')
- modal.insertAdjacentHTML('beforeend',`<div class="account-delete-footer">${act('Delete account','confirmAccountDeletion('+id+')','trash-2','danger')}</div>`)
- paint()
+ cardActions('account',()=>confirmAccountDeletion(id),a.closed?null:()=>{
+  drawer('Archive account?',`<p>Archive ${esc(a.name)}? Its balance will leave your totals starting today. Earlier history stays intact. Unsaved settings will be discarded.</p>`,'Archive account',()=>{
+   commit({op:'archive_account',key:a.key,closed:true},'Account archived')
+  })
+ })
+}
+function restoreAccount(id){
+ commit({op:'archive_account',key:A[id].key,closed:false},'Account restored')
 }
 function confirmAccountDeletion(id){
  const a=A[id]
- show('Delete account?',`<p><strong>${esc(a.name)}</strong></p><p>This permanently deletes this account, its holdings, transactions and historical balances. This cannot be undone.</p><div role="alert"></div><div class="reviewActions">${act('Cancel','manage('+id+')','x')}${act('Delete account','deleteFinancialAccount('+id+')','trash-2','danger')}</div>`)
+ deleteDrawer('Delete account?',`<p>This permanently deletes <strong>${esc(a.name)}</strong>, its holdings, transactions and historical balances. This cannot be undone.</p>`,'Delete account',()=>deleteFinancialAccount(id))
 }
 function deleteFinancialAccount(id){
  commit({op:'delete_account',key:A[id].key},'Account deleted')
@@ -195,7 +243,20 @@ function plan(isGoal){
  commit({op:'task',name:d.name.trim(),day:d.date},'Saved')
  })
 }
-document.onkeydown=e=>{if(!modal.open&&(e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();quick()}}
+document.onkeydown=e=>{
+ if(!quickKeysEnabled()||modal.open||e.defaultPrevented||e.isComposing||e.repeat)return
+ if((e.metaKey||e.ctrlKey)&&e.key==='k'){
+  e.preventDefault()
+  quick()
+  $('#createMenu:popover-open button')?.focus()
+  return
+ }
+ if(!$('#createMenu:popover-open'))return
+ if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||!/^[1-7]$/.test(e.key))return
+ if(e.target.isContentEditable||e.target.closest('input,textarea,select,[role=textbox],[role=combobox],[role=spinbutton]'))return
+ e.preventDefault()
+ startQuick(Number(e.key)-1)
+}
 start()
 
 function rateField(a){

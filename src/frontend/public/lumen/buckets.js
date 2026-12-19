@@ -150,10 +150,10 @@ const Buckets=(()=>{
   const line=vals.map((v,i)=>i?'H'+x(i)+'V'+y(i):'M0 '+y(0)+'H'+x(0)).join('')
   const links=[['1M',30],['6M',180],['1Y',365],['All',Infinity]].map(([t,r])=>btn(t,`history(${id},${k},${r})`,range===r?'chosen':'')).join('')
   const list=events.sort((l,r)=>r[0].localeCompare(l[0])).map(([date,n,v])=>`<div class="bkEvent"><span>${esc(n)}<small>${fmt(date)}</small></span>${v===null?'—':signed(v/100)}</div>`).join('')
-  const tools=b.closed?'<small>Archived '+fmt(last)+'</small>':'<div class="row">'+(active(a).length?btn(icon('arrow-left-right')+' Move funds',`transfer(${id})`):'')+(k?btn(icon('pencil')+' Edit',`edit(${id},${k})`):'')+'</div>'
+  const tools=b.closed?'<small>Archived '+fmt(last)+'</small>':'<div class="row">'+(active(a).length?btn(icon('arrow-left-right')+' Move funds',`transfer(${id})`):'')+'</div>'
   const content=`<div class="bkHistory" style="--ink:${b.color}"><div class="between"><strong>${moneyText(vals.at(-1))}</strong><div class="bkSwitch">${links}</div></div>
   <svg viewBox="0 0 400 130"><path d="M0 12H400M0 64H400M0 116H400" stroke="#ffffff16" stroke-dasharray="3 5"/><path d="${line}V130H0Z" fill="var(--ink)" opacity=".09"/><path d="${line}" stroke="var(--ink)" stroke-width="2" fill="none" stroke-linejoin="round"/>${vals.map((v,i)=>`<circle cx="${x(i)}" cy="${y(i)}" r="3" fill="var(--ink)"><title>${fmt(ago(days[i]))} · ${moneyText(v)}</title></circle>`).join('')}</svg>
-  <div class="between"><small>${fmt(ago(days[0]))}</small><small>${fmt(last)}</small></div>${tools}<h3>Allocation history</h3>${list||'<small>No activity yet</small>'}${k&&!b.closed?btn('Archive bucket',`archive(${id},${k})`,'sub bkArchive'):''}</div>`
+  <div class="between"><small>${fmt(ago(days[0]))}</small><small>${fmt(last)}</small></div>${tools}<h3>Allocation history</h3>${list||'<small>No activity yet</small>'}</div>`
   const current=modal.querySelector('.bkHistory')
   if(modal.open&&current){
    const tmp=document.createElement('div')
@@ -164,8 +164,10 @@ const Buckets=(()=>{
    current.querySelectorAll('.bkSwitch button').forEach((el,i)=>el.className=tmp.querySelectorAll('.bkSwitch button')[i].className)
    return
   }
-  show(esc(b.name),content+(k?`<div class="account-delete-footer">${btn(icon('trash-2')+' Delete bucket',`remove(${id},${k})`,'danger')}</div>`:''))
+  const footer=!k?'':b.closed?act('Restore bucket',`Buckets.restore(${id},${k})`,'archive-restore','primary'):act('Edit bucket',`Buckets.edit(${id},${k})`,'pencil','primary')
+  show(esc(b.name),content+cardFooter(footer))
   modal.className='drawer account-settings-drawer'
+  if(k)cardActions('bucket',()=>remove(id,k),b.closed?null:()=>archive(id,k))
  }
  function mount(a,t){
   drafts.length=0
@@ -259,7 +261,7 @@ const Buckets=(()=>{
   const root=$('#accountBuckets')
   if(root&&A[selected]){root.innerHTML=section(A[selected]);paint()}
  }
- return {refresh,toggle,section,edit,history,transfer,archive,mount,attach,allocations,
+ return {restore(id,k){change(A[id],'restore',{bucket:k},'Bucket restored')},refresh,toggle,section,edit,history,transfer,archive,mount,attach,allocations,
   remove,choose,resetMove,
   split(side){const draft=drafts[side];draft.split=!draft.split;draft.parts=new Map([[draft.key,0]]);draft.percent=false;update(draft)},
   unit(side,p){const draft=drafts[side];if(draft.percent===p)return;draft.percent=p;draft.parts.forEach((v,k)=>draft.parts.set(k,0));update(draft)},
