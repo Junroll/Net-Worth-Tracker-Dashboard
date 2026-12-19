@@ -101,6 +101,49 @@ def settings_edits(db):
     return result
 
 
+def rebuild_alerts(db, objects, fields):
+    """Use the current schema. A milestone's asset_id identifies a goal."""
+    names = ", ".join(map(ident, fields))
+    db.execute(f"CREATE TEMP TABLE saved_alerts AS SELECT {names} FROM main.alerts")
+    db.execute("DROP TABLE main.alerts")
+    db.execute(objects["table", "alerts"])
+    db.execute(f"INSERT INTO main.alerts ({names}) SELECT {names} FROM temp.saved_alerts")
+    db.execute("DROP TABLE temp.saved_alerts")
+
+
+def check_references(db, tables, *, obsolete_alerts=(), legacy_alerts=False):
+    """Report retained foreign key violations without exposing financial data."""
+    count = 0
+    for table in sorted(tables):
+        keys = {
+            row[0]: (row[3], row[4])
+            for row in db.execute(f"PRAGMA main.foreign_key_list({ident(table)})")
+        }
+        for _, row_id, parent, key in db.execute(f"PRAGMA main.foreign_key_check({ident(table)})"):
+            if table == "alerts" and row_id in obsolete_alerts:
+                continue
+            column, target = keys[key]
+            if (
+                legacy_alerts
+                and (table, column, parent, target) == ("alerts", "asset_id", "ledger_items", "id")
+                and db.execute(
+                    """SELECT 1 FROM alerts a JOIN goals g
+                       ON g.id=a.asset_id AND g.user_id=a.user_id
+                       WHERE a.id=? AND a.type='GOAL_MILESTONE'""",
+                    (row_id,),
+                ).fetchone()
+            ):
+                continue
+            count += 1
+            if count <= 20:
+                print(
+                    f"Broken reference: {table} rowid={row_id} "
+                    f"{column} -> {parent}.{target or 'PK'}"
+                )
+    if count:
+        raise ValueError(f"{count} broken references in retained data. No changes committed.")
+
+
 def verify_tracking(db):
     for table, key in ENTITIES.items():
         if db.execute(
@@ -110,8 +153,7 @@ def verify_tracking(db):
             (table,),
         ).fetchone():
             raise ValueError(f"Untracked rows in {table}. Start Lumen once before cleaning.")
-    if db.execute("PRAGMA foreign_key_check").fetchone():
-        raise ValueError("Broken references in retained data. No changes committed.")
+    check_references(db, [name for kind, name in schema(db) if kind == "table"])
     check_integrity(db)
 
 
@@ -224,6 +266,12 @@ def cleanup(path, *, apply=False, show_audit=False):
             changes.append(f"Remove extra {kind} {name}{count}")
         for kind, name in sorted(objects.keys() - existing.keys()):
             changes.append(f"Restore missing {kind} {name}")
+        legacy_alerts = any(
+            row[2:5] == ("ledger_items", "asset_id", "id")
+            for row in db.execute("PRAGMA main.foreign_key_list(alerts)")
+        )
+        if legacy_alerts:
+            changes.append("Rebuild alerts to support both goal and ledger item references")
         edits = settings_edits(db)
         if edits:
             changes.append(
@@ -231,15 +279,18 @@ def cleanup(path, *, apply=False, show_audit=False):
             )
         valid = tuple(t.name for t in AlertType)
         obsolete = "type NOT IN (" + ",".join("?" for _ in valid) + ")"
-        alerts = db.execute("SELECT count(*) FROM alerts WHERE " + obsolete, valid).fetchone()[0]
-        if alerts:
-            changes.append(f"Remove {alerts} unsupported alerts")
+        removed_alerts = {
+            row[0] for row in db.execute("SELECT rowid FROM alerts WHERE " + obsolete, valid)
+        }
+        if removed_alerts:
+            changes.append(f"Remove {len(removed_alerts)} unsupported alerts")
         print("Database:", path)
         print(f"Retaining {len(tables)} Lumen tables, including all price history.")
         if show_audit:
             audit(db)
         for change in changes:
             print("-", change)
+        check_references(db, tables, obsolete_alerts=removed_alerts, legacy_alerts=legacy_alerts)
         if not changes:
             print("Already clean. No changes.")
             return None
@@ -250,6 +301,8 @@ def cleanup(path, *, apply=False, show_audit=False):
         print("Verified backup:", saved, flush=True)
         db.execute("ATTACH DATABASE ? AS original", (saved.as_uri() + "?mode=ro",))
         prune_schema(db, objects, extra, extra_columns)
+        if legacy_alerts:
+            rebuild_alerts(db, objects, tables["alerts"])
         verify_retained(db, tables)
         db.execute("DELETE FROM alerts WHERE " + obsolete, valid)
         db.executemany(

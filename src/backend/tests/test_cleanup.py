@@ -244,3 +244,46 @@ def test_cleanup_preserves_upgraded_quote_index(legacy):
             DO UPDATE SET close_price=excluded.close_price
         """)
     assert read(legacy, "SELECT id,close_price FROM equity_history") == [(1, 11)]
+
+
+@pytest.mark.parametrize("apply", [False, True])
+def test_broken_retained_links_reported_before_backup(legacy, apply, capsys):
+    read_sql = "SELECT id,linked_item_id FROM goals"
+    with closing(sqlite3.connect(legacy)) as db, db:
+        db.execute("PRAGMA foreign_keys=OFF")
+        db.execute("UPDATE goals SET linked_item_id=999")
+        db.execute("UPDATE chat_messages SET session_id=999")
+        db.execute("UPDATE alerts SET user_id=999 WHERE type='AI_OBSERVATION'")
+    with pytest.raises(ValueError, match="1 broken reference"):
+        cleanup.cleanup(legacy, apply=apply)
+    assert "goals rowid=4 linked_item_id -> ledger_items.id" in capsys.readouterr().out
+    assert read(legacy, read_sql) == [(4, 999)]
+    assert not (legacy.parent / ".lumen-backups").exists()
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_legacy_alert_constraint(legacy, valid, capsys):
+    with closing(sqlite3.connect(legacy)) as db, db:
+        db.execute("PRAGMA foreign_keys=OFF")
+        sql = db.execute("SELECT sql FROM sqlite_schema WHERE name='alerts'").fetchone()[0]
+        db.execute("DROP TABLE alerts")
+        db.execute(sql.rstrip()[:-1] + ", FOREIGN KEY(asset_id) REFERENCES ledger_items(id))")
+        db.execute("""INSERT INTO alerts(id,user_id,type,title,message,asset_id)
+                      VALUES (32,1,'GOAL_MILESTONE','Goal','Keep',4),
+                             (33,1,'BALANCE_CHANGE','Balance','Keep',3)""")
+        if not valid:
+            db.execute("UPDATE alerts SET asset_id=999 WHERE id=33")
+    if not valid:
+        with pytest.raises(ValueError, match="broken reference"):
+            cleanup.cleanup(legacy, apply=True)
+        assert "alerts rowid=33" in capsys.readouterr().out
+        return
+    before = legacy.read_bytes()
+    cleanup.cleanup(legacy)
+    assert "Rebuild alerts" in capsys.readouterr().out
+    assert legacy.read_bytes() == before
+    backup = cleanup.cleanup(legacy, apply=True)
+    assert read(legacy, "SELECT * FROM alerts") == read(backup, "SELECT * FROM alerts")
+    assert read(legacy, "PRAGMA foreign_key_check") == []
+    assert [r[2] for r in read(legacy, "PRAGMA foreign_key_list(alerts)")] == ["users"]
+    assert cleanup.cleanup(legacy, apply=True) is None

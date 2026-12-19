@@ -13,6 +13,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [3.0.0-alpha.4] - 2026-12-19
 
+- Fix legacy alert migration during cleanup. Preserve milestone references to goals and report unresolved foreign keys before applying changes.
 - Add a local account and tracking audit plus optional SQLite cleanup with a verified backup, preview and transactional validation.
 - Remove redundant indexes and use indexed lookups for the latest quote per requested symbol.
 - Share database initialization across the API and maintenance tools. Track manual value changes and add internal portable snapshots with stable references and fresh-database restore.
