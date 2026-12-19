@@ -1,0 +1,200 @@
+"""Offline, single-owner snapshot format. No remote transport or merge policy.
+
+Only restore trusted snapshots into a fresh database. Record order preserves the
+tie-breaker for same-day transactions even when SQLite assigns different IDs.
+"""
+
+import json
+import re
+from copy import deepcopy
+
+from app.local import CURRENT_USER_ID
+from app.schemas.setting import Preferences
+from app.services.change_tracking import ENTITIES
+from app.storage import Base
+
+VERSION = 1
+REFERENCES = {
+    "transactions": {"ledger_item_id": "ledger_items"},
+    "goals": {"linked_item_id": "ledger_items"},
+    "goal_tracking": {"goal_id": "goals"},
+    "scheduled_tasks": {"asset_id": "ledger_items"},
+}
+DOCUMENTS = {
+    "ledger_items": "attributes",
+    "goal_tracking": "data",
+    "constellation_maps": "data",
+    "user_settings": "config",
+}
+PREFIXES = {"a": "accounts", "i": "ledger_items", "tx": "transactions"}
+
+
+def fields(entity):
+    # Never include credentials, retired columns or device-local owner keys.
+    return [
+        column.name
+        for column in Base.metadata.tables[entity].columns
+        if column.name not in ("id", "user_id")
+    ]
+
+
+def mapped(data, table, lookup, *, exporting):
+    """Translate both SQL foreign keys and references embedded in JSON."""
+
+    def ref(entity, key):
+        try:
+            return lookup[entity, key]
+        except KeyError as exc:
+            raise ValueError(f"Missing reference to {entity}") from exc
+
+    def tag(value):
+        match = re.fullmatch(r"(tx|a|i)([0-9a-f]+)(:[0-9]+)?", value)
+        if not match:
+            raise ValueError("Invalid dashboard reference")
+        prefix, key, suffix = match.groups()
+        if exporting:
+            key = int(key)
+        return prefix + str(ref(PREFIXES[prefix], key)) + (suffix or "")
+
+    for column, target in REFERENCES.get(table, {}).items():
+        if data[column] is not None:
+            data[column] = ref(target, data[column])
+    if table == "ledger_items":
+        attrs = data["attributes"] or {}
+        if attrs.get("account_id") is not None:
+            attrs["account_id"] = ref("accounts", attrs["account_id"])
+        for event in attrs.get("lumen_events", []):
+            if "cashTx" in event:
+                event["cashTx"] = ref("transactions", event["cashTx"])
+                event["funding"] = ref("ledger_items", event["funding"])
+    elif table == "goal_tracking" and "links" in data["data"]:
+        data["data"]["links"] = [tag(link) for link in data["data"]["links"]]
+    elif table == "constellation_maps":
+        for node in data["data"].get("nodes", []):
+            if node.get("goalId") is not None:
+                node["goalId"] = ref("goals", node["goalId"])
+    elif table == "user_settings":
+        config = data["config"]
+        data["config"] = {k: v for k, v in config.items() if k in Preferences.model_fields}
+        if "dashboard" in config:
+            data["config"]["dashboard"] = {
+                tag(k): v for k, v in config["dashboard"].items() if k != "preferences"
+            }
+    return data
+
+
+def export_snapshot(db):
+    """Read one consistent SQLite snapshot without advancing any acknowledgments."""
+    if db.in_transaction:
+        raise ValueError("Use a dedicated connection")
+    with db:
+        db.execute("BEGIN")
+        records = db.execute(
+            "SELECT entity,local_id,record_id,revision,deleted FROM lumen_records "
+            "ORDER BY entity,deleted,CASE WHEN deleted=0 THEN local_id END,record_id"
+        ).fetchall()
+        lookup = {(table, key): uid for table, key, uid, _, deleted in records if not deleted}
+        result = []
+        for table, key in ENTITIES.items():
+            cols = fields(table)
+            doc = DOCUMENTS.get(table)
+            if (
+                "user_id" in Base.metadata.tables[table].columns
+                and db.execute(
+                    f"SELECT 1 FROM {table} WHERE user_id IS NOT ? LIMIT 1", (CURRENT_USER_ID,)
+                ).fetchone()
+            ):
+                raise ValueError("Snapshot requires a single local owner")
+            rows = {}
+            for raw in db.execute(f"SELECT {key},{','.join(cols)} FROM {table} ORDER BY {key}"):
+                data = dict(zip(cols, raw[1:], strict=True))
+                if doc and data[doc] is not None:
+                    data[doc] = json.loads(data[doc])
+                rows[raw[0]] = mapped(data, table, lookup, exporting=True)
+            for entity, local_id, uid, revision, deleted in records:
+                if entity != table:
+                    continue
+                entry = {"entity": entity, "id": uid, "revision": revision}
+                if not deleted:
+                    if local_id not in rows:
+                        raise ValueError("Missing tracked record")
+                    entry["data"] = rows.pop(local_id)
+                result.append(entry)
+            if rows:
+                raise ValueError("Untracked local records")
+        if len(records) != len(result):
+            raise ValueError("Unknown tracked entity")
+        return {"version": VERSION, "records": result}
+
+
+def restore_snapshot(db, snapshot):
+    """Rekey an entire trusted snapshot atomically. Never overwrite local changes."""
+    if db.in_transaction or snapshot["version"] != VERSION:
+        raise ValueError("Use a dedicated connection and a supported snapshot")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        if any(
+            db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone()
+            for t in (*ENTITIES, "lumen_records", "users", "alerts")
+        ):
+            raise ValueError("Restore requires an empty database")
+        records = snapshot["records"]
+        by_entity = {entity: [] for entity in ENTITIES}
+        seen = set()
+        for record in records:
+            uid = record["id"]
+            if not re.fullmatch("[0-9a-f]{32}", uid) or uid in seen or record["revision"] < 1:
+                raise ValueError("Invalid identity or revision")
+            seen.add(uid)
+            if record["entity"] not in by_entity:
+                raise ValueError("Unknown snapshot entity")
+            by_entity[record["entity"]].append(record)
+        lookup = {}
+        for table, entries in by_entity.items():
+            for i, entry in enumerate(entries, 1):
+                if "data" not in entry:
+                    continue
+                if table == "goal_tracking":
+                    i = lookup.get(("goals", entry["data"]["goal_id"]))
+                    if i is None:
+                        raise ValueError("Missing goal for tracking data")
+                elif table == "constellation_maps":
+                    i = CURRENT_USER_ID
+                lookup[table, entry["id"]] = i
+        db.execute("INSERT INTO users(id) VALUES(?)", (CURRENT_USER_ID,))
+        for table, entries in by_entity.items():
+            key = ENTITIES[table]
+            cols = fields(table)
+            for index, entry in enumerate(entries, 1):
+                uid = entry["id"]
+                if "data" not in entry:
+                    db.execute(
+                        """INSERT INTO lumen_records(record_id,entity,revision,deleted,local_id)
+                        VALUES(?,?,?,1,?)""",
+                        (uid, table, entry["revision"], -index),
+                    )
+                    continue
+                data = mapped(deepcopy(entry["data"]), table, lookup, exporting=False)
+                if set(data) != set(cols):
+                    raise ValueError("Unexpected snapshot columns")
+                local_id = lookup[table, uid]
+                data[key] = local_id
+                if "user_id" in Base.metadata.tables[table].columns:
+                    data["user_id"] = CURRENT_USER_ID
+                doc = DOCUMENTS.get(table)
+                if doc and data[doc] is not None:
+                    data[doc] = json.dumps(data[doc], allow_nan=False)
+                db.execute(
+                    f"INSERT INTO {table} ({','.join(data)}) "
+                    f"VALUES ({','.join('?' for _ in data)})",
+                    tuple(data.values()),
+                )
+                changed = db.execute(
+                    """UPDATE lumen_records SET record_id=?,revision=?
+                    WHERE entity=? AND local_id=? AND deleted=0""",
+                    (uid, entry["revision"], table, local_id),
+                )
+                if changed.rowcount != 1:
+                    raise ValueError("Missing record tracking")
+        if db.execute("PRAGMA foreign_key_check").fetchone():
+            raise ValueError("Invalid restored links")

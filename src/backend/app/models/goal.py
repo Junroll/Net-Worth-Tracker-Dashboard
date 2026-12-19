@@ -20,7 +20,7 @@ class TermLength(str, enum.Enum):
 class Goal(Base):
     __tablename__ = "goals"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"))
     title = Column(String, index=True, nullable=False)
     goal_type = Column(Enum(GoalType), nullable=False)

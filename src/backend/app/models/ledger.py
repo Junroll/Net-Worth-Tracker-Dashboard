@@ -24,7 +24,7 @@ class LedgerItemType(str, enum.Enum):
 class LedgerItem(Base):
     __tablename__ = "ledger_items"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"))
     name = Column(String, index=True)
     category = Column(Enum(LedgerItemType), nullable=False)

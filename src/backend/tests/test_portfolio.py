@@ -150,3 +150,17 @@ def test_valuation_query_count_does_not_scale_with_positions(db):
     event.listen(db.bind, "before_cursor_execute", lambda *args: queries.append(args[2]))
     assert market.get_portfolio_value(db)["total_net_worth"] == 1410
     assert len(queries) == 3
+
+
+def test_latest_prices_multiple_symbols_and_exclusive_cutoff(db):
+    from app.services.portfolio import latest_prices
+
+    db.add_all([
+        EquityHistory(ticker="TEST", date=DAY, close_price=22),
+        EquityHistory(ticker="OTHER", date=DAY, close_price=100),
+    ])
+    db.commit()
+    symbols = {"TEST", "OTHER", "MISSING"}
+    assert latest_prices(db, EquityHistory, symbols) == {"TEST": 22, "OTHER": 100}
+    assert latest_prices(db, EquityHistory, symbols, before=DAY) == {"TEST": 15}
+    assert latest_prices(db, CryptoHistory, symbols) == {"TEST": 99}

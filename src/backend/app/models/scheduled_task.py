@@ -13,7 +13,7 @@ class RecurrenceType(str, enum.Enum):
 class ScheduledTask(Base):
     __tablename__ = "scheduled_tasks"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"))
     title = Column(String, nullable=False)
     description = Column(Text, nullable=True)

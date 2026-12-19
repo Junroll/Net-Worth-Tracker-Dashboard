@@ -41,7 +41,7 @@ class TradeType(str, enum.Enum):
 class Transaction(Base):
     __tablename__ = "transactions"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     ledger_item_id = Column(
         Integer, ForeignKey("ledger_items.id", ondelete="CASCADE"), nullable=False, index=True
     )

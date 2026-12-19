@@ -27,6 +27,14 @@ def install_change_tracking(engine):
         # SQLite can reuse an integer key. Deleted records retain their own immutable ID.
         execute("""CREATE UNIQUE INDEX IF NOT EXISTS lumen_live_record
                    ON lumen_records(entity, local_id) WHERE deleted = 0""")
+        # Upgrade the alpha.3 trigger once. A manual valuation is a private edit,
+        # while repricing a security only changes the local cache.
+        trigger = execute(
+            "SELECT sql FROM sqlite_schema WHERE type='trigger' "
+            "AND name='lumen_ledger_items_update'"
+        ).scalar()
+        if trigger and "OLD.value" not in trigger:
+            execute("DROP TRIGGER lumen_ledger_items_update")
         for table, key in ENTITIES.items():
             execute(f"""INSERT INTO lumen_records(entity, local_id)
                 SELECT '{table}', source.{key} FROM {table} AS source
@@ -36,17 +44,19 @@ def install_change_tracking(engine):
                 BEGIN
                     INSERT INTO lumen_records(entity, local_id) VALUES ('{table}', NEW.{key});
                 END""")
-            # Quote reconciliation updates cached balances but leaves the user's ledger unchanged.
-            columns = (
-                " OF name, category, attributes, is_liability" if table == "ledger_items" else ""
-            )
+            condition = ""
+            if table == "ledger_items":
+                condition = """WHEN NEW.id IS NOT OLD.id OR NEW.name IS NOT OLD.name
+                    OR NEW.category IS NOT OLD.category OR NEW.attributes IS NOT OLD.attributes
+                    OR NEW.is_liability IS NOT OLD.is_liability
+                    OR (NEW.category NOT IN ('EQUITY','CRYPTO') AND NEW.value IS NOT OLD.value)"""
             for event, assignment in (
-                ("UPDATE" + columns, f"local_id=NEW.{key}"),
+                ("UPDATE", f"local_id=NEW.{key}"),
                 ("DELETE", "deleted=1"),
             ):
-                action = event.split()[0].lower()
+                action = event.lower()
                 execute(f"""CREATE TRIGGER IF NOT EXISTS lumen_{table}_{action}
-                    AFTER {event} ON {table}
+                    AFTER {event} ON {table} {condition if event == "UPDATE" else ""}
                     BEGIN
                         UPDATE lumen_records SET revision=revision+1, {assignment}
                         WHERE entity='{table}' AND local_id=OLD.{key} AND deleted=0;

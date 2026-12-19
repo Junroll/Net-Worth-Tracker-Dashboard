@@ -30,6 +30,29 @@ For recovery, stop the stack with `docker compose down`. Move the development da
 
 The API assumes a single local user. Keep it on a trusted machine. The current setup has no sign-in or user isolation suitable for public hosting.
 
+### Optional one-time cleanup after alpha.3
+
+Close database browsers and stop any other process using this file. From the repository root, preview the changes first. The audit prints private account names, holding categories, tickers and counts locally.
+
+```sh
+docker compose down
+git switch lumen-dev
+git pull --ff-only origin lumen-dev
+docker compose build backend
+docker compose run --rm --no-deps backend uv run --locked python -m app.cleanup --audit
+```
+
+Review every proposed removal. Applying the plan drops extra tables (including legacy chat), columns, views, triggers and indexes outside the current schema, including custom objects. It also removes unsupported alert types and obsolete settings or orphaned annotations. Keep any custom data you want separately before proceeding. If the preview looks right, run
+
+```sh
+docker compose run --rm --no-deps backend uv run --locked python -m app.cleanup --apply
+docker compose up --build
+```
+
+Cleanup never runs on startup. Before making changes the helper creates a verified private backup under `src/backend/.lumen-backups/before-cleanup-*.db`. It checks retained data against that backup and rolls back on validation failure. SQLite reuses freed pages, so file size can stay the same. To undo cleanup, stop all writers, move the database and its matching WAL, SHM or journal files aside together, copy the backup to `src/backend/networth-dev.db` and restart. Backups include removed personal data.
+
+## Further reading
+
 - [Architecture and roadmap](ARCHITECTURE.md)
 - [Regression checks](TESTING.md)
 - [Changes](CHANGELOG.md)

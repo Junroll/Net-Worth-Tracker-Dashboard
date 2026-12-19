@@ -39,7 +39,7 @@ The local market provider receives asset class, symbols and time windows. Yahoo-
 
 ## Future Lumen Sync
 
-The SQLite ledger uses local integer keys. The `lumen_records` table associates private rows with stable random IDs and tracks revisions and deletion markers transactionally, including when a local key is reused. Market caches stay outside this table. There is no uploader or subscription check. Before adding remote sync, translate references embedded in account settings and graphs, handle conflicts, test restore and device pairing, and validate commercial data rights. A shared price archive would be a separate service.
+The SQLite ledger uses local integer keys. The `lumen_records` table associates private rows with stable random IDs and tracks revisions and deletion markers transactionally, including when a local key is reused. Market caches stay outside this table. There is no uploader or subscription check. The internal portable snapshot service translates linked IDs in settings, goals and constellations and restores into an empty destination for one owner. Credentials, alerts, price history and scheduler state stay local. Remote sync still needs device pairing, authentication, conflict handling and validation of commercial data rights. A shared price archive would be a separate service.
 
 ## React rendering
 
@@ -50,3 +50,10 @@ Widgets in `src/frontend/src/ui` return JSX and pass callbacks to controls. Reac
 - Extend strict null and implicit parameter checks from the core, icons and rendering helpers to the remaining UI modules. Move remaining direct DOM event bindings into component lifecycles as the controllers evolve.
 - Validate the Tauri shell on each desktop target. Mobile needs its own local storage and runtime strategy. The Python executable is desktop-only.
 - Keep a backup of private data. Test a copy against historical balances before adopting an alpha build.
+
+## Local storage relationships
+
+- `accounts` groups related ledger items. A brokerage can have a cash item and several security items linked through `attributes.account_id`. Standalone ledger items can appear directly as dashboard accounts. Transactions point to ledger items.
+- `goals` holds targets. Optional `goal_tracking` rows store extra progress and linking data. Constellation maps store the graph separately.
+- `users` identifies the local owner and `user_settings` stores preferences and annotations. Scheduled tasks and alerts support background jobs and notification history. Migration markers prevent repeated data conversions.
+- The optional [cleanup helper](README.md#optional-one-time-cleanup-after-alpha3) compares the development file with a fresh schema. It preserves empty groups, deleted-record markers and historical prices. Row counts alone cannot identify obsolete records.

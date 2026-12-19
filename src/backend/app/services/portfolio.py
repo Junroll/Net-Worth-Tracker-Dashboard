@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import func
+from sqlalchemy import String, column, select, values
 from sqlalchemy.orm import Session
 
 from app.models.crypto import CryptoHistory
@@ -33,22 +33,17 @@ class Position:
 def latest_prices(db, model, tickers, before=None):
     if not tickers:
         return {}
-    # Same timestamp can occur after overlapping fetches. Prefer the latest insertion.
-    filters = [model.ticker.in_(tickers)]
-    if before is not None:
-        filters.append(model.date < before)
-    ranked = (
-        db.query(
-            model.ticker,
-            model.close_price,
-            func.row_number()
-            .over(partition_by=model.ticker, order_by=(model.date.desc(), model.id.desc()))
-            .label("rank"),
-        )
-        .filter(*filters)
-        .subquery()
+    # One indexed seek per symbol, in one SQL statement. A timestamp tie
+    # still resolves to the last inserted bar, including legacy duplicates.
+    symbols = (
+        values(column("symbol", String)).data([(ticker,) for ticker in tickers]).cte("symbols")
     )
-    return dict(db.query(ranked.c.ticker, ranked.c.close_price).filter(ranked.c.rank == 1).all())
+    latest = select(model.id).where(model.ticker == symbols.c.symbol).correlate(symbols)
+    if before is not None:
+        latest = latest.where(model.date < before)
+    latest = latest.order_by(model.date.desc(), model.id.desc()).limit(1)
+    ids = select(latest.scalar_subquery()).select_from(symbols)
+    return dict(db.query(model.ticker, model.close_price).filter(model.id.in_(ids)).all())
 
 
 def positions(db: Session, items: list[LedgerItem], histories=None) -> list[Position]:

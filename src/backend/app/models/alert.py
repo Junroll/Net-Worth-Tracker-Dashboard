@@ -16,7 +16,7 @@ class AlertSeverity(str, enum.Enum):
 class Alert(Base):
     __tablename__ = "alerts"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id"))
     type = Column(Enum(AlertType), nullable=False)
     severity = Column(Enum(AlertSeverity), default=AlertSeverity.info)
