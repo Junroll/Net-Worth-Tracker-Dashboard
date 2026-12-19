@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {sourceFor} from './source.js'
 import vm from 'node:vm'
 
-const source=readFileSync(new URL('../public/lumen/markets.js',import.meta.url),'utf8')
+const source=sourceFor('markets')
 const context=vm.createContext({sum:a=>a.reduce((x,y)=>x+y,0),round:v=>Math.round(v*100)/100})
 vm.runInContext(source,context)
 const rows=[{s:'ABC',units:2},{s:'XYZ',units:.5}]

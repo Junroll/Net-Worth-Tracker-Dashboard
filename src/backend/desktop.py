@@ -1,0 +1,48 @@
+"""Private desktop transport. Only the Tauri parent holds the input/output pipes."""
+
+import asyncio
+import json
+import sys
+from urllib.parse import urlsplit
+
+import httpx
+
+
+async def dispatch(client, message):
+    target = message["path"]
+    url = urlsplit(target)
+    if (
+        url.scheme
+        or url.netloc
+        or url.path
+        not in {"/api/dashboard", "/api/dashboard/goals", "/api/dashboard/constellations"}
+    ):
+        return {"status": 404, "body": ""}
+    payload = message.get("payload")
+    response = (
+        await client.get(target) if payload is None else await client.post(target, json=payload)
+    )
+    return {"status": response.status_code, "body": response.text}
+
+
+async def main():
+    # Libraries can print status messages. Keep them out of the JSON protocol.
+    output, sys.stdout = sys.stdout, sys.stderr
+    from app.main import app
+
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
+            base_url="http://local",
+            trust_env=False,
+        ) as client:
+            while line := await asyncio.to_thread(sys.stdin.buffer.readline):
+                try:
+                    reply = await dispatch(client, json.loads(line))
+                except Exception:
+                    reply = {"status": 500, "body": ""}
+                print(json.dumps(reply), file=output, flush=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

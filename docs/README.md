@@ -12,6 +12,12 @@ docker compose up --build
 
 Open [the dashboard](http://localhost:5173) or [the API documentation](http://localhost:8000/docs). The Vite server proxies /api to FastAPI using LUMEN_API. Local browser access defaults to port 5173.
 
+## Desktop alpha
+
+Use Node 24, Python 3.12, uv, Rust and the Tauri 2 build prerequisites for the host OS. From `src/frontend`, run `npm ci` then `npm run tauri dev` or `npm run tauri build`. The build creates icons from the existing Lumen mark and freezes the local Python service on the host. The desktop process uses a private pipe and starts in the application local data directory. Its database is separate from the Docker development file. This target is experimental. Browser development remains available without Rust.
+
+After pulling the frontend dependency changes, recreate any stale frontend node_modules volume or run `docker compose run --rm --no-deps frontend npm ci` before starting an existing stack.
+
 ## Local data
 
 Docker mounts `src/backend` at `/app`. The development backend opens `networth-dev.db` in its working directory. The original dashboard uses `networth.db`. Git ignores both files. Stop the old stack before checking out another branch to avoid live reloads against the wrong code.

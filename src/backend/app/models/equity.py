@@ -1,7 +1,9 @@
+from app.models.market import PriceMetadata
 from sqlalchemy import Column, Integer, String, Float, DateTime
 from app.database import Base
 
-class EquityHistory(Base):
+
+class EquityHistory(PriceMetadata, Base):
     __tablename__ = "equity_history"
 
     id = Column(Integer, primary_key=True, index=True)

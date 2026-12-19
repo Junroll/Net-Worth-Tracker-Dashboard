@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {sourceFor} from './source.js'
 import vm from 'node:vm'
 
-const source=readFileSync(new URL('../public/lumen/history.js',import.meta.url),'utf8')
+const source=sourceFor('history')
 function fixture(events=[]){
  const context=vm.createContext({
   db:{events},A:[{name:'Savings'},{name:'Checking'}],selected:-1,ticker:'',page:3,

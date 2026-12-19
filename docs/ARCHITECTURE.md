@@ -2,7 +2,7 @@
 
 ## From an entry to the dashboard
 
-1. The active UI lives under `src/frontend/public/lumen` and sends commands through `api.js` to `/api/dashboard`. The previous React UI remains in source for reference. Account groups are currently represented by an account ID inside ledger attributes.
+1. Vite starts `src/frontend/src/main.tsx`. React renders the navigation, dashboard and page components in `App.tsx`. The controllers in `src/ui` use explicit ES imports. The transport in `src/core/transport.ts` sends dashboard commands over the Vite proxy in browser development or through the desktop process pipes. Account groups are currently represented by an account ID inside ledger attributes.
 2. FastAPI validates input and stores ledger items and their transactions in SQLite via SQLAlchemy. Trade quantity represents shares or coins. For cash entries it represents the amount. Current stored totals are snapshots. Some older records contain only snapshots.
 3. The portfolio service in `src/backend/app/services/portfolio.py` groups signed transaction quantities by ledger ID and reads the latest prices in batches, separately for equities and crypto. The timestamp and then row ID break price ties. Prices are shared by ticker within each market. Positions belong to the user.
 4. The portfolio endpoint returns items, asset and liability totals, net worth and asset distribution in one response. The distribution route remains available for older clients. The ledger list and goal progress use the same valuation logic. Goal alerts consume the goal results.
@@ -23,9 +23,18 @@ The FastAPI lifespan initializes tables, starts a background price backfill and 
 
 The settings API accepts duplicate-entry preferences, balance threshold, cooldown and evaluation mode. The scheduler owns its last evaluation date. The frontend reads saved preferences into a separate Lumen browser key and only carries forward supported fields. Existing unused database tables remain untouched.
 
-## Development order
+## Lumen Local
 
-- Compare migrated balances and historical charts with a private local copy. Review ambiguous dates and missing opening positions. Extend decimal handling to remaining snapshots and quotes as needed.
-- Iterate on the visual design and migrate new components to TypeScript. The current dashboard uses a temporary fixed layout.
-- Evaluate PostgreSQL and hosting after verifying data parity. Require authentication and per-user access controls before remote use. Keep prices separate from private transactions.
-- Explore imports, automatic synchronization, cash flow and distribution options after the manual workflow is stable.
+The TypeScript ledger replays dated entries with an injected price lookup. The Python service remains responsible for durable writes, validation, scheduled jobs and the API's own valuations. Keep both implementations under regression tests during migration. The browser controller caches projections only until the next snapshot. Constellations uses a separate graph module for ordering and layout. Its SQLAlchemy record lives in `app/models/constellation.py`.
+
+The local market provider receives asset class, symbols and time windows. Yahoo-specific mapping is isolated in `market_provider.py`. Daily prices use the existing adjusted convention. The equity and crypto tables retain legacy rows with unknown metadata. The first refresh can fetch a new daily baseline for legacy holdings. New quotes carry source, interval, adjustment, trading date and currency. Repeated fetches update the same bar. A new provider must use compatible price semantics or introduce an explicit history conversion before activation. Local does not call a Lumen price server.
+
+## Future Lumen Sync
+
+The SQLite ledger uses local integer keys. The `lumen_records` table associates private rows with stable random IDs and tracks revisions and deletion markers transactionally, including when a local key is reused. Market caches stay outside this table. There is no uploader or subscription check. Before adding remote sync, translate references embedded in account settings and graphs, handle conflicts, test restore and device pairing, and validate commercial data rights. A shared price archive would be a separate service.
+
+## Remaining migration work
+
+- Replace HTML widget renderers, inline actions in `actions.js` and DOM event controllers with typed React controls. Remove inline script permission before distributing a desktop release.
+- Validate the Tauri shell on each desktop target. Mobile needs its own local storage and runtime strategy. The Python executable is desktop-only.
+- Keep a backup of private data. Test a copy against historical balances before adopting an alpha build.

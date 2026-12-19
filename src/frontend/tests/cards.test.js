@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {sourceFor} from './source.js'
 import vm from 'node:vm'
 
 function ledger(type){
  const context=vm.createContext({})
  const run=s=>vm.runInContext(s,context)
- run(readFileSync(new URL('../public/lumen/model.js',import.meta.url),'utf8'))
+ run(sourceFor('model'))
  run(`TODAY='2026-12-17'
  db={events:[
  {key:'a',id:0,date:'2026-11-10',type:'${type}',amount:206.10},

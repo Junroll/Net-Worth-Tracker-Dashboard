@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {sourceFor} from './source.js'
 import vm from 'node:vm'
 
 function dashboard(){
  const context=vm.createContext({lucide:{createIcons(){}},document:{querySelector:()=>null},window:{},matchMedia:()=>({matches:false})})
  const run=s=>vm.runInContext(s,context)
  for(const file of ['model','accounts','app','earnings','views','markets','history','buckets','goals','api']){
-  run(readFileSync(new URL('../public/lumen/'+file+'.js',import.meta.url),'utf8'))
+  run(sourceFor(file))
  }
  run(`install({today:'2026-12-16',accounts:['Savings','Brokerage','Roth IRA','Crypto','Checking'].map((type,id)=>({
   id,key:'i'+id,name:type,type,include:id!==4,start:'2026-01-01',opening:1000,stocks:{},marks:[],apy:4
@@ -140,12 +140,12 @@ test('rail follows the bell on Overview without changing the active tab',()=>{
  Date.now=()=>Date.parse('2026-12-17T14:29Z')
  document.querySelector=()=>({classList:{toggle:(_,v)=>open=v},setAttribute:(_,v)=>label=v,querySelector:()=>({})})
  watchSession(false)`)
- assert.doesNotMatch(run('badge(pages[2],2)'),/marketOpen/)
+ assert.equal(run('badge(2,sessionOpen).marketOpen'),false)
  run("Date.now=()=>Date.parse('2026-12-17T14:30Z');tick()")
  assert.equal(run('open'),true)
  assert.equal(run('label'),'Investments · Market open')
- assert.match(run('badge(pages[2],2)'),/marketOpen/)
- assert.doesNotMatch(run('badge(pages[0],0)'),/marketOpen/)
+ assert.equal(run('badge(2,sessionOpen).marketOpen'),true)
+ assert.equal(run('badge(0,sessionOpen).marketOpen'),false)
  run("Date.now=()=>Date.parse('2026-12-17T21:00Z');tick()")
  assert.equal(run('open'),false)
  assert.equal(run('page'),0)
@@ -304,7 +304,7 @@ test('bucket disclosure survives rerenders and reloads independently per account
  assert.equal(run("disclosure['aria-expanded']"),'false')
  assert.match(run('Buckets.section(A[0])'),/class="bkPanel" hidden/)
  assert.match(run('Buckets.section(A[4])'),/aria-expanded="true"/)
- run(readFileSync(new URL('../public/lumen/buckets.js',import.meta.url),'utf8').replace('const Buckets=', 'const Reloaded='))
+ run(sourceFor('buckets').replace('const Buckets=', 'const Reloaded='))
  assert.match(run('Reloaded.section(A[0])'),/aria-expanded="false"/)
  run('Reloaded.toggle(disclosure)')
  assert.equal(run('panel.hidden'),false)
@@ -322,7 +322,7 @@ test('goals follow stable account and bucket keys and retain previous achievemen
  assert.equal(run('Goals.featured()[0].v'),1143.45)
  assert.equal(run('Goals.featured()[1].v'),3006)
  assert.equal(run('Goals.featured()[2].v'),50)
- assert.match(run('goalPage()'),/Previously achieved/)
+ assert.match(run('Goals.presentation().cards'),/Previously achieved/)
  assert.match(run('goals(3,4)'),/Linked/)
  assert.doesNotMatch(run('goals(3,1)'),/Linked/)
  assert.equal(run('db.goals[0].frozen=2020;db.goals[0].fulfilled=TODAY;Goals.featured().length'),2)
@@ -330,7 +330,7 @@ test('goals follow stable account and bucket keys and retain previous achievemen
 
 test('goal cards show dates alongside priority without losing the monthly amount',()=>{
  const run=dashboard()
- assert.match(run('goalPage()'),/No target date/)
- assert.match(run("db.goals[0].due='2035-10-01';goalPage()"),/Important · Target Oct 1, 2035<\/small><small>.*?\/ mo needed/)
- assert.match(run("db.goals[0].annual=true;goalPage()"),/Target Dec 31, 2026/)
+ assert.match(run('Goals.presentation().cards'),/No target date/)
+ assert.match(run("db.goals[0].due='2035-10-01';Goals.presentation().cards"),/Important · Target Oct 1, 2035<\/small><small>.*?\/ mo needed/)
+ assert.match(run("db.goals[0].annual=true;Goals.presentation().cards"),/Target Dec 31, 2026/)
 })

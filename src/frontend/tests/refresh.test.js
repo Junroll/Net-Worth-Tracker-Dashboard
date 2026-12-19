@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {sourceFor} from './source.js'
 import vm from 'node:vm'
 
 async function dashboard(){
@@ -10,7 +10,7 @@ async function dashboard(){
   addEventListener:(name,fn)=>events[name]=fn}
  const context=vm.createContext({document,window:{},matchMedia:()=>({matches:false}),
   setInterval:(fn,ms)=>{events.tick=fn;events.delay=ms},setTimeout:()=>{},
-  fetch:async url=>{
+  localRequest:async url=>{
    calls.push(url)
    const v=events.version||1
    if(url.endsWith('='+v))return {status:204,ok:true}
@@ -19,7 +19,7 @@ async function dashboard(){
     events:[],prices:{},quotes:{ABC:10+v},quoteVersion:String(v),latest:v===1?'12:19':'12:24'})}
   }})
  const run=source=>vm.runInContext(source,context)
- for(const name of ['model','app','history','markets','api'])run(readFileSync(new URL('../public/lumen/'+name+'.js',import.meta.url),'utf8'))
+ for(const name of ['model','app','history','markets','api'])run(sourceFor(name))
  await run("let renders=0;render=route=()=>{renders++;$('.number').textContent=usd(totalAt(0))};start()")
  return {events,number,document,modal,calls,run}
 }

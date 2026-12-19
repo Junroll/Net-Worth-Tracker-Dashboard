@@ -5,19 +5,10 @@ from graphlib import CycleError, TopologicalSorter
 from typing import Literal
 
 from pydantic import BaseModel, Field, NonNegativeInt, PositiveInt, model_validator
-from sqlalchemy import JSON, Column, ForeignKey, Integer
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.database import Base
+from app.models.constellation import MapRecord
 from app.services import goal_tracking as goals
-
-
-class MapRecord(Base):
-    __tablename__ = "constellation_maps"
-    user_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
-    revision = Column(Integer, nullable=False)
-    data = Column(JSON, nullable=False)
-    __mapper_args__ = {"version_id_col": revision}
 
 
 class Edge(BaseModel):

@@ -11,6 +11,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [3.0.0-alpha.1] - 2026-12-19
+
+- Move Lumen into React, TypeScript and Vite modules. Retire the unused dashboard and its dependencies. Keep interactive widgets working through a temporary controller bridge.
+- Extract ledger replay and Constellations layout logic. Move the map model alongside the other database models.
+- Consolidate local equity and crypto fetching behind a provider interface. Preserve existing quotes and record metadata for new bars.
+- Track private record identities, revisions and deletions locally. Add an experimental Tauri desktop shell with a private Python service. Cloud sync and mobile packaging remain planned.
+
 ## [2.12.0] - 2026-12-19
 
 - Add Constellations under Goals with an empty map, a guide, shared milestones, prerequisites, progression links and editable layouts. Store pathways and archives in the local database.
