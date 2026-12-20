@@ -29,7 +29,8 @@ jobs:
             docker run --rm "$image" sh -ec 'test -z "$(find /app -name exclude-test)"'
           done
           docker compose up -d
-          curl --fail --retry 20 --retry-connrefused --retry-delay 2 http://127.0.0.1:5173/api/dashboard |
+          curl --fail --retry 20 --retry-all-errors --retry-delay 1 -o /dev/null http://127.0.0.1:5173/
+          curl --fail http://127.0.0.1:5173/api/dashboard |
             python -c 'import json,sys; assert json.load(sys.stdin)["accounts"] == []'
           docker compose exec -T frontend npm test
           docker compose exec -T frontend npm run build
