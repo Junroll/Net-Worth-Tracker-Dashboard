@@ -33,7 +33,9 @@ The desktop service uses a private pipe and stores `networth-dev.db` in the loca
 
 Docker mounts `src/backend` at `/app`. The development backend opens `networth-dev.db` in its working directory. Keep the API on a trusted machine. It assumes one local user. An empty database starts with no holdings.
 
-Lumen 3.1.0 opens alpha.5 and alpha.6 ledgers directly. It adds task details in place and creates no migration backups. Existing private backups remain on disk. The app refuses incompatible older schemas before creating tables. To upgrade an older file, stop all writers, keep a separate complete copy and use revision `cdc173b` in an isolated checkout to upgrade the copy through alpha.5. Check the result before moving it to the current application. Close database editors and stop Docker before switching revisions. Avoid opening upgraded files with older code.
+Lumen 3.2.0 groups IRA and 401(k) portfolios under Retirement and 529 plans under Education. It preserves account names, holdings and history. Institution suggestions come from saved accounts, including archived accounts. Enter a new name or leave the field blank.
+
+Lumen 3.2.0 opens alpha.5 and alpha.6 ledgers directly. It adds task details in place and creates no migration backups. Existing private backups remain on disk. The app refuses incompatible older schemas before creating tables. To upgrade an older file, stop all writers, keep a separate complete copy and use revision `cdc173b` in an isolated checkout to upgrade the copy through alpha.5. Check the result before moving it to the current application. Close database editors and stop Docker before switching revisions. Avoid opening upgraded files with older code.
 
 ## Further reading
 

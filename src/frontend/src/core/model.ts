@@ -40,15 +40,7 @@ const fmt = (s: string) =>
     timeZone: 'UTC',
   })
 const num = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 10 })
-const investmentTypes = [
-  'Brokerage',
-  'Roth IRA',
-  'Traditional IRA',
-  '401(k)',
-  'Roth 401(k)',
-  '529 Plan',
-  'Crypto',
-]
+const investmentTypes = ['Brokerage', 'Retirement', 'Education', 'Crypto']
 const cashTypes = ['Checking', 'Savings', 'Physical cash']
 const liabilityTypes = ['Credit card', 'Loan', 'Other liability']
 const assetTypes = ['Vehicle', 'Property', 'Money owed to me', 'Other asset']

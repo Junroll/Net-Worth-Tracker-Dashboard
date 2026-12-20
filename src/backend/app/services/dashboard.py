@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 
 from app.local import CURRENT_USER_ID
-from app.models.account import Account
+from app.models.account import Account, investment_type
 from app.models.crypto import CryptoHistory
 from app.models.equity import EquityHistory
 from app.models.ledger import LedgerItem
@@ -137,6 +137,7 @@ def snapshot(db):
     links = defaultdict(list)
     txs = []
     latest = None
+    institutions = {}
     for key, items in groups_by_key.items():
         main = parents[key]
         meta = state.get(key, {})
@@ -148,14 +149,16 @@ def snapshot(db):
         typ = main.account_type or TYPES.get(
             kind, "Loan" if items and items[0].is_liability else "Other asset"
         )
+        bank = main.bank if main.bank is not None else attrs.get("institution") or ""
+        bank = " ".join(bank.split())
         idx = len(accounts)
         a = dict(
             id=idx,
             key=key,
             name=main.name,
-            type=typ,
+            type=investment_type(typ) if main.portfolio else typ,
             customLabel=meta.get("customLabel", ""),
-            bank=main.bank if main.bank is not None else attrs.get("institution") or "",
+            bank=institutions.setdefault(bank.casefold(), bank),
             apy=attrs.get("apy") or 0,
             apyHistory=meta.get("apyHistory", {}),
             undatedApy=meta.get("undatedApy"),

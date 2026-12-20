@@ -18,6 +18,7 @@ from .models import (  # noqa: F401
     transaction,
     user,
 )
+from .models.account import LEGACY_INVESTMENT_TYPES
 from .services.change_tracking import install_change_tracking
 
 
@@ -45,3 +46,9 @@ def initialize(engine):
             connection.exec_driver_sql("ALTER TABLE scheduled_tasks ADD COLUMN details JSON")
     Base.metadata.create_all(bind=engine)
     install_change_tracking(engine)
+    # Preserve updated_at (also used for review reminders) and all account links.
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "UPDATE accounts SET account_type = ? WHERE portfolio = 1 AND account_type = ?",
+            [(new, old) for old, new in LEGACY_INVESTMENT_TYPES.items()],
+        )

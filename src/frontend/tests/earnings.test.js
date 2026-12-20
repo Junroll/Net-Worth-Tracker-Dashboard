@@ -9,7 +9,7 @@ function dashboard(){
  for(const file of ['model','accounts','app','earnings','views','markets','history','buckets','goals','api']){
   run(sourceFor(file))
  }
- run(`install({today:'2026-12-16',accounts:['Savings','Brokerage','Roth IRA','Crypto','Checking'].map((type,id)=>({
+ run(`install({today:'2026-12-16',accounts:['Savings','Brokerage','Retirement','Crypto','Checking'].map((type,id)=>({
   id,key:'i'+id,name:type,type,include:id!==4,start:'2026-01-01',opening:1000,stocks:{},marks:[],apy:4
  })),prices:{},quotes:{},goals:['College','Retirement'].map((name,id)=>({id,name,kind:'links',links:['i'+id*2],target:5000,p:1,icon:'target',color:id})),events:[
   {id:0,date:'2026-11-16',type:'Interest',amount:5},

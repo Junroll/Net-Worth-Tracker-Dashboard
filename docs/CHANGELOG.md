@@ -13,6 +13,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-20
+
+- Replace IRA and 401(k) choices with Retirement and 529 Plan with Education. Upgrade existing portfolios in place without renaming accounts or changing holdings or transactions.
+- Suggest institutions only from saved accounts. Keep free text optional and group equivalent spellings regardless of case or extra spaces.
 - Use the shared Lumen calendar for task due dates, including overdue tasks.
 - Start the Tasks template library empty and show the template picker only when a saved template exists. Previously customized templates remain available.
 

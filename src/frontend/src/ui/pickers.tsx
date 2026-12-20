@@ -29,21 +29,10 @@ function searchField(label, name, v, hint, max) {
   )
 }
 function suggestions(el, all = false) {
-  const bank = el.name === 'bank',
-    query = all ? '' : el.value.trim().toLowerCase()
+  const bank = el.name === 'bank'
+  const query = all ? '' : el.value.trim().replace(/\s+/g, ' ').toLowerCase()
   const names = bank
-    ? [
-        ...new Set([
-          'Fidelity Investments',
-          'Chase',
-          'Charles Schwab',
-          'Ally Bank',
-          'Coinbase',
-          'Vanguard',
-          'Capital One',
-          ...A.map((a) => a.bank).filter(Boolean),
-        ]),
-      ]
+    ? [...new Set(A.map((a) => a.bank).filter((name): name is string => !!name))]
     : Object.keys(db.quotes)
   const menu = el.closest('.lookup').lastElementChild as HTMLElement
   const matches = names.filter((n) => (n + ' ' + (bank ? '' : titles[n] || '')).toLowerCase().includes(query))

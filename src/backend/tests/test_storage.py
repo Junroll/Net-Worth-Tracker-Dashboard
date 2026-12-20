@@ -195,3 +195,37 @@ def test_tasks_upgrade_preserves_rows_and_translates_transfer_links(source_path,
         restore_snapshot(db, snapshot)
         details, = db.execute("SELECT details FROM scheduled_tasks").fetchone()
         assert json.loads(details) == {"account": "a1", "other": "i2"}
+
+
+@pytest.mark.parametrize(
+    ("legacy", "expected"),
+    [
+        ("IRA", "Retirement"),
+        ("Traditional IRA", "Retirement"),
+        ("Roth IRA", "Retirement"),
+        ("401(k)", "Retirement"),
+        ("Roth 401(k)", "Retirement"),
+        ("529 Plan", "Education"),
+    ],
+)
+def test_portfolio_type_upgrade_preserves_history(source_path, legacy, expected):
+    def history(db):
+        return [
+            db.execute(f"SELECT * FROM {table} ORDER BY id").fetchall()
+            for table in ("holdings", "transactions", "goals")
+        ]
+
+    with closing(sqlite3.connect(source_path)) as db, db:
+        db.execute("UPDATE accounts SET account_type=? WHERE id=7", (legacy,))
+        before = history(db)
+        timestamp = db.execute("SELECT updated_at FROM accounts WHERE id=7").fetchone()[0]
+    setup_database(source_path)
+    with closing(sqlite3.connect(source_path)) as db:
+        assert db.execute(
+            "SELECT name,portfolio,account_type,updated_at FROM accounts WHERE id=7"
+        ).fetchone() == ("Archive", 1, expected, timestamp)
+        assert history(db) == before
+        revisions = db.execute("SELECT * FROM lumen_records ORDER BY record_id").fetchall()
+    setup_database(source_path)
+    with closing(sqlite3.connect(source_path)) as db:
+        assert revisions == db.execute("SELECT * FROM lumen_records ORDER BY record_id").fetchall()

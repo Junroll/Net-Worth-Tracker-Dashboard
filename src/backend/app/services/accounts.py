@@ -1,7 +1,7 @@
 """Create, edit and remove account groups without committing the caller’s transaction."""
 
 from app.local import CURRENT_USER_ID, require
-from app.models.account import Account
+from app.models.account import Account, investment_type
 from app.models.goal import Goal
 from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as Kind
@@ -13,16 +13,7 @@ from app.services.holdings import add_trade, holding
 from app.services.portfolio import CASH
 from app.services.transactions import parse_day, record
 
-INVESTMENT_TYPES = {
-    "Brokerage",
-    "Roth IRA",
-    "Traditional IRA",
-    "401(k)",
-    "Roth 401(k)",
-    "Crypto",
-    "529 Plan",
-    "Other investment",
-}
+INVESTMENT_TYPES = {"Brokerage", "Retirement", "Education", "Crypto", "Other investment"}
 CATEGORIES = {
     "Checking": Kind.CASH_CHECKING,
     "Savings": Kind.CASH_SAVINGS,
@@ -81,26 +72,34 @@ def erase_account(db, state, key, items, parent):
 
 
 def save_account(db, command: Command, background_tasks, state, parents, items):
+    bank = " ".join(command.bank.split())
+    if bank:
+        for existing in parents.values():
+            name = " ".join((existing.bank or "").split())
+            if name.casefold() == bank.casefold() and existing is not parents.get(command.key):
+                bank = name
+                break
     key = command.key
     meta = dict(state.get(key, {}))
     if command.op == "create":
+        account_type = investment_type(command.type)
         day = parse_day(command.day)
         require(
-            command.type in INVESTMENT_TYPES or command.type in CATEGORIES, "Unknown account type."
+            account_type in INVESTMENT_TYPES or account_type in CATEGORIES, "Unknown account type."
         )
         require(
-            not command.stocks or command.type in INVESTMENT_TYPES, "Choose an investment account."
+            not command.stocks or account_type in INVESTMENT_TYPES, "Choose an investment account."
         )
         parent = Account(
             user_id=CURRENT_USER_ID,
             name=command.name,
-            portfolio=command.type in INVESTMENT_TYPES,
-            account_type=command.type,
+            portfolio=account_type in INVESTMENT_TYPES,
+            account_type=account_type,
         )
         db.add(parent)
         db.flush()
         key = f"a{parent.id}"
-        kind = Kind.CASH_CHECKING if parent.portfolio else CATEGORIES[command.type]
+        kind = Kind.CASH_CHECKING if parent.portfolio else CATEGORIES[account_type]
         item = holding(
             db,
             items,
@@ -108,10 +107,10 @@ def save_account(db, command: Command, background_tasks, state, parents, items):
             command.name,
             kind,
             day,
-            institution=command.bank,
+            institution=bank,
             apy=command.apy or 0,
         )
-        if command.type not in INVESTMENT_TYPES:
+        if account_type not in INVESTMENT_TYPES:
             key = f"i{item.id}"
         if kind in CASH:
             if command.amount:
@@ -124,14 +123,14 @@ def save_account(db, command: Command, background_tasks, state, parents, items):
                 items,
                 key,
                 background_tasks,
-                account_type=command.type,
+                account_type=account_type,
                 symbol=symbol,
                 units=units,
                 price=price,
                 day=day,
             )
         meta = {"start": str(day), "checked": str(today())}
-        if command.type in ("Checking", "Savings") and command.apy is not None:
+        if account_type in ("Checking", "Savings") and command.apy is not None:
             meta["apyHistory"] = {str(day): command.apy}
     else:
         parent = parents[key]
@@ -158,7 +157,7 @@ def save_account(db, command: Command, background_tasks, state, parents, items):
                 rates[str(effective)] = command.apy
                 meta["apyHistory"] = rates
                 item.attributes = {**attrs, "apy": rates[max(rates)]}
-    parent.bank = command.bank
+    parent.bank = bank
     meta.update(
         customLabel=command.customLabel,
         include=command.include,

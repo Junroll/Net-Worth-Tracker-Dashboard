@@ -932,3 +932,31 @@ def test_concurrent_task_completion_creates_one_successor(tmp_path):
             assert owned(db).filter_by(completed=False).one().next_due == datetime(2026, 2, 28)
     finally:
         engine.dispose()
+
+
+def test_international_portfolios_and_institution_names(api, monkeypatch):
+    client, _ = api
+    monkeypatch.setattr("app.services.market_data.backfill_symbol", lambda kind, symbol: None)
+
+    def submit(**fields):
+        result = client.post("/api/dashboard", json=fields)
+        assert result.is_success, result.text
+        return result.json()["key"]
+
+    def accounts():
+        return {row["key"]: row for row in client.get("/api/dashboard").json()["accounts"]}
+
+    keys = []
+    for kind, bank in [
+        ("Education", "  Crédit   Local "),
+        ("Retirement", "crédit local"),
+        ("Roth IRA", "CRÉDIT LOCAL"),
+    ]:
+        keys.append(submit(op="create", name=kind, type=kind, bank=bank, stocks={"ABC": [1, 12]}))
+    rows = accounts()
+    assert [rows[k]["type"] for k in keys] == ["Education", "Retirement", "Retirement"]
+    assert all(rows[k]["bank"] == "Crédit Local" for k in keys)
+    events = client.get("/api/dashboard").json()["events"]
+    assert {e["id"] for e in events if e.get("symbol") == "ABC"} == {rows[k]["id"] for k in keys}
+    submit(op="edit", key=keys[0], name="Education", bank="  ")
+    assert accounts()[keys[0]]["bank"] == ""
