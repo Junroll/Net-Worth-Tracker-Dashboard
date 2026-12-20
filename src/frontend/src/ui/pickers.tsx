@@ -132,7 +132,7 @@ modal.addEventListener('keydown', (e) => {
     block: 'nearest',
   })
 })
-function dateField(label = 'Date', v = TODAY, future = false) {
+function dateField(label = 'Date', v = TODAY, future: boolean | 'any' = false) {
   return (
     <div className="dateControl">
       <label htmlFor="dateTrigger">{label}</label>
@@ -173,9 +173,10 @@ function toggleCalendar(btn) {
 }
 function calendarMonth(pane, y, m, range = null) {
   const input = range || pane.previousElementSibling.previousElementSibling
+  const unrestricted = input.dataset?.future === 'any'
   const future = input.dataset?.future === 'true'
   const iso = (d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10)
-  const allowed = (s) => (future ? s >= TODAY : s <= TODAY)
+  const allowed = (s) => unrestricted || (future ? s >= TODAY : s <= TODAY)
   const first = iso(1),
     count = new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
   const months = Array.from(
@@ -190,7 +191,7 @@ function calendarMonth(pane, y, m, range = null) {
   )
   const current = +TODAY.slice(0, 4),
     start = future ? current : 1900,
-    end = future ? current + 100 : current
+    end = future || unrestricted ? current + 100 : current
   const years = Array.from(
     {
       length: end - start + 1,
@@ -255,10 +256,10 @@ function calendarMonth(pane, y, m, range = null) {
   )
   const [month, year] = pane.querySelectorAll('select')
   const limit = +TODAY.slice(5, 7) - 1
-  for (const o of month.options) o.disabled = y === current && (future ? +o.value < limit : +o.value > limit)
+  for (const o of month.options) o.disabled = !unrestricted && y === current && (future ? +o.value < limit : +o.value > limit)
   pane.onchange = (e) => {
     let next = +month.value
-    if (+year.value === current) next = future ? Math.max(next, limit) : Math.min(next, limit)
+    if (!unrestricted && +year.value === current) next = future ? Math.max(next, limit) : Math.min(next, limit)
     calendarMonth(pane, +year.value, next, range)
     pane.querySelectorAll('select')[e.target === year ? 1 : 0].focus()
   }

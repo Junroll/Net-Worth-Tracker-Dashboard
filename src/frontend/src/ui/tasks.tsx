@@ -1,3 +1,4 @@
+import { dateField } from './pickers'
 import { useState } from 'react';
 import { Icon } from './Icon';
 import { A, db, TODAY, age, ago, fmt, live, cash, inv, openStatements, book } from '../core/model';
@@ -213,15 +214,15 @@ function Editor({
     persist(row, template ? 'Template saved' : 'Task saved');
   }
   const eligible = live().filter(a => ['Reminder', 'Review balance'].includes(v.action) || types(a).includes(v.action));
-  return <form className="taskForm" onSubmit={save}>
+  return <form className="taskForm" onSubmit={save} onInput={e => {
+    if (e.target instanceof HTMLInputElement && e.target.name === 'date') patch({ date: e.target.value })
+  }}>
     {!existing && !template && db.tasks.some(savedTemplate) && <button type="button" className="tLink" onClick={() => open('Use a template', <Library choose />)}><I n="copy" />Use a template</button>}
     <label>Name<input name="title" required pattern=".*\S.*" maxLength={200} value={v.title} onChange={e => patch({
         title: e.target.value
       })} placeholder="What needs doing?" /></label>
     <div className="pair">
-      {!template && <label>Due date<input type="date" required value={v.date} onChange={e => patch({
-          date: e.target.value
-        })} /></label>}
+      {!template && dateField('Due date', v.date, 'any')}
       {choices('Repeat', 'repeat', ['Never', 'Daily', 'Weekly', 'Biweekly', 'Monthly', 'Quarterly', 'Semiannually', 'Annually'])}
     </div>
     <div className="pair">

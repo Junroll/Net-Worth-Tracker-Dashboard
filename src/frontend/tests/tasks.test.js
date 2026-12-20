@@ -75,3 +75,36 @@ test('empty dashboard has no sample actions and system reviews stay separate', (
   assert.doesNotMatch(saved, /Removed/)
   assert.match(saved, /Use template/)
 })
+
+test('tasks use the shared calendar for past and future dates, including on edit', () => {
+  const context = vm.createContext({
+    ...renderer, document: { querySelector: () => ({ addEventListener() {} }) },
+    icon: () => null, options: () => null, useState: v => [v],
+  })
+  const run = code => vm.runInContext(code, context)
+  run(sourceFor('model'))
+  run(sourceFor('pickers'))
+  run(sourceFor('tasks'))
+  run("db={tasks:[]}; A=[]; TODAY='2027-01-11'")
+  for (const existing of [true, false]) {
+    const html = markup(run("Editor({t:make('Review',-1,'General'), template:false,existing:"+existing+"})"))
+    assert.match(html, /id="dateTrigger"/)
+    assert.match(html, /data-future="any"/)
+    assert.match(html, /Jan 10, 2027/)
+    assert.doesNotMatch(html, /type="date"/)
+  }
+  const template = markup(run("Editor({t:make('Review',0,'General'), template:true,existing:false})"))
+  assert.doesNotMatch(template, /dateTrigger/)
+  for (const mode of ['true','false','any']) {
+    const pane = {
+      previousElementSibling: {previousElementSibling: {dataset:{future:mode}, value:'2027-01-11'}},
+      querySelectorAll: () => [{options:[]}, {}],
+    }
+    context.pane = pane
+    run('calendarMonth(pane,2027,0)')
+    const disabled = day => pane.innerHTML.split('data-date="2027-01-'+day+'"')[1].split('>')[0].includes('disabled')
+    assert.equal(disabled(10), mode==='true')
+    assert.equal(disabled(12), mode==='false')
+    assert.equal(disabled(11), false)
+  }
+})

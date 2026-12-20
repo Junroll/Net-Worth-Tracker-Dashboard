@@ -13,6 +13,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+- Use the shared Lumen calendar for task due dates, including overdue tasks.
 - Start the Tasks template library empty and show the template picker only when a saved template exists. Previously customized templates remain available.
 
 ## [3.1.0] - 2026-12-20

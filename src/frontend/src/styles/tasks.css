@@ -131,3 +131,13 @@
 @media(max-width:480px){.tasks .accountReviews{padding:12px}.accountReviews .reviewItem{gap:8px;padding:12px 0}.reviewItem b{padding:8px}.tasks .accountReviews summary{gap:6px}.tasks .accountReviews summary h2{font-size:1.2rem}}
 
 .tools .bell{position:relative}.tools .bell.hasActions::after{content:"";position:absolute;top:12%;right:14%;width:9px;height:9px;border-radius:50%;background:#ff5267;box-shadow:0 0 0 2px var(--bg);pointer-events:none}
+
+/* Keep the date and repeat fields aligned, with all seven days spanning the drawer. */
+.taskForm .pair:has(.dateControl){grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);row-gap:7px}
+.taskForm .dateControl{display:contents}
+.taskForm .pair:has(.dateControl)>label{grid-column:2;grid-row:1/3}
+.taskForm #dateTrigger{margin:0;min-height:44px;padding:8px 10px;color:inherit;font-size:.9rem}
+.taskForm #dateTrigger svg{flex:none}
+.taskForm #monthPane{grid-column:1/-1;margin:4px 0 0;padding:10px;background:#13131b;border-radius:12px}
+.taskForm .monthNav select{width:auto;height:36px;font-size:.9rem;padding:4px}
+@media(max-width:360px){.taskForm .pair:has(.dateControl){grid-template-columns:1fr}.taskForm .pair:has(.dateControl)>label{grid-column:auto;grid-row:auto}}
