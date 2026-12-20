@@ -11,6 +11,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [3.0.0-alpha.6.2] - 2026-12-19
+
+- Preserve the macOS Python ledger's original PyInstaller signature while signing the outer Tauri app with the hardened runtime. Check that the DMG contains the same ledger executable and launch it without the build environment's Python paths.
+- Show native error strings and an explanation when the ledger exits before the first reply.
+
 ## [3.0.0-alpha.6.1] - 2026-12-19
 
 - Package the Apple Silicon build as an ad-hoc signed app in a DMG. Verify the disk image and signatures after copying the bundle out. Upload individual native packages directly.

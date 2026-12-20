@@ -98,3 +98,16 @@ test('reordered quotes roll by symbol, with independent directions and unchanged
  await events.tick()
  assert.deepEqual(after.map(n=>n.style.travel),['.32em','-.32em','-.32em','-.32em',undefined,undefined])
 })
+
+test('ledger errors include native rejection text and a fallback', () => {
+  const results = []
+  const context = vm.createContext({
+    ...renderer, modal: { open: false }, act: () => null,
+    show: (title, body) => results.push(renderer.markup(body))
+  })
+  vm.runInContext(sourceFor('api'), context)
+  vm.runInContext("failure('Ledger process stopped'); failure(new Error('Request failed')); failure(null)", context)
+  assert.match(results[0], /Ledger process stopped/)
+  assert.match(results[1], /Request failed/)
+  assert.match(results[2], /ledger did not respond/)
+})

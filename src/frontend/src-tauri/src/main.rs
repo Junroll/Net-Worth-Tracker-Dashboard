@@ -18,8 +18,14 @@ impl Ledger {
         let pipe = self.child.stdin.as_mut().ok_or("Local ledger closed")?;
         writeln!(pipe, "{}", message).map_err(|e| e.to_string())?;
         let mut reply = String::new();
-        self.replies.read_line(&mut reply).map_err(|e| e.to_string())?;
-        serde_json::from_str(&reply).map_err(|_| "No reply from local ledger".into())
+        let bytes = self.replies.read_line(&mut reply).map_err(|e| e.to_string())?;
+        if bytes == 0 {
+            return Err(
+                "The bundled ledger stopped before it could respond. Quit Lumen and reopen it."
+                    .into(),
+            );
+        }
+        serde_json::from_str(&reply).map_err(|_| "Invalid reply from the local ledger.".into())
     }
 }
 

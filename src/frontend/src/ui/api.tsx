@@ -61,9 +61,12 @@ function install(data) {
   if (data.constellations) Constellations.install()
 }
 function failure(error) {
+  // Native commands can reject with a string instead of a JavaScript Error.
+  const message = (typeof error === 'string' ? error : error?.message) ||
+    'The local ledger did not respond. Quit Lumen and reopen it.'
   const alert = modal.open && modal.querySelector('[role=alert]')
   if (alert) {
-    alert.textContent = error.message
+    alert.textContent = message
     alert.scrollIntoView({
       block: 'nearest',
     })
@@ -72,7 +75,7 @@ function failure(error) {
   show(
     'Ledger unavailable',
     <>
-      <p>{error.message}</p>
+      <p>{message}</p>
       {act(
         'Reload',
         () => {

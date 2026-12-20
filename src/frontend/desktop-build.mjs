@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, mkdtempSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, mkdtempSync, readdirSync, symlinkSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -11,17 +11,29 @@ const target = { darwin: 'dmg', win32: 'nsis', linux: 'deb' }[process.platform]
 if (!target) throw new Error('Unsupported desktop build host')
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version
 const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' })
-run(process.execPath, ['node_modules/@tauri-apps/cli/tauri.js', 'build', '--bundles', target])
+// Tauri's recursive signing can give an ad-hoc Python bootloader the
+// hardened runtime without an Apple team to sign its embedded libraries.
+const args = target === 'dmg' ? ['--bundles', 'app', '--no-sign'] : ['--bundles', target]
+run(process.execPath, ['node_modules/@tauri-apps/cli/tauri.js', 'build', ...args])
 const bundle = resolve('src-tauri', 'target', 'release', 'bundle')
 const scratch = mkdtempSync(join(tmpdir(), 'Lumen bundle '))
 try {
   let folder, artifact
   const root = join(bundle, target)
-  const suffix = { dmg: '.dmg', deb: '.deb', nsis: '-setup.exe' }[target]
-  const matches = readdirSync(root).filter(file => file.endsWith(suffix) && file.includes(version))
-  if (matches.length !== 1) throw new Error('Expected one current installer in ' + root)
-  artifact = join(root, matches[0])
   if (target === 'dmg') {
+    const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64'
+    const frozen = resolve('src-tauri', 'binaries', 'lumen-local-' + arch + '-apple-darwin')
+    const staging = join(scratch, 'image')
+    const staged = join(staging, 'Lumen.app')
+    mkdirSync(staging)
+    mkdirSync(root, { recursive: true })
+    run('ditto', [join(bundle, 'macos', 'Lumen.app'), staged])
+    symlinkSync('/Applications', join(staging, 'Applications'))
+    // Sign only the shell. Preserve the independently signed nested code.
+    run('codesign', ['--force', '--sign', '-', '--timestamp=none', '--options', 'runtime', staged])
+    artifact = join(root, 'Lumen_' + version + '_' + arch + '.dmg')
+    run('hdiutil', ['create', '-ov', '-format', 'UDZO', '-volname', 'Lumen',
+      '-srcfolder', staging, artifact])
     const mount = join(scratch, 'mounted')
     const app = join(scratch, 'Lumen.app')
     mkdirSync(mount)
@@ -33,9 +45,21 @@ try {
       run('hdiutil', ['detach', mount])
     }
     folder = join(app, 'Contents', 'MacOS')
-    run('codesign', ['--verify', '--strict', '--verbose=2', join(folder, 'lumen-local')])
+    const ledger = join(folder, 'lumen-local')
+    run('cmp', [frozen, ledger])
+    const signature = spawnSync('codesign', ['-dv', '--verbose=4', ledger], { encoding: 'utf8' })
+    if (signature.status !== 0 || !signature.stderr.includes('Signature=adhoc') ||
+        /flags=.*\b(runtime|library-validation)\b/.test(signature.stderr)) {
+      throw new Error('Unexpected macOS development ledger signature. ' + signature.stderr)
+    }
+    run('codesign', ['--verify', '--strict', '--verbose=2', ledger])
+    console.log('Verified identical PyInstaller executable after signing and DMG extraction.')
     run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', app])
   } else {
+    const suffix = target === 'deb' ? '.deb' : '-setup.exe'
+    const matches = readdirSync(root).filter(file => file.endsWith(suffix) && file.includes(version))
+    if (matches.length !== 1) throw new Error('Expected one current installer in ' + root)
+    artifact = join(root, matches[0])
     if (target === 'deb') {
       run('dpkg-deb', ['--extract', artifact, scratch])
       folder = join(scratch, 'usr', 'bin')
@@ -53,8 +77,16 @@ try {
   console.log('Verified bundled ledger in', artifact)
   if (process.env.LUMEN_VERIFY_DESKTOP === '1') {
     const data = join(scratch, 'test-profile')
+    const env = { ...process.env, LUMEN_LAUNCH_TEST: data }
+    if (target === 'dmg') {
+      // Finder launches without the runner's Python environment or build tools.
+      env.PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
+      for (const key of Object.keys(env)) {
+        if (/^(PYTHON|VIRTUAL_ENV|DYLD_|UV_)/.test(key)) delete env[key]
+      }
+    }
     const result = spawnSync(join(folder, 'lumen' + ext), [], {
-      env: { ...process.env, LUMEN_LAUNCH_TEST: data },
+      env,
       cwd: scratch, stdio: 'inherit', timeout: 90000, killSignal: 'SIGKILL'
     })
     if (result.error) throw result.error
