@@ -31,30 +31,6 @@ const make = (title: string, offset: number, cat: string, extra: Partial<Task> =
   checks: [],
   ...extra
 });
-const checklist = (...names) => names.map(name => ({
-  name,
-  done: false
-}));
-function defaults() {
-  return [make('Monthly account review', 0, 'General', {
-    preset: 'monthly',
-    repeat: 'Monthly',
-    checks: checklist('Confirm checking and savings balances', 'Review card statements', 'Check investment allocation')
-  }), make('Semester tuition', 0, 'Bills', {
-    priority: 'High',
-    preset: 'tuition',
-    action: 'Withdraw',
-    checks: checklist('Review tuition statement', 'Confirm financial aid', 'Save payment receipt')
-  }), make('Annual tax preparation', 0, 'Taxes', {
-    preset: 'taxes',
-    repeat: 'Annually',
-    checks: checklist('Collect W-2s and 1099s', 'Download investment statements', 'File returns', 'Save confirmation')
-  }), make('Subscription renewal', 0, 'Bills', {
-    preset: 'renewal',
-    repeat: 'Monthly',
-    checks: checklist('Check renewal price', 'Decide whether to renew')
-  })];
-}
 
 function hydrate(row: TaskRecord): Task {
   const {
@@ -69,12 +45,12 @@ function hydrate(row: TaskRecord): Task {
   });
 }
 
+function savedTemplate(t: TaskRecord) {
+  return t.template && !t.hidden
+}
+
 function library() {
-  const saved = db.tasks.filter(t => t.template);
-  return [...saved.filter(t => !t.hidden).map(hydrate), ...defaults().filter(t => !saved.some(r => r.preset === t.preset)).map(t => ({
-    ...t,
-    template: true
-  }))];
+  return db.tasks.filter(savedTemplate).map(hydrate)
 }
 
 function persist(t: Task, message: string, remove = false, advance = false) {
@@ -156,7 +132,7 @@ function record(t: Task, statement = '') {
 }
 
 function edit(t: Task = make('', 0, 'General'), template = false) {
-  const existing = !!(t.id || t.preset),
+  const existing = !!t.id,
     entity = template ? 'template' : 'task';
   open((existing ? 'Edit ' : 'New ') + entity, <Editor {...{
     t,
@@ -238,7 +214,7 @@ function Editor({
   }
   const eligible = live().filter(a => ['Reminder', 'Review balance'].includes(v.action) || types(a).includes(v.action));
   return <form className="taskForm" onSubmit={save}>
-    {!existing && !template && <button type="button" className="tLink" onClick={() => open('Use a template', <Library choose />)}><I n="copy" />Use a template</button>}
+    {!existing && !template && db.tasks.some(savedTemplate) && <button type="button" className="tLink" onClick={() => open('Use a template', <Library choose />)}><I n="copy" />Use a template</button>}
     <label>Name<input name="title" required pattern=".*\S.*" maxLength={200} value={v.title} onChange={e => patch({
         title: e.target.value
       })} placeholder="What needs doing?" /></label>
@@ -383,7 +359,7 @@ function Library({
     }} key={cat}>
       <h3><i />{cat}</h3>
       <div className="tLibrary">
-        {templates.filter(t => t.cat === cat).map(t => <div className="tCard" key={t.preset || t.id}>
+        {templates.filter(t => t.cat === cat).map(t => <div className="tCard" key={t.id}>
           <h3>{t.title}</h3>
           <p>{t.checks.length} {t.checks.length === 1 ? 'subtask' : 'subtasks'} · {t.repeat === 'Never' ? 'One-time' : t.repeat}</p>
           <div className="tActions">

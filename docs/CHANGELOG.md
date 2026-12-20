@@ -11,6 +11,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [Unreleased]
+
+- Start the Tasks template library empty and show the template picker only when a saved template exists. Previously customized templates remain available.
+
 ## [3.1.0] - 2026-12-20
 
 - Add Tasks with list and calendar views, recurring schedules, completion history, reusable templates, subtasks, priorities and custom categories. Linked actions open existing transaction forms for confirmation.
