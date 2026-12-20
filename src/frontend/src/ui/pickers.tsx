@@ -1,3 +1,4 @@
+import { weekdays, weekIndex } from '../core/preferences'
 import { mountContent, sequence } from './render'
 import { A, db, titles, TODAY, fmt } from '../core/model'
 import { icon } from './app'
@@ -206,7 +207,7 @@ function calendarMonth(pane, y, m, range = null) {
         {navBtn(1, 'Next', !allowed(iso(count + 1)) || (y === end && m === 11))}
       </div>
       <div className="dayGrid">
-        {sequence(['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => <small>{d}</small>))}
+        {sequence(weekdays().map((d) => <small>{d}</small>))}
         {sequence(
           Array.from(
             {
@@ -218,7 +219,7 @@ function calendarMonth(pane, y, m, range = null) {
                 <button
                   type="button"
                   style={{
-                    gridColumn: i === 0 ? new Date(first).getUTCDay() + 1 : undefined,
+                    gridColumn: i === 0 ? weekIndex(new Date(first).getUTCDay()) + 1 : undefined,
                   }}
                   data-date={date}
                   aria-label={fmt(date)}

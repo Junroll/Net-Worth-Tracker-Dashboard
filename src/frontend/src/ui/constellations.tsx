@@ -591,7 +591,7 @@ const Constellations = (() => {
       start = getComputedStyle(world).transform
     stopCamera()
     fn()
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+    if (!paused && !matchMedia('(prefers-reduced-motion: reduce)').matches)
       world.animate(
         [
           {

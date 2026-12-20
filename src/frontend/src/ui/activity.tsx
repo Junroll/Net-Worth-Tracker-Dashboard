@@ -1,3 +1,4 @@
+import { decimalText, regionalDate } from '../core/preferences'
 import { sequence, replaceContent, mountContent } from './render'
 import { earnedTypes, A, TODAY, db, fmt } from '../core/model'
 import { historyState, historyTabs, transactionHistory, historyPage } from './history'
@@ -88,12 +89,12 @@ function activityBuckets({ start, end }, range) {
     const next = size ? shiftDay(first, size) : monthDate(m - (m % step) + step)
     const last = next > end ? end : shiftDay(next, -1)
     const label = size
-      ? fmt(first).split(',')[0]
+      ? regionalDate(new Date(first), undefined, false)
       : step === 12
         ? first.slice(0, 4)
         : step === 3
           ? 'Q' + (1 + Math.floor((m % 12) / 3)) + ' ’' + first.slice(2, 4)
-          : fmt(first).slice(0, 3) + (span > 366 ? ' ’' + first.slice(2, 4) : '')
+          : new Date(first).toLocaleDateString(undefined, {month: 'short', timeZone: 'UTC'}) + (span > 366 ? ' ’' + first.slice(2, 4) : '')
     buckets.push({
       first,
       last,
@@ -271,7 +272,7 @@ function activitySummary() {
         'No prior amount'
       ) : (
         <>
-          {liveValue('change:' + i, (diff > 0 ? '+' : '') + ((100 * diff) / s.previous).toFixed(1) + '%')} vs.
+          {liveValue('change:' + i, (diff > 0 ? '+' : '') + decimalText((100 * diff) / s.previous, 1) + '%')} vs.
           prior period
         </>
       )

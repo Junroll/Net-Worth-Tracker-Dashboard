@@ -1,3 +1,4 @@
+import { decimalText } from '../core/preferences'
 import { sequence, mountContent } from './render'
 import { TODAY, ago, age, db, transactions, book, cash, fmt, A } from '../core/model'
 import { usd, days, icon } from './app'
@@ -164,7 +165,7 @@ function incomeChart(list, income, aggregate) {
       const text = [
         label,
         ...series.map(([id, name]) => name + ' ' + usd(p[id])),
-        ...(p.rate == null ? [] : ['Est. annualized yield ' + (100 * p.rate).toFixed(2) + '%']),
+        ...(p.rate == null ? [] : ['Est. annualized yield ' + decimalText(100 * p.rate, 2) + '%']),
       ].join(' · ')
       return (
         <button
@@ -319,7 +320,7 @@ function earningsPanel(list, k, account = null) {
     metrics.push(
       ['Monthly avg. interest', span < 30 ? '—' : usd((income.interest * 365) / (12 * span))],
       ['Average daily balance', usd(average)],
-      ['Est. annualized yield', yieldRate == null ? '—' : (yieldRate * 100).toFixed(2) + '%'],
+      ['Est. annualized yield', yieldRate == null ? '—' : decimalText(yieldRate * 100, 2) + '%'],
     )
   }
   const start = breakdownWindow(k, income.first, end, opened)

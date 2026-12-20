@@ -1,3 +1,4 @@
+import { decimalText, display, landingPages, moneyUSD, regionalDate } from '../core/preferences'
 import { sequence, mountContent, insertContent } from './render'
 import {
   sessionOpen,
@@ -9,7 +10,7 @@ import {
   watchSession,
 } from './markets'
 import { alerts } from './views'
-import { inv, A, round, ago, totalAt, cash, book, live, priceAt, db, fmt, TODAY } from '../core/model'
+import { inv, A, num, round, ago, totalAt, cash, book, live, priceAt, db, fmt, TODAY } from '../core/model'
 import { resetHistory } from './history'
 import { setupRail } from './accounts'
 import { Constellations } from './constellations'
@@ -17,14 +18,8 @@ import { mountNavigation, mountPage } from '../App.tsx'
 import { Icon } from './Icon'
 const $ = (s) => document.querySelector(s),
   icon = (n) => <Icon name={n} />,
-  usd = (v, d = 2) =>
-    v.toLocaleString('en-US', {
-      style: 'currency',
-      currency: 'USD',
-      minimumFractionDigits: d,
-      maximumFractionDigits: d,
-    }),
-  pages = ['Overview', 'Accounts', 'Investments', 'Activity', 'Goals', 'Constellations', 'Tasks'],
+  usd = moneyUSD,
+  pages = [...landingPages, 'Settings'],
   icons = ['house', 'wallet', 'chart-no-axes-combined', 'arrow-left-right', 'target', 'waypoints', 'list-checks'],
   colors = ['#b5a1ff', '#79c7ff', '#62dfbf', '#ffc080'],
   ranges = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', '15Y'],
@@ -33,7 +28,11 @@ const $ = (s) => document.querySelector(s),
   modal = $('dialog')
 let selected = -1,
   period = 2,
-  paused = matchMedia('(prefers-reduced-motion: reduce)').matches
+  paused = display.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches
+export function applyMotion() {
+  paused = display.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches
+  document.body.classList.toggle('paused', paused)
+}
 const tones = [colors[0], colors[1], colors[2], '#ffa4bb', colors[3]]
 const button = (action, inner, label, cls = '') => (
   <button type="button" className={cls} onClick={action} aria-label={label}>
@@ -142,8 +141,8 @@ function range(k) {
 }
 function axisLabel(value, step) {
   const v = round(value)
-  if (step >= 10000 && Math.abs(v) >= 1e6) return '$' + round(v / 1e6) + 'm'
-  if (step >= 100 && Math.abs(v) >= 1000) return '$' + round(v / 1000) + 'k'
+  if (step >= 10000 && Math.abs(v) >= 1e6) return '$' + num(round(v / 1e6)) + 'm'
+  if (step >= 100 && Math.abs(v) >= 1000) return '$' + num(round(v / 1000)) + 'k'
   return usd(v, step < 1 ? 2 : 0)
 }
 function chartBounds(low, high, bank) {
@@ -163,12 +162,7 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
   const find = (selector) => root.querySelector(selector)
   const p = find('.plot')
   const dateLabel = (t, year = false) =>
-    new Date(ago(Math.round((1 - t) * days[kRange]))).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: year ? 'numeric' : undefined,
-      timeZone: 'UTC',
-    })
+    regionalDate(new Date(ago(Math.round((1 - t) * days[kRange]))), display, year)
   const count = Math.min(days[kRange], 240)
   const a =
     series?.values ??
@@ -347,7 +341,7 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
                 (
                 {liveValue(
                   index === n ? 'return' : '',
-                  sign + Math.abs((100 * delta) / baseline).toFixed(2) + '%',
+                  sign + decimalText(Math.abs((100 * delta) / baseline), 2) + '%',
                 )}
                 )
               </>
@@ -478,6 +472,7 @@ function route() {
 function go(p, id, sym) {
   const dest =
     '#' + [p, p === 'Accounts' && id != null ? A[id]?.key : id, sym].filter((x) => x != null).join('/')
+  if (location.hash === dest && dest === '#Settings') return
   if (location.hash === dest) route()
   else location.hash = dest
 }
@@ -488,7 +483,13 @@ function nav(i: number, id?: number | string, sym?: string) {
 let exiting = false,
   entrance
 window.onhashchange = async () => {
-  if (exiting) return
+  if (exiting || document.getElementById('startupCover')) return
+  if (page === 7 && document.querySelector('.settingsPage[data-dirty="true"]')) {
+    const destination = location.hash || '#Overview'
+    history.replaceState(null, '', '#Settings')
+    if (destination !== '#Settings') window.dispatchEvent(new CustomEvent('settings-leave', { detail: destination }))
+    return
+  }
   const main = $('main')
   const animate = !paused && !matchMedia('(prefers-reduced-motion: reduce)').matches
   if (animate && main && !modal.open) {

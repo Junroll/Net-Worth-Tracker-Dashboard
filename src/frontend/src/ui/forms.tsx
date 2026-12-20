@@ -948,7 +948,7 @@ function rateField(a) {
     rates.map(([day, value]) => (
       <div className="between">
         <span>{fmt(day)}</span>
-        <strong>{value}%</strong>
+        <strong>{num(value)}%</strong>
       </div>
     )),
   )
@@ -967,7 +967,7 @@ function rateField(a) {
         ) : (
           <div className="between">
             <span>Start date unknown</span>
-            <strong>{prior}%</strong>
+            <strong>{num(prior)}%</strong>
           </div>
         )}
         <button

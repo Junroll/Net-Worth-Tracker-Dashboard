@@ -1,3 +1,4 @@
+import { regionalDate, regionalTime, display } from '../core/preferences'
 import { replaceContent, sequence, region } from './render'
 import { quotesInfo, status, empty, stats, signed, movers, block, holdings, allocation, act } from './views'
 import {
@@ -28,16 +29,8 @@ const marketPeriods = {
   crypto: 2,
 }
 const marketKind = (a) => (a.type === 'Crypto' ? 'crypto' : 'investments')
-const easternClock = new Intl.DateTimeFormat('en-US', {
-  hour: 'numeric',
-  minute: '2-digit',
-  timeZone: 'America/New_York',
-})
-const easternDay = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'America/New_York',
-})
+const easternClock = { format: ms => regionalTime(new Date(ms), display, 'America/New_York') }
+const easternDay = { format: ms => regionalDate(new Date(ms), display, false, 'America/New_York') }
 const quoteTime = (ms) => easternDay.format(ms) + ' · ' + easternClock.format(ms) + ' ET'
 
 // Scheduled NYSE core hours. Quote timestamps can lag behind the session.

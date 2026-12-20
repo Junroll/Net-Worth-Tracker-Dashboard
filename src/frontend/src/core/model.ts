@@ -1,3 +1,4 @@
+import { regionalDate, moneyUSD, numberLocale } from '../core/preferences'
 import type { Account, LedgerEntry } from './ledger'
 type Transaction = LedgerEntry & {
   id: number
@@ -32,14 +33,8 @@ let TODAY = new Date().toISOString().slice(0, 10)
 const day = 86400000,
   ago = (d: number) => new Date(Date.parse(TODAY) - d * day).toISOString().slice(0, 10),
   age = (s: string) => Math.round((Date.parse(TODAY) - Date.parse(s)) / day)
-const fmt = (s: string) =>
-  new Date(s).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
-const num = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 10 })
+const fmt = (s: string) => regionalDate(new Date(s))
+const num = (v: number) => v.toLocaleString(numberLocale(), { maximumFractionDigits: 10 })
 const investmentTypes = ['Brokerage', 'Retirement', 'Education', 'Crypto']
 const cashTypes = ['Checking', 'Savings', 'Physical cash']
 const liabilityTypes = ['Credit card', 'Loan', 'Other liability']
@@ -148,7 +143,7 @@ function statementOptions(bills: { key: string; date: string; remaining: number 
       b.key,
       fmt(b.date) +
         ' · ' +
-        b.remaining.toLocaleString('en-US', { style: 'currency', currency: 'USD' }) +
+        moneyUSD(b.remaining) +
         ' remaining',
     ]),
   ]

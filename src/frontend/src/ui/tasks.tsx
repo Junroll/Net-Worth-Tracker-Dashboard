@@ -1,3 +1,4 @@
+import { weekdays, weekIndex, regionalDate } from '../core/preferences'
 import { dateField } from './pickers'
 import { useState } from 'react';
 import { Icon } from './Icon';
@@ -76,7 +77,7 @@ function persist(t: Task, message: string, remove = false, advance = false) {
 }
 const items = () => db.tasks.filter(t => !t.template).map(hydrate);
 const ordered = () => items().filter(t => !t.done && !t.paused).sort((a, b) => a.date.localeCompare(b.date));
-const short = d => fmt(d).replace(', ' + TODAY.slice(0, 4), '');
+const short = d => regionalDate(new Date(d), undefined, d.slice(0, 4) !== TODAY.slice(0, 4));
 const label = d => d === TODAY ? 'Today' : d === ago(-1) ? 'Tomorrow' : short(d);
 const amount = t => t.amount ? usd(+t.amount) : '';
 const I = ({
@@ -462,9 +463,9 @@ function Calendar() {
       </div>
     </div>
     <div className="tCal">
-      {'SMTWTFS'.split('').map((x, i) => <small key={i}>{x}</small>)}
+      {weekdays().map((x, i) => <small key={i}>{x[0]}</small>)}
       {Array.from({
-        length: start.getUTCDay()
+        length: weekIndex(start.getUTCDay())
       }, (_, i) => <span key={'pad' + i} />)}
       {Array.from({
         length: count
@@ -568,7 +569,7 @@ export function Tasks() {
   const metrics: [string, Task[]][] = [['Overdue', rows.filter(t => t.date < TODAY)], ['Due today', rows.filter(t => t.date === TODAY)], ['Next 7 days', week], ['Payments · 7 days', payments]];
   const visible = filter ? metrics.find(x => x[0] === filter)[1] : rows;
   const groups = ['Overdue', 'Today', 'Tomorrow', 'Later this week', 'Next week', 'Later'];
-  const endOfWeek = (7 - new Date(TODAY).getUTCDay()) % 7;
+  const endOfWeek = 6 - weekIndex(new Date(TODAY).getUTCDay());
   const group = t => {
     const d = -age(t.date);
     return d < 0 ? 0 : d < 2 ? d + 1 : d <= endOfWeek ? 3 : d <= endOfWeek + 7 ? 4 : 5;

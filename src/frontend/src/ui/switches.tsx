@@ -4,7 +4,7 @@ document.addEventListener(
   (e) => {
     if (!(e.target instanceof HTMLElement)) return
     const group = e.target.closest('.ranges,.marketSwitch,.gTabs,.bkSwitch,.sides,.stTypes,#stDock,.dateEnds')
-    if (!group || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (!group || document.body.classList.contains('paused') || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const active = 'button:is(.active,.on,.chosen,[aria-pressed=true])'
     const before = group.querySelector(active),
       clicked = e.target.closest('button')

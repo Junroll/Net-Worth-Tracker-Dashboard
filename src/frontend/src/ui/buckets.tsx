@@ -1,3 +1,4 @@
+import { decimalText } from '../core/preferences'
 import { sequence, mountContent, region, replaceContent } from './render'
 import { usd, icon, sum, $, modal, show, cardActions, paused, selected } from './app'
 import { cash, TODAY, book, age, A, transactions, inflows, fmt, ago, earnedTypes } from '../core/model'
@@ -185,7 +186,7 @@ const Buckets = (() => {
           <>
             {badge(b)}
             <span>{b.name}</span>
-            <small>{total ? ((100 * values.get(b.key)) / total).toFixed(1) : 0}%</small>
+            <small>{total ? decimalText((100 * values.get(b.key)) / total, 1) : 0}%</small>
             <strong>{moneyText(values.get(b.key))}</strong>
             {icon('chevron-right')}
           </>,
@@ -694,7 +695,7 @@ const Buckets = (() => {
     if (assigned !== target) {
       const n = Math.abs(target - assigned)
       error =
-        (percent ? (n / 100).toFixed(2) + '%' : moneyText(n)) +
+        (percent ? decimalText(n / 100, 2) + '%' : moneyText(n)) +
         (assigned > target ? ' over the total' : ' left to allocate')
     }
     return {

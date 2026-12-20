@@ -1,5 +1,5 @@
 import {
-  CircleHelp, Copy, ListChecks, CircleMinus,
+  UserRound, CircleHelp, Copy, ListChecks, CircleMinus,
   Circle,
   CircleCheck,
   CircleX,
@@ -111,6 +111,7 @@ const symbols: Record<string, LucideIcon> = {
   copy: Copy,
   'list-checks': ListChecks,
   'circle-minus': CircleMinus,
+  'user-round': UserRound,
   'circle-help': CircleHelp,
   circle: Circle,
   'circle-check': CircleCheck,

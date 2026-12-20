@@ -52,6 +52,6 @@ function compile(path) {
 
 export function sourceFor(name) {
   return name === 'model'
-    ? compile('core/ledger.ts') + '\n' + compile('core/model.ts')
+    ? compile('core/preferences.ts') + '\n' + compile('core/ledger.ts') + '\n' + compile('core/model.ts')
     : compile('ui/' + name + '.tsx')
 }

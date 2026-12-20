@@ -1,3 +1,4 @@
+import { Settings } from './ui/Settings'
 import { Icon } from './ui/Icon'
 import { activitySummary } from './ui/activity'
 import { createRoot } from 'react-dom/client'
@@ -110,10 +111,19 @@ function Header({ alerts }: Navigation) {
         <button className={pending?'bell hasActions':'bell'} popoverTarget="notifications" aria-label={pending?'Notifications, actions pending':'Notifications'}>
           <Icon name="bell" />
         </button>
+        <button className="profileButton" aria-label="Profile" popoverTarget="localProfile">
+          <Icon name="user-round" />
+        </button>
       </div>
       <div id="notifications" popover="auto" aria-label="Notifications">
         <h2>Notifications</h2>
         {alerts}
+      </div>
+      <div id="localProfile" popover="auto" aria-label="Local profile">
+        <div><Icon name="user-round"/><span>Local User<small>Stored on this device</small></span></div>
+        <button onClick={e => { e.currentTarget.parentElement?.hidePopover(); nav(7) }}>
+          <Icon name="settings-2"/>Settings
+        </button>
       </div>
     </>
   )
@@ -377,7 +387,7 @@ function Investments() {
   return investments()
 }
 
-const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap, Tasks]
+const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap, Tasks, Settings]
 
 type Route = { page: number; ticker: string; selected: number; accent: string; date: string }
 function Page({ page, ticker, selected, accent, date }: Route) {
@@ -386,7 +396,7 @@ function Page({ page, ticker, selected, accent, date }: Route) {
   return (
     <main style={style}>
       {ticker || selected >= 0 ? ticker ? security() : details() : <Screen />}
-      <footer>Lumen &nbsp; · &nbsp; {date}</footer>
+      {page !== 7 && <footer>Lumen &nbsp; · &nbsp; {date}</footer>}
     </main>
   )
 }
@@ -394,5 +404,5 @@ function Page({ page, ticker, selected, accent, date }: Route) {
 let pageVersion = 0
 export function mountPage(props: Route) {
   if (props.page === 3) prepareActivity()
-  flushSync(() => content.render(<Page key={++pageVersion} {...props} />))
+  flushSync(() => content.render(<Page key={props.page === 7 ? 'settings' : ++pageVersion} {...props} />))
 }

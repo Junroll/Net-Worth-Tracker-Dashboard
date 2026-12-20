@@ -13,6 +13,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-20
+
+- Restore the profile menu next to notifications and add a Settings page for Local User with the installed version.
+- Preview date, number, time and week preferences before saving. Apply the week boundary to both calendars and Tasks grouping.
+- Add reduced motion, default landing page and a startup privacy screen. Preserve explicit links and system motion restrictions.
+- Keep preferences on the device. Warn before leaving with unsaved changes and retain drafts during dashboard refreshes.
+
 ## [3.2.0] - 2026-12-20
 
 - Replace IRA and 401(k) choices with Retirement and 529 Plan with Education. Upgrade existing portfolios in place without renaming accounts or changing holdings or transactions.

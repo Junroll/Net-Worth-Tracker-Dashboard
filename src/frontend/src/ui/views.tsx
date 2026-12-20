@@ -1,3 +1,4 @@
+import { decimalText, regionalDate, regionalTime } from '../core/preferences'
 import { taskSummary } from './tasks'
 import { reviewDue } from '../core/tasks'
 import { sequence, mountContent } from './render'
@@ -158,7 +159,7 @@ function status(a) {
         : book(account).rows,
     )
   return act(
-    db.latest ? 'Latest quote · ' + new Date(db.latest).toLocaleString() : 'No market quotes yet',
+    db.latest ? 'Latest quote · ' + regionalDate(new Date(db.latest), undefined, true, Intl.DateTimeFormat().resolvedOptions().timeZone) + ' · ' + regionalTime(new Date(db.latest)) : 'No market quotes yet',
     () => {
       quotesInfo()
     },
@@ -336,7 +337,7 @@ function allocation(rows = null, funds = 0) {
                 {n}{' '}
                 <strong>
                   {liveValue('allocation:' + n, usd(v))} ·{' '}
-                  {liveValue('share:' + n, ((100 * v) / total).toFixed(1) + '%')}
+                  {liveValue('share:' + n, decimalText((100 * v) / total, 1) + '%')}
                 </strong>
               </span>
             )),
@@ -558,7 +559,7 @@ function tradeIcon(id, s) {
 function holdings(rows, a, kind = '', daily = null) {
   const market = kind || marketKind(a)
   daily ??= dailyPerformance(rows, market, marketWindow(market), a ? book(a).funds : 0)
-  const weight = (value) => (daily.value > 0 ? ((100 * value) / daily.value).toFixed(1) + '%' : '—')
+  const weight = (value) => (daily.value > 0 ? decimalText((100 * value) / daily.value, 1) + '%' : '—')
   const cashRow = daily.cash ? (
     <tr className="cashHolding">
       <td>Cash</td>

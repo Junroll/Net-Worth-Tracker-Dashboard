@@ -10,9 +10,27 @@ import { setupQuickMenu } from './ui/forms'
 import './ui/switches'
 import { start } from './ui/api'
 
-setupQuickMenu()
-void start().then(() => {
+import { display } from './core/preferences'
+import { applyMotion } from './ui/app'
+
+async function launch() {
+  if (display.privateStart) {
+    const cover = document.createElement('div')
+    cover.id = 'startupCover'
+    cover.innerHTML = '<h1>Lumen</h1><p>Your balances are hidden.</p><button class="primary">Reveal dashboard</button>'
+    document.body.append(cover)
+    const reveal = cover.querySelector('button')!
+    reveal.focus()
+    await new Promise<void>(resolve => reveal.onclick = () => resolve())
+    cover.remove()
+  }
+  if (!location.hash && display.landing !== 'Overview')
+    history.replaceState(null, '', '#' + display.landing)
+  setupQuickMenu()
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', applyMotion)
+  await start()
   if (isTauri() && document.querySelector('aside .logo') && document.querySelector('#app .hero')) {
     void invoke('dashboard_ready')
   }
-})
+}
+void launch()
