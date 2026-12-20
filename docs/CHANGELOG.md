@@ -15,7 +15,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 - Package the Apple Silicon build as an ad-hoc signed app in a DMG. Verify the disk image and signatures after copying the bundle out. Upload individual native packages directly.
 - Launch each packaged desktop application in CI and require the React overview to render against an isolated ledger.
-- Limit Docker build contexts, use locked dependencies and remove the anonymous frontend dependency volume. Verify Compose startup and API access through Vite.
+- Limit Docker build contexts, use locked dependencies and remove the anonymous frontend dependency volume. Wait for backend readiness before starting Vite and verify the proxy in a separate Compose workflow.
 
 ## [3.0.0-alpha.6] - 2026-12-19
 

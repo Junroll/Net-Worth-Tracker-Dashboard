@@ -10,6 +10,12 @@ services:
     environment:
       - PYTHONDONTWRITEBYTECODE=1
       - PYTHONUNBUFFERED=1
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).close()"]
+      interval: 10s
+      start_period: 30s
+      timeout: 4s
+      retries: 3
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
 
   frontend:
@@ -29,4 +35,5 @@ services:
       - ./tests:/tests:ro
     command: npm run dev -- --host
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy

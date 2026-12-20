@@ -10,7 +10,7 @@ Stop any running instance before switching branches. From the repository root on
 docker compose up --build
 ```
 
-Docker installs Linux dependencies inside each image. The frontend mounts the web source, public assets, Vite configuration and tests. Rebuild after changing dependency manifests. The backend keeps the development database in the same bind mount and its Python environment in `/opt/lumen-venv`. The build contexts exclude desktop artifacts, host environments and caches. Existing Docker caches and unused volumes remain on the host.
+Compose waits for the backend health check before starting Vite. Docker installs Linux dependencies inside each image. The frontend mounts the web source, public assets, Vite configuration and tests. Rebuild after changing dependency manifests. The backend keeps the development database in the same bind mount and its Python environment in `/opt/lumen-venv`. The build contexts exclude desktop artifacts, host environments and caches. Existing Docker caches and unused volumes remain on the host.
 
 Open [the dashboard](http://localhost:5173) or [the API documentation](http://localhost:8000/docs). The Vite server proxies /api to FastAPI using LUMEN_API. Local browser access defaults to port 5173.
 
@@ -27,7 +27,7 @@ The build freezes the Python service, verifies it with an isolated temporary led
 
 On macOS, open the DMG and drag Lumen to Applications. These development builds use an ad-hoc signature. They have no Apple Developer ID signature or notarization, so Gatekeeper may block downloaded builds. If macOS says the app is damaged, discard the download and build locally from a trusted checkout. Keep Gatekeeper enabled. Use `npm run tauri dev` for local development.
 
-The desktop service uses a private pipe and stores `networth-dev.db` in the local application data directory for `app.lumen.local`. It starts with a separate ledger from Docker. No user database is included in the installer. The desktop workflow builds test packages for changes to the desktop version manifest on `lumen-dev`. A passing package check still needs an interactive launch test on the target OS.
+The desktop service uses a private pipe and stores `networth-dev.db` in the local application data directory for `app.lumen.local`. It starts with a separate ledger from Docker. No user database is included in the installer. The desktop workflow builds test packages for changes to the native shell, version manifest or packaging scripts on `lumen-dev`. A passing package check still needs an interactive launch test on the target OS.
 
 ## Local data
 
