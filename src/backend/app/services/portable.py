@@ -22,6 +22,7 @@ REFERENCES = {
     "scheduled_tasks": {"asset_id": "holdings"},
 }
 DOCUMENTS = {
+    "scheduled_tasks": "details",
     "holdings": "attributes",
     "goals": "tracking",
     "constellation_maps": "data",
@@ -60,7 +61,12 @@ def mapped(data, table, lookup, *, exporting):
     for column, target in REFERENCES.get(table, {}).items():
         if data[column] is not None:
             data[column] = ref(target, data[column])
-    if table == "holdings":
+    if table == "scheduled_tasks":
+        details = data.setdefault("details", None)
+        for key in ("account", "other"):
+            if details and details.get(key):
+                details[key] = tag(details[key])
+    elif table == "holdings":
         attrs = data["attributes"] or {}
         for event in attrs.get("lumen_events", []):
             if "cashTx" in event:

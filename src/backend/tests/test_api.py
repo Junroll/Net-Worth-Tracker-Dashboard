@@ -813,3 +813,70 @@ def test_single_balance_and_portfolio_share_account_ownership(api):
     assert all("account_id" not in r.attributes and r.account.bank == "Bank" for r in rows)
     assert session.query(Account).count() == 2
     assert client.get("/api/dashboard").json()["accounts"][0]["key"].startswith("a")
+
+
+def test_dashboard_task_occurrences_and_templates(api):
+    client, db = api
+    path = "/api/dashboard"
+
+    def rows():
+        return client.get(path).json()["tasks"]
+
+    def save(draft, op="save_task"):
+        return client.post(path, json={"op": op, "draft": draft})
+
+    assert rows() == []
+    task = dict(title="Review", date="2026-01-31", repeat="Monthly", priority="High",
+                checks=[{"name": "Verify", "done": True}], amount=12.93)
+    assert save(task).is_success
+    [first] = rows()
+    assert first["date"] == task["date"] and first["amount"] == 12.93
+    complete = dict(task, id=first["id"], revision=first["revision"],
+                    nextDate="2026-02-28", done=True)
+    assert save(complete).is_success
+    assert save(complete).status_code == 409
+    advance_completed_tasks(db)
+    old, current = rows()
+    assert old["done"] and old["advanced"] and not current["done"]
+    assert current["date"] == "2026-02-28" and current["anchor"] == 31
+    assert not current["checks"][0]["done"]
+    reopen = dict(task, id=old["id"], revision=old["revision"])
+    assert save(reopen).is_success
+    assert save(dict(complete, revision=rows()[0]["revision"])).is_success
+    assert len(rows()) == 2
+    paused = dict(task, id=current["id"], revision=1, paused=True, date=current["date"])
+    assert save(paused).is_success
+    assert rows()[1]["paused"]
+    assert save(dict(paused, revision=2), "delete_task").is_success
+    assert len(rows()) == 1
+    assert save(dict(task, template=True)).is_success
+    assert rows()[1]["template"]
+    assert save(dict(task, account="i99999")).status_code == 409
+    assert save(dict(task, amount=-1)).status_code == 422
+    assert len(rows()) == 2
+
+
+def test_desktop_and_http_share_task_writes(api):
+    import asyncio
+    import json
+
+    import httpx
+
+    from desktop import dispatch
+
+    client, _ = api
+    path = "/api/dashboard"
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                    base_url="http://local") as native:
+            response = await dispatch(native, {"path": path, "payload": {
+                "op": "save_task", "draft": {"title": "Verify", "date": "2027-06-20"}
+            }})
+            assert response["status"] == 200
+            snapshot = await dispatch(native, {"path": path})
+            return json.loads(snapshot["body"])["tasks"]
+
+    tasks = asyncio.run(run())
+    assert tasks == client.get(path).json()["tasks"]
+    assert tasks[0]["title"] == "Verify"

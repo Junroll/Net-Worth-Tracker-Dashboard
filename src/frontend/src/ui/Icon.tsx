@@ -1,5 +1,5 @@
 import {
-  CircleHelp,
+  CircleHelp, Copy, ListChecks, CircleMinus,
   Circle,
   CircleCheck,
   CircleX,
@@ -108,6 +108,9 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 const symbols: Record<string, LucideIcon> = {
+  copy: Copy,
+  'list-checks': ListChecks,
+  'circle-minus': CircleMinus,
   'circle-help': CircleHelp,
   circle: Circle,
   'circle-check': CircleCheck,

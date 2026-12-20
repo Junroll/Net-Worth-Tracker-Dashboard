@@ -36,6 +36,7 @@ def advance_date_by_recurrence(date: datetime.datetime, recurrence: str):
 def advance_completed_tasks(db: Session):
     now = datetime.datetime.now(datetime.timezone.utc)
     tasks = db.query(ScheduledTask).filter(
+        ScheduledTask.details.is_(None),  # Only legacy schedules advance in place.
         ScheduledTask.completed == True,
         ScheduledTask.recurrence != RecurrenceType.ONE_TIME
     ).all()

@@ -24,8 +24,8 @@ const $ = (s) => document.querySelector(s),
       minimumFractionDigits: d,
       maximumFractionDigits: d,
     }),
-  pages = ['Overview', 'Accounts', 'Investments', 'Activity', 'Goals', 'Constellations'],
-  icons = ['house', 'wallet', 'chart-no-axes-combined', 'arrow-left-right', 'target', 'waypoints'],
+  pages = ['Overview', 'Accounts', 'Investments', 'Activity', 'Goals', 'Constellations', 'Tasks'],
+  icons = ['house', 'wallet', 'chart-no-axes-combined', 'arrow-left-right', 'target', 'waypoints', 'list-checks'],
   colors = ['#b5a1ff', '#79c7ff', '#62dfbf', '#ffc080'],
   ranges = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', '15Y'],
   days = [1, 7, 30, 183, 1, 365, 1825, 5475],
@@ -489,6 +489,12 @@ window.onhashchange = async () => {
   const animate = !paused && !matchMedia('(prefers-reduced-motion: reduce)').matches
   if (animate && main && !modal.open) {
     exiting = true
+    const group = $('aside .stNav')
+    if (group && !['Goals','Constellations'].includes(location.hash.slice(1).split('/')[0])) {
+      group.classList.remove('expand','slide')
+      group.classList.add('collapse')
+      await Promise.allSettled(group.getAnimations().map(a => a.finished))
+    }
     const { opacity, transform } = getComputedStyle(main)
     entrance?.cancel()
     const exit = main.animate(
@@ -589,7 +595,7 @@ function mobileNavFrame() {
     borderColor: style.borderTopColor,
     boxShadow: style.boxShadow,
   }
-  const items = [...rail.querySelectorAll('nav>:is(button,.stNav),:scope>.plus')]
+  const items = [...rail.querySelectorAll('nav>:is(button,.stNav)')]
   return {
     frame,
     items: items.map((el) => ({

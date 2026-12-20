@@ -12,6 +12,7 @@ export interface Account {
   visible: boolean
   marks: LedgerEntry[]
   checked?: string
+  remind?: number
   customLabel?: string
   apy?: number
   buckets?: { items: { key: number; name: string; closed?: boolean }[] }

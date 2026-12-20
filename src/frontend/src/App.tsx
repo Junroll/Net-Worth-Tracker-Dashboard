@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import type { CSSProperties } from 'react'
 import { nav, investList, badge, usd, sum, tone } from './ui/app'
-import { create, quick, trade } from './ui/forms'
+import { Tasks, more, pendingActions } from './ui/tasks'
+import { create, trade } from './ui/forms'
 import { chart, details, security, allocation, wealth, upcoming, stale, directoryActions } from './ui/views'
 import { accountRail } from './ui/accounts'
 import { prepareActivity, activityPanel, transactionHistory } from './ui/history'
@@ -72,8 +73,9 @@ function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transi
         <span>Lumen</span>
       </button>
       <nav>
-        {[0, 1, 2, 3].map(item)}
-        {page >= 4 ? (
+        {[0, 1, 2].map(item)}
+        <div className="deskLinks">{item(3)}</div>
+        {[4,5].includes(page) ? (
           <div className={'stNav ' + transition}>
             {item(4)}
             {item(5)}
@@ -81,8 +83,12 @@ function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transi
         ) : (
           item(4)
         )}
+        <div className="deskLinks">{item(6)}</div>
+        <button className={'mobileMore '+([3,6].includes(page)?'active':'')} aria-label="More" onClick={more}>
+          <Icon name="ellipsis"/><span>More</span>
+        </button>
       </nav>
-      <button className="plus" aria-label="Quick add" onClick={() => quick()}>
+      <button className="plus" aria-label="Quick add" popoverTarget="createMenu">
         <Icon name="plus" />
         <span>Quick add</span>
       </button>
@@ -91,6 +97,7 @@ function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transi
 }
 
 function Header({ alerts }: Navigation) {
+  const pending=pendingActions()
   return (
     <>
       <strong>
@@ -99,7 +106,8 @@ function Header({ alerts }: Navigation) {
         </button>
       </strong>
       <div className="tools">
-        <button className="bell" popoverTarget="notifications" aria-label="Notifications">
+        <button className="phoneAdd" aria-label="Quick add" popoverTarget="createMenu"><Icon name="plus"/></button>
+        <button className={pending?'bell hasActions':'bell'} popoverTarget="notifications" aria-label={pending?'Notifications, actions pending':'Notifications'}>
           <Icon name="bell" />
         </button>
       </div>
@@ -369,7 +377,7 @@ function Investments() {
   return investments()
 }
 
-const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap]
+const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap, Tasks]
 
 type Route = { page: number; ticker: string; selected: number; accent: string; date: string }
 function Page({ page, ticker, selected, accent, date }: Route) {

@@ -130,6 +130,7 @@ async function commit(payload, message, destination?) {
     }
     done(message, destination ? A.findIndex((a) => a.key === destination) : null)
     if (tracking && payload.action === 'save' && !payload.id && page !== 4) nav(4)
+    return true
   } catch (err) {
     failure(err)
   } finally {

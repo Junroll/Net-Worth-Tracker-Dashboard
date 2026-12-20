@@ -1,3 +1,4 @@
+import { newTask } from './tasks'
 import { mountContent, sequence, insertContent } from './render'
 import {
   typeLabel,
@@ -184,7 +185,7 @@ function syncQuickKeys() {
 }
 touchInput.addEventListener?.('change', syncQuickKeys)
 preciseInput.addEventListener?.('change', syncQuickKeys)
-function quick() {
+export function setupQuickMenu() {
   let el = $('#createMenu')
   if (!el) {
     el = document.createElement('div')
@@ -203,7 +204,9 @@ function quick() {
     )
   }
   syncQuickKeys()
-  el.togglePopover()
+}
+function quick() {
+  $('#createMenu').togglePopover()
 }
 function actions(id) {
   const a = A[id]
@@ -274,7 +277,7 @@ function actions(id) {
     ),
   )
 }
-function types(a) {
+export function types(a) {
   return inv(a)
     ? ['Buy', 'Sell', 'Deposit', 'Withdraw']
     : cash(a)
@@ -902,28 +905,7 @@ function deleteFinancialAccount(id) {
 }
 function plan(isGoal) {
   if (isGoal) return Goals.edit()
-  drawer(
-    'New task',
-    <>
-      {input('Name', 'name', '', 'text', {
-        maxLength: 40,
-        required: true,
-      })}
-      {dateField('Due date', TODAY, true)}
-    </>,
-    'Save',
-    (d) => {
-      if (!String(d.name).trim()) throw Error('Enter a name.')
-      commit(
-        {
-          op: 'task',
-          name: String(d.name).trim(),
-          day: d.date,
-        },
-        'Saved',
-      )
-    },
-  )
+  newTask()
 }
 document.onkeydown = (e) => {
   if (!(e.target instanceof HTMLElement)) return

@@ -14,7 +14,7 @@ type Snapshot = {
   latest: string | null
   quoteVersion: string
   goals: { id: number; revision: number; pending?: Promise<unknown> }[]
-  tasks: [string, number, boolean, number][]
+  tasks: import('./tasks').TaskRecord[]
   windows?: Record<string, { start: number; end: number; prices: Record<string, [number, number][]> }>
   constellations: {
     revision: number

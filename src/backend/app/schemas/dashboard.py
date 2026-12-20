@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, StrictInt
 
+from app.schemas.task_change import TaskChange
 from app.services.books import today
 
 
@@ -21,6 +22,8 @@ class Command(BaseModel):
         "archive_account",
         "goal",
         "task",
+        "save_task",
+        "delete_task",
         "complete",
     ]
     key: str = ""
@@ -47,6 +50,7 @@ class Command(BaseModel):
     payment: str = ""
     note: str = Field("", max_length=200)
     internal: bool = False
+    draft: TaskChange | None = None
     task: int = 0
     completed: bool = False
     action: str = ""

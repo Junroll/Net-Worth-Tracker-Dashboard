@@ -1,0 +1,133 @@
+.deskLinks{display:contents}.mobileMore,.phoneAdd{display:none}
+.tasks,.taskDialog{font-variant-numeric:tabular-nums}
+.tasks svg,.taskDialog svg{width:18px;height:18px;vertical-align:middle}
+.tMetrics{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);padding:18px 0;margin-bottom:28px}
+.tMetrics button{align-items:start;flex-direction:column;padding:8px 2vw;text-align:left;border-radius:0}
+.tMetrics button+button{border-left:1px solid var(--line)}
+.tMetrics button:first-child{padding-left:0}.tMetrics strong{font-size:clamp(21px,2vw,32px);font-weight:500;letter-spacing:-.04em;color:#faf8ff}
+.tMetrics button:first-child strong{color:#ffa3ae}.tMetrics button[aria-pressed=true] small,.tLink{color:var(--purple)}
+.tasks summary{display:flex;align-items:center;gap:14px;cursor:pointer;padding:8px 0 12px}.tasks summary::-webkit-details-marker{display:none}
+.tasks summary h2{margin:0;font-size:1.65rem}.tasks summary span{margin-left:auto;color:var(--mute)}.tasks details:not([open]) summary svg{transform:rotate(-90deg)}
+.tasks details{margin-bottom:26px}.tasks .gTabs{margin-bottom:24px}
+.tRow{display:flex;align-items:center;border-bottom:1px solid var(--line);min-height:74px}
+.tCheck{padding:12px;width:46px}.tCheck svg{width:20px;height:20px;stroke-width:1.45}.tCheck:hover,.tDone .tCheck{color:#7ee8c6}
+.tBody{flex:1;justify-content:space-between;text-align:left;color:#faf9ff;min-width:0;padding:13px 10px}.tBody b{font-weight:500;font-size:.98rem;overflow-wrap:anywhere}
+.tBody small{display:flex;align-items:center;gap:6px;font-size:.78rem;margin-top:6px}.tBody i{width:7px;height:7px;border-radius:50%;flex:none}
+.tBody em svg{color:#ffa3ae;width:14px;margin-left:9px}.tBody small svg{width:14px;height:14px}
+.tPrice{text-align:right;flex-shrink:0}.tPrice small{justify-content:flex-end}
+.tLibrary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px}
+.tCard{border:1px solid var(--line);padding:22px;border-radius:18px;background:#ffffff05}
+.tCard h3,.tDetails h3{font:400 1.55rem News;margin:10px 0;overflow-wrap:anywhere}
+.tCard p,.tDetails p{color:var(--mute);font-size:.88rem}
+.tCal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-block:18px}
+.tCal button{flex-direction:column;min-height:96px;align-items:start;justify-content:start;background:#ffffff05;border-radius:8px}
+.tCal button:hover,.tCal .active{background:#baa8ff19;color:white}.tCal .now{outline:1px solid var(--purple);color:var(--purple)}
+.tCal div{width:100%}.tCal span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.75rem;text-align:left}
+.taskDialog{margin:0 0 0 auto;width:min(465px,100%);max-width:100%;height:100dvh;max-height:100dvh;border-radius:20px 0 0 20px;padding:0}
+.taskDialog [data-dialog-body]{display:block;padding:26px}.taskDialog .between{margin-bottom:20px}.taskDialog h2{margin:0}
+.taskForm,.tDetails,.moreList{display:grid;gap:14px}.taskForm label{display:grid;gap:7px;margin:0;color:#c2bed0;font-size:.84rem;min-width:0}
+.taskForm :is(input,select){width:100%;min-width:0;height:44px;margin:0;padding:9px;background:#13131b;color:white;border:1px solid #ffffff1a;border-radius:10px}
+.taskForm .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tDetails label{display:flex;align-items:center;gap:10px;margin:0}.tDetails input[type=checkbox]{width:18px;accent-color:var(--purple);margin:0}
+.tDetails p,.tDetails h3{margin:0;overflow-wrap:anywhere}.tDetails .row{flex-wrap:wrap}.tDanger{color:#ffa3ae}
+.moreList{gap:5px}.moreList button{justify-content:start;gap:16px;font-size:1rem;padding:16px;color:white}.moreList button span:first-child{color:var(--purple)}.moreList button span:nth-child(2){margin-left:auto}
+@media(min-width:761px) and (max-height:700px){aside nav{margin:12px 0;gap:5px}aside .plus{margin-bottom:10px}}
+@media(max-width:760px){
+ .deskLinks,aside>.plus,aside .logo{display:none!important}.mobileMore,.phoneAdd{display:inline-flex}.phoneAdd{color:var(--purple);background:#b099ff1b;border-radius:50%;padding:7px}
+ aside,body.skyPage aside{padding-bottom:env(safe-area-inset-bottom);height:calc(68px + env(safe-area-inset-bottom))}
+ body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ aside nav,body.skyPage aside nav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));width:100%;gap:0;margin:0;padding:0 3px}
+ aside nav>button,body.skyPage aside nav>button{width:100%!important;min-width:0;height:54px;flex-direction:column;gap:5px;padding:4px 0}
+ aside nav button span,body.skyPage aside nav button span{position:static;display:block;opacity:1;transform:none!important;font:500 clamp(9px,2.65vw,11px) Inter;box-shadow:none;color:inherit;background:none;padding:0;border:none}
+ aside nav .marketOpen span{font-size:0}aside nav .marketOpen span:after{content:"Investments";font-size:clamp(9px,2.65vw,11px)}aside nav .marketOpen:after{display:none}
+ #createMenu{inset:68px 5vw auto auto}
+ .taskDialog{max-height:92dvh;height:auto;margin:auto 0 0;width:100%;border-radius:20px 20px 0 0}.taskDialog [data-dialog-body]{padding:20px 20px calc(24px + env(safe-area-inset-bottom))}
+ .tMetrics{grid-template-columns:1fr 1fr;row-gap:12px;padding:10px 0;margin-bottom:8px}.tMetrics button:nth-child(odd){border:none;padding-left:0}.tMetrics button:nth-child(even){padding-left:18px}
+ .tasks .gTabs{gap:16px;scrollbar-width:thin}.tasks .gTabs button{font-size:.82rem}
+ .tCheck{padding:8px 10px 8px 0;width:35px;min-height:48px}.tBody{padding-inline:0}.tBody b{font-size:.89rem}.tBody small{font-size:.7rem;flex-wrap:wrap;gap:4px}.tPrice{font-size:.83rem}
+ .tCal button{min-height:55px;padding:6px 0;align-items:center}.tCal div{display:flex;gap:3px;justify-content:center;flex-wrap:wrap}.tCal span{font-size:0;width:6px;height:6px;border-radius:100%;background:currentColor}
+}
+.tBar{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.tBar .gTabs{border:0;margin:0;min-width:0}
+.tBar .marketSwitch{flex:none;margin:0 0 7px}
+.tGroup{margin-bottom:30px;min-width:0}
+.tGroup>h3{display:flex;align-items:center;gap:10px;font:400 1.55rem News;margin:0 0 14px;overflow-wrap:anywhere}
+.tGroup>h3 i{width:9px;height:9px;background:var(--cat);border-radius:50%}
+.tGroup .tLibrary{grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr))}
+.tCard{display:flex;flex-direction:column;padding:20px}
+.tCard h3{margin:0;font-size:1.34rem}
+.tActions{display:flex;margin-top:auto;align-items:center;padding-top:10px;gap:6px}
+.tActions svg,.tTools svg{width:15px;height:15px}
+.tActions .useTemplate{margin-left:auto;color:color-mix(in srgb,var(--cat) 70%,white);background:color-mix(in srgb,var(--cat) 13%,#191920);border:1px solid color-mix(in srgb,var(--cat) 28%,transparent);padding:10px 13px}
+.tActions .useTemplate:hover{background:color-mix(in srgb,var(--cat) 24%,#191920)}
+.tPause,.tResume{min-width:86px;margin-left:12px;font-weight:500;border:1px solid #ff8c9f30;color:#ffa3ae;background:#ff809214}
+.tResume{color:#7ce6c5;background:#62dfbf14;border-color:#62dfbf30}
+.tPause:hover{background:#ff80922b}.tResume:hover{background:#62dfbf2b}
+.taskDialog .cardHeader{gap:8px}.taskDialog .cardHeader h2{flex:1}.taskDialog .cardHeader>button{width:40px;height:40px}
+.taskDialog [data-dialog-body]:has(>.tDetails){display:flex;flex-direction:column;min-height:100%;padding-bottom:0}
+.taskDialog .tDetails{display:flex;flex:1;flex-direction:column}
+.tTools{display:flex;gap:10px;margin-top:8px}
+.tTools button{flex:1 auto;border:1px solid #ffffff1a;background:#ffffff06;color:#ddd9ee;min-height:44px}
+.tTools button:hover{background:#ffffff10}
+.taskFoot{position:sticky;bottom:0;background:#1b1a23;margin-top:auto;padding:18px 0 calc(24px + env(safe-area-inset-bottom));display:grid;gap:10px;border-top:1px solid var(--line)}
+.taskFoot button{min-height:46px}
+.tSubs{margin:10px 0 0 14px;padding-left:13px;border-left:1px solid #ffffff1c;display:grid;gap:8px}
+.tSubs button{justify-content:flex-start;text-align:left;padding:13px;min-height:46px;color:#e1dfee;background:#ffffff05;border:1px solid #ffffff12;border-radius:13px;overflow-wrap:anywhere}
+.tSubs button:hover{background:#ffffff0b}
+.tSubs button[aria-checked=true]{background:#58dda014;border-color:#58dda02b;color:#85e7bf}
+.categoryPick{display:grid;grid-template-columns:1fr 44px;gap:12px;align-items:end}
+.categoryPick label.colorDisc{width:40px;height:40px;border-radius:50%;border:3px solid #252432;outline:1px solid #ffffff42;margin:2px}
+.colorDisc:focus-within{outline:2px solid var(--purple)!important}
+.colorDisc input{opacity:0;cursor:pointer;height:100%}
+.tNotice{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.tNotice .line{min-width:0;flex:1;overflow-wrap:anywhere;border:0}
+.tNoticeDone{color:#7adcbc;padding:10px}.tNoticeDone svg{width:20px}
+.stNav.collapse{animation:shrinkGoals .23s cubic-bezier(.35,0,.2,1) forwards}
+.stNav.collapse button:last-child{animation:hideStars .19s ease-in forwards;pointer-events:none}
+.stNav.collapse:before{transition:opacity .15s;opacity:0}
+@keyframes shrinkGoals{from{height:96px}to{height:46px;background:transparent;outline-color:transparent}}
+@keyframes hideStars{to{opacity:0;transform:var(--rev) scale(.7)}}
+@media(max-width:760px){
+ aside nav,body.skyPage aside nav{display:flex;align-items:center}
+ aside nav>button,body.skyPage aside nav>button{flex:1 1 0;width:auto!important}
+ aside nav .stNav{width:33.3333%;gap:0;--offset:translateX(100%);--rev:translateX(-100%)}
+ aside nav .stNav:before{width:50%;height:54px}
+ aside nav .stNav button{width:50%;height:54px;flex-direction:column;gap:5px;padding:0}
+ aside nav:has(.stNav) button span,body.skyPage aside nav button span{font-size:clamp(8px,2.2vw,11px);letter-spacing:-.025em}
+ aside nav .stNav button:last-child span{font-size:clamp(7px,1.95vw,11px)}
+ aside nav:has(.stNav) .marketOpen span{font-size:0}
+ aside nav:has(.stNav) .marketOpen span:after{font-size:clamp(8px,2.2vw,11px)}
+ aside nav .stNav.expand{animation-name:revealStars}
+ aside nav .stNav.collapse{animation-name:foldStars}
+ @keyframes revealStars{from{width:20%}to{width:33.3333%}}
+ @keyframes foldStars{from{width:33.3333%}to{width:20%;background:transparent;outline-color:transparent}}
+ .taskDialog [data-dialog-body]:has(>.tDetails){min-height:min(78dvh,700px)}
+ .tPause,.tResume{min-width:0;margin-left:8px;padding:10px;font-size:.8rem}
+ .tBar{flex-wrap:wrap;gap:8px}
+ .tBar .marketSwitch{margin-left:auto}
+ .tBar .marketSwitch button{padding:7px 15px}
+ .tBar .gTabs{gap:clamp(8px,3vw,16px)}
+ .tBar .gTabs button{font-size:clamp(11px,3.3vw,14px)}
+}
+@media(prefers-reduced-motion:reduce){.stNav.collapse,.stNav.collapse button:last-child{animation:none}}
+@media(max-width:760px){
+ aside nav .stNav.collapse button:first-child,aside nav .stNav.collapse:before{animation:restoreGoal .23s cubic-bezier(.35,0,.2,1) forwards}
+ aside nav .stNav.expand button:first-child,aside nav .stNav.expand:before{animation:restoreGoal .34s ease-in reverse}
+ aside nav .stNav:is(.collapse,.expand) button:last-child{position:absolute;right:0}
+ @keyframes restoreGoal{from{width:50%}to{width:100%}}
+}
+@media(prefers-reduced-motion:reduce){aside nav .stNav.expand,aside nav .stNav.expand button:first-child,aside nav .stNav.expand:before,aside nav .stNav.expand button:last-child{animation:none}}
+.tasks .accountReviews{padding:12px 16px;border-radius:17px;border:1px solid #ffc08026;background:#ffc08005;margin-bottom:24px}
+.tasks .accountReviews summary{gap:10px;padding:4px 0;align-items:center}
+.tasks .accountReviews summary h2{font-size:1.4rem}
+.accountReviews .reviewArrow{display:flex;margin-left:auto}
+.reviewLabel{display:flex;gap:10px;align-items:center;font-size:.84rem;color:var(--mute);margin:14px 12px 4px}
+.reviewLabel b,.accountReviews summary b{font:500 .71rem Inter;color:#ffca90;padding:4px 9px;border-radius:30px;background:#ffc08015}
+.accountReviews .reviewItem{width:100%;display:flex;text-align:left;gap:12px;padding:14px 6px;color:#f5f4fa;justify-content:flex-start}
+.reviewItem>span:first-child{color:#ffc080}
+.reviewItem>span:nth-child(2){overflow-wrap:anywhere;min-width:0}
+.reviewItem small{display:block;color:var(--mute);margin-top:5px;font-size:.78rem}
+.reviewItem b{margin-left:auto;color:#ffd3a1;font-weight:500;background:#ffc08012;padding:9px 13px;border-radius:11px}
+@media(max-width:480px){.tasks .accountReviews{padding:12px}.accountReviews .reviewItem{gap:8px;padding:12px 0}.reviewItem b{padding:8px}.tasks .accountReviews summary{gap:6px}.tasks .accountReviews summary h2{font-size:1.2rem}}
+
+.tools .bell{position:relative}.tools .bell.hasActions::after{content:"";position:absolute;top:12%;right:14%;width:9px;height:9px;border-radius:50%;background:#ff5267;box-shadow:0 0 0 2px var(--bg);pointer-events:none}

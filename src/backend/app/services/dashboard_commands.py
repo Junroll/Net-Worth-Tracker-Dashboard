@@ -8,7 +8,15 @@ from app.local import CURRENT_USER_ID, ensure_owner, require
 from app.models.goal import Goal, GoalType, TermLength
 from app.models.scheduled_task import RecurrenceType, ScheduledTask
 from app.schemas.dashboard import Command
-from app.services import accounts, balance_events, buckets, constellations, goal_tracking, postings
+from app.services import (
+    accounts,
+    balance_events,
+    buckets,
+    constellations,
+    goal_tracking,
+    postings,
+    tasks,
+)
 from app.services.books import today
 from app.services.dashboard import groups, save_settings, settings
 
@@ -38,6 +46,10 @@ def apply(db, command: Command, background_tasks: BackgroundTasks):
     ensure_owner(db)
     row, state = settings(db)
     parents, by_key = groups(db)
+    if command.op in ("save_task", "delete_task"):
+        require(command.draft, "Task required.")
+        tasks.save(db, command.draft, by_key, delete=command.op == "delete_task")
+        return ""
     key = command.key
     if command.op not in ("create", "classify", "delete", "task", "complete"):
         require(key in by_key, "Account unavailable. Refresh the dashboard.")
@@ -57,6 +69,7 @@ def apply(db, command: Command, background_tasks: BackgroundTasks):
         postings.erase(db, state, by_key, key)
     elif command.op == "delete_account":
         goal_tracking.guard_removal(db, CURRENT_USER_ID, by_key, key)
+        tasks.guard_removal(db, key)
         accounts.erase_account(db, state, key, items, parents.get(key))
     elif command.op == "task":
         db.add(
@@ -68,7 +81,9 @@ def apply(db, command: Command, background_tasks: BackgroundTasks):
             )
         )
     elif command.op == "complete":
-        task = db.query(ScheduledTask).filter_by(user_id=CURRENT_USER_ID, id=command.task).first()
+        task = db.query(ScheduledTask).filter_by(
+            user_id=CURRENT_USER_ID, id=command.task, details=None
+        ).first()
         require(task, "Task unavailable.")
         task.completed = command.completed
     elif command.op == "goal":

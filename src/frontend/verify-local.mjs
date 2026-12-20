@@ -28,6 +28,12 @@ export function verifyLedger(binary) {
     assert.deepEqual(JSON.parse(empty.body).accounts, [])
     assert.equal(created.status, 200)
     assert.equal(denied.status, 404)
+    const account = JSON.parse(created.body).key
+    const [saved] = request({path, payload: {
+      op: 'save_task', draft: {title: 'Review ' + name, date: '2027-01-31',
+        repeat: 'Monthly', action: 'Review balance', account}
+    }})
+    assert.equal(saved.status, 200)
     const [reopened] = request({ path })
     assert.equal(reopened.status, 200)
     const snapshot = JSON.parse(reopened.body)
@@ -35,6 +41,10 @@ export function verifyLedger(binary) {
     assert.equal(snapshot.accounts[0].name, name)
     assert.equal(snapshot.accounts[0].key, JSON.parse(created.body).key)
     assert.equal(snapshot.events[0].amount, 12.34)
+    assert.equal(snapshot.tasks.length, 1)
+    assert.equal(snapshot.tasks[0].account, account)
+    assert.equal(snapshot.tasks[0].date, '2027-01-31')
+    assert.equal(snapshot.tasks[0].title, 'Review ' + name)
     console.log('Verified local ledger startup, private pipe, writes, restart and clean exit.')
   } finally {
     rmSync(cwd, { recursive: true, force: true, maxRetries: 3 })

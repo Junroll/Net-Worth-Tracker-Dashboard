@@ -14,7 +14,10 @@ router = APIRouter()
 @router.get("/", response_model=List[TaskResponse])
 def get_tasks(upcoming: bool = Query(True), limit: int = Query(50), db: Session = Depends(get_db)):
     user_id = CURRENT_USER_ID
-    query = db.query(ScheduledTask).filter(ScheduledTask.user_id == user_id)
+    # The legacy endpoint cannot represent templates or per-occurrence state.
+    query = db.query(ScheduledTask).filter(
+        ScheduledTask.user_id == user_id, ScheduledTask.details.is_(None)
+    )
     if upcoming:
         query = query.filter(ScheduledTask.completed.is_(False))
     return query.order_by(ScheduledTask.next_due.asc()).limit(limit).all()
@@ -35,7 +38,11 @@ def create_task(task: TaskCreate, db: Session = Depends(get_db)):
 def update_task(id: int, task_update: TaskUpdate, db: Session = Depends(get_db)):
     task = (
         db.query(ScheduledTask)
-        .filter(ScheduledTask.id == id, ScheduledTask.user_id == CURRENT_USER_ID)
+        .filter(
+            ScheduledTask.id == id,
+            ScheduledTask.user_id == CURRENT_USER_ID,
+            ScheduledTask.details.is_(None),
+        )
         .first()
     )
     if not task:
@@ -54,7 +61,11 @@ def update_task(id: int, task_update: TaskUpdate, db: Session = Depends(get_db))
 def delete_task(id: int, db: Session = Depends(get_db)):
     task = (
         db.query(ScheduledTask)
-        .filter(ScheduledTask.id == id, ScheduledTask.user_id == CURRENT_USER_ID)
+        .filter(
+            ScheduledTask.id == id,
+            ScheduledTask.user_id == CURRENT_USER_ID,
+            ScheduledTask.details.is_(None),
+        )
         .first()
     )
     if not task:

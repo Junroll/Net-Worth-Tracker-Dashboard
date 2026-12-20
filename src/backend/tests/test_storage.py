@@ -171,3 +171,27 @@ def test_older_snapshot_rekeys_single_balance_and_goal():
     assert goal["data"]["tracking"] == {"links": ["ia"]} and goal["data"]["revision"] == 7
     assert old == {"id": "c", "entity": "goal_tracking", "revision": 3}
     assert snapshot["records"][0]["entity"] == "ledger_items"
+
+
+def test_tasks_upgrade_preserves_rows_and_translates_transfer_links(source_path, tmp_path):
+    from app.services.portable import export_snapshot, restore_snapshot
+
+    with closing(sqlite3.connect(source_path)) as db, db:
+        db.execute("ALTER TABLE scheduled_tasks DROP COLUMN details")
+        db.execute("""INSERT INTO scheduled_tasks(id,user_id,title,recurrence,next_due,asset_id)
+                        VALUES(9,1,'Existing','MONTHLY','2026-07-31',3)""")
+    setup_database(source_path)
+    setup_database(source_path)
+    with closing(sqlite3.connect(source_path)) as db:
+        row = db.execute("SELECT title,details,asset_id FROM scheduled_tasks").fetchone()
+        assert row == ("Existing", None, 3)
+        with db:
+            db.execute("UPDATE scheduled_tasks SET details=?",
+                       (json.dumps({"account": "a7", "other": "i12"}),))
+        snapshot = export_snapshot(db)
+    target = tmp_path / "restore.db"
+    setup_database(target)
+    with closing(sqlite3.connect(target)) as db:
+        restore_snapshot(db, snapshot)
+        details, = db.execute("SELECT details FROM scheduled_tasks").fetchone()
+        assert json.loads(details) == {"account": "a1", "other": "i2"}

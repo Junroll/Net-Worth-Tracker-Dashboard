@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import Boolean, Column, DateTime, Enum, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, Boolean, Column, DateTime, Enum, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.sql import func
 
 from app.database import Base
@@ -25,4 +25,5 @@ class ScheduledTask(Base):
     amount = Column(Float, nullable=True)
     asset_id = Column(Integer, ForeignKey("holdings.id"), nullable=True)
     completed = Column(Boolean, default=False)
+    details = Column(JSON(none_as_null=True), nullable=True)
     created_at = Column(DateTime(timezone=True), default=func.now())

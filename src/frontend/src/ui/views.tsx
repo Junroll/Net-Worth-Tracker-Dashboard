@@ -1,3 +1,5 @@
+import { taskSummary } from './tasks'
+import { reviewDue } from '../core/tasks'
 import { sequence, mountContent } from './render'
 import {
   manage,
@@ -6,7 +8,6 @@ import {
   cashFlow,
   editTransaction,
   linkPayment,
-  plan,
   cardFooter,
   deleteDrawer,
   drawer,
@@ -128,8 +129,8 @@ const selector = (label, arr, v, js) => (
     {options(arr.map((n) => [n, n]))}
   </select>
 )
-const stale = (a) => a.remind > 0 && age(a.checked) >= a.remind
-const reminders = () => live().filter(stale)
+const stale = (a) => reviewDue(a.checked, a.remind, TODAY)
+export const reminders = () => live().filter(stale)
 function status(a) {
   if (a && (!inv(a) || a.closed))
     return act(
@@ -898,93 +899,12 @@ function refreshLinkedGoals() {
   }
 }
 function upcoming() {
-  return block(
-    'Upcoming',
-    <>
-      {sequence(
-        reminders().map((a) =>
-          button(
-            () => {
-              confirmCurrent(a.id)
-            },
-            <>
-              {tile('clock', tones[4])}
-              <span>
-                Review {a.name}
-                <small>Last checked {age(a.checked)} days ago</small>
-              </span>
-              Review
-            </>,
-            'Review ' + a.name,
-            'line',
-          ),
-        ),
-      )}
-      {sequence(
-        db.tasks.map(([n, d, done], k) =>
-          button(
-            () => {
-              commit(
-                {
-                  op: 'complete',
-                  task: db.tasks[k][3],
-                  completed: !done,
-                },
-                'Task updated',
-              )
-            },
-            <>
-              {tile(done ? 'circle-check' : 'circle', tones[2])}
-              <span>
-                {n}
-                <small>{fmt(ago(-d))}</small>
-              </span>
-              {done ? 'Completed' : 'Mark done'}
-            </>,
-            n,
-            'line',
-          ),
-        ),
-      )}
-    </>,
-    act(
-      'Add task',
-      () => {
-        plan(false)
-      },
-      'plus',
-    ),
-  )
+  return block('Upcoming',taskSummary(false),act('All tasks',()=>nav(6),'arrow-right'))
 }
 function alerts() {
-  const list = reminders()
-  return list.length ? (
-    <div className="notices">
-      {sequence(
-        list.map((a) =>
-          button(
-            (event) => {
-              event.currentTarget.closest('[popover]').hidePopover()
-              confirmCurrent(a.id)
-            },
-            <>
-              {tile('clock', tone(a.id))}
-              <span>
-                Review {a.name}
-                <small>Last checked {age(a.checked)} days ago</small>
-              </span>
-            </>,
-            'Review ' + a.name,
-            'line',
-          ),
-        ),
-      )}
-    </div>
-  ) : (
-    empty('All balances are up to date.')
-  )
+  return taskSummary(true)
 }
-function confirmCurrent(id) {
+export function confirmCurrent(id) {
   const a = A[id]
   show(
     'Review balance',

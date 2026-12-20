@@ -58,3 +58,19 @@ Widgets in `src/frontend/src/ui` return JSX and pass callbacks to controls. Reac
 - `goals` stores the target, nullable tracking document and optimistic revision. An unconfigured goal uses the existing metric or holding fallback. Constellations remain separate.
 - `users` identifies the local owner. `user_settings` stores display preferences and annotations. Scheduled tasks and alerts support background jobs and notification history.
 - Existing holding identities retain their IDs and revisions. Merged tracking rows retain deletion markers in `lumen_records` so future transfers cannot recreate obsolete rows. Portable snapshots use version 2 and accept version 1 on restore.
+
+### Tasks
+
+The React Tasks page, Overview and notification panel use the same dashboard snapshot.
+Account reviews derive from the last check and reminder interval. Open statements use
+the existing linked-payment replay. Neither generates extra database rows.
+Recording a financial action always uses the normal transaction form.
+
+The client computes the next occurrence and seven-day totals in `src/frontend/src/core/tasks.ts`.
+A `save_task` dashboard command commits a completed or skipped occurrence and its
+successor in one transaction. The original calendar day survives shorter months.
+The same dashboard transport handles `delete_task` and reads in Docker and Tauri.
+Task dates are calendar dates stored at midnight in the existing due-date column.
+The legacy scheduler advances only rows without task details. Editing or completing
+an older task in the dashboard adopts the new occurrence model. Snapshot restore
+accepts older rows without details and translates source and destination account keys.

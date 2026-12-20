@@ -12,13 +12,13 @@ from app.models.crypto import CryptoHistory
 from app.models.equity import EquityHistory
 from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as K
-from app.models.scheduled_task import ScheduledTask
 from app.models.setting import UserSettings
 from app.models.transaction import TradeType
 from app.services import constellations, goal_tracking
 from app.services.books import history_for, today, trade_amount
 from app.services.intraday import intraday
 from app.services.portfolio import CASH, MARKETS, positions
+from app.services.tasks import rows as task_rows
 
 
 def can_classify(t, item):
@@ -253,12 +253,7 @@ def snapshot(db):
             prices[s].append([stamp(dt), price])
             latest = max(latest or dt, dt)
     goals = goal_tracking.rows(db, CURRENT_USER_ID, groups_by_key)
-    tasks = [
-        [t.title, (t.next_due.date() - today()).days, t.completed, t.id]
-        for t in db.query(ScheduledTask)
-        .filter_by(user_id=CURRENT_USER_ID)
-        .order_by(ScheduledTask.next_due)
-    ]
+    tasks = list(task_rows(db, groups_by_key))
     return dict(
         accounts=accounts,
         events=events,
