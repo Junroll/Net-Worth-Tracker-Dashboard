@@ -7,7 +7,7 @@ from app.local import CURRENT_USER_ID, ensure_owner
 from app.services import tasks
 
 from ..database import get_db
-from ..models.account import Account
+from ..models.account import Account, inferred_type
 from ..models.ledger import LedgerItem
 from ..schemas.account import AccountCreate, AccountResponse, AccountUpdate
 
@@ -32,7 +32,11 @@ def create_account(account: AccountCreate, db: Session = Depends(get_db)):
     if existing:
         return existing
 
-    db_account = Account(name=account.name, user_id=CURRENT_USER_ID)
+    db_account = Account(
+        name=account.name,
+        user_id=CURRENT_USER_ID,
+        account_type=inferred_type(account.name, True, None),
+    )
     db.add(db_account)
     db.commit()
     db.refresh(db_account)
@@ -76,7 +80,12 @@ def delete_account(account_id: int, db: Session = Depends(get_db)):
         raise HTTPException(409, "Delete this balance through the dashboard.")
     tasks.guard_removal(db, f"a{account_id}")
     for item in items:
-        item.account = Account(user_id=CURRENT_USER_ID, name=item.name, portfolio=False)
+        item.account = Account(
+            user_id=CURRENT_USER_ID,
+            name=item.name,
+            portfolio=False,
+            account_type=inferred_type(item.name, False, item.category, item.is_liability),
+        )
     db.delete(db_account)
     db.commit()
     return None

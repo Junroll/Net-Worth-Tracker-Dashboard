@@ -8,13 +8,13 @@ function fixture(storage = new Map()) {
   const ctx = vm.createContext({
     URLSearchParams, AbortSignal,
     localStorage: { getItem:k=>storage.get(k), setItem:(k,v)=>storage.set(k,v) },
-    fetch: async url => {
-      requests.push(url)
-      const quote = new URL(url).searchParams.get('quotes')
-      const rows = [100,90].map((rate,i) => ({
-        date:'2026-12-0'+(i+1), base:'USD', quote, rate:quote==='EUR' ? 0.9 : rate,
-      }))
-      return {ok:true,json:async()=>rows}
+    localRequest: async (path, {code}) => {
+      assert.equal(path,'/api/dashboard/rates')
+      if (!storage.has(code)) {
+        requests.push(code)
+        storage.set(code,{'2026-12-01':100,'2026-12-02':code==='EUR'?0.9:90})
+      }
+      return {ok:true,json:async()=>({ok:true,rates:storage.get(code)})}
     },
   })
   const run = code => vm.runInContext(code, ctx)

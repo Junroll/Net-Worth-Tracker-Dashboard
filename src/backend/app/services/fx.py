@@ -1,0 +1,90 @@
+"""Daily USD quotes. Never send balances or account identifiers to the provider."""
+
+import logging
+from datetime import date, timedelta
+
+import httpx
+from pydantic import BaseModel, Field, PositiveFloat
+from sqlalchemy.dialects.sqlite import insert
+
+from app.models.fx import Rate
+from app.models.ledger import LedgerItem
+from app.services.books import today
+
+
+class RateQuery(BaseModel):
+    model_config = {"allow_inf_nan": False}
+    code: str = Field(pattern="^[A-Z]{3}$")
+    start: date = Field(ge=date(1900, 1, 1))
+    legacy: dict[date, PositiveFloat] = Field(default_factory=dict, max_length=50000)
+    force: bool = False
+    import_only: bool = False
+
+
+def save(db, code, rows, legacy=False):
+    if not rows:
+        return
+    stmt = insert(Rate)
+    stmt = (
+        stmt.on_conflict_do_nothing()
+        if legacy
+        else stmt.on_conflict_do_update(
+            index_elements=["currency", "date"],
+            set_={"rate": stmt.excluded.rate},
+            where=Rate.rate != stmt.excluded.rate,
+        )
+    )
+    db.execute(stmt, [dict(currency=code, date=d, rate=r) for d, r in rows.items()])
+    db.commit()
+
+
+def rates(db, q):
+    end = today()
+    save(db, q.code, {d: r for d, r in q.legacy.items() if d <= end}, True)
+    if q.import_only or q.code == "USD":
+        return {"rates": {}, "ok": True}
+    rows = dict(db.query(Rate.date, Rate.rate).filter_by(currency=q.code).all())
+    start = min(q.start, end)
+    cursor = start - timedelta(days=7)
+    if rows and min(rows) <= start and not q.force:
+        if max(rows) >= end:
+            return {"rates": rows, "ok": True}
+        cursor = max(rows) - timedelta(days=7)
+    try:
+        while cursor <= end:
+            last = min(cursor + timedelta(days=3650), end)
+            response = httpx.get(
+                "https://api.frankfurter.dev/v2/rates",
+                params={
+                    "base": "USD",
+                    "quotes": q.code,
+                    "from": cursor.isoformat(),
+                    "to": last.isoformat(),
+                },
+                timeout=8,
+            )
+            response.raise_for_status()
+            batch = {}
+            for item in response.json():
+                if item["base"] == "USD" and item["quote"] == q.code:
+                    day = date.fromisoformat(item["date"])
+                    value = float(item["rate"])
+                    if cursor <= day <= last and 0 < value < float("inf"):
+                        batch[day] = value
+            save(db, q.code, batch)
+            rows.update(batch)
+            cursor = last + timedelta(days=1)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        logging.warning("Using saved exchange rates for %s", q.code)
+        return {"rates": rows, "ok": False}
+    return {"rates": rows, "ok": bool(rows)}
+
+
+def refresh_fx(db):
+    starts = {}
+    for attrs, created in db.query(LedgerItem.attributes, LedgerItem.created_at):
+        code = (attrs or {}).get("currency", "USD")
+        if code != "USD":
+            starts[code] = min(starts.get(code, today()), created.date() if created else today())
+    for code, start in starts.items():
+        rates(db, RateQuery(code=code, start=start))

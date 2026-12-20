@@ -1002,3 +1002,15 @@ def test_fx_goal_uses_usd_and_legacy_totals_do_not_sum_different_units(api):
     assert client.post(dashboard + "/goals", json=confirm).status_code == 409
     assert client.post(dashboard + "/goals", json={**confirm, "rates": {"INR": 90}}).status_code == 409
     assert client.post(dashboard + "/goals", json={**confirm, "rates": {"INR": 45}}).is_success
+
+
+def test_fx_import_never_overwrites_existing_rates(api):
+    from app.services.books import today
+
+    client, _ = api
+    d = today().isoformat()
+    for value in (90, 100):
+        response = client.post(
+            "/api/dashboard/rates", json={"code": "INR", "start": d, "legacy": {d: value}}
+        )
+        assert response.json() == {"rates": {d: 90}, "ok": True}

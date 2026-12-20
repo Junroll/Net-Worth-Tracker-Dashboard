@@ -33,12 +33,21 @@ def run_all_heartbeats():
         advance_completed_tasks(db)
 
 
+def startup_refresh():
+    from .database import SessionLocal
+    from .services.fx import refresh_fx
+
+    with SessionLocal() as db:
+        refresh_fx(db)
+    refresh_markets(heartbeat=False)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     initialize(engine)
 
     # Run gap fill in background thread so it doesn't block startup
-    threading.Thread(target=refresh_markets, kwargs={"heartbeat": False}, daemon=True).start()
+    threading.Thread(target=startup_refresh, daemon=True).start()
 
     # Start scheduler
     scheduler = BackgroundScheduler()

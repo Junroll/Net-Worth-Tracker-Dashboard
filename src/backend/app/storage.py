@@ -11,6 +11,7 @@ from .models import (  # noqa: F401
     constellation,
     crypto,
     equity,
+    fx,
     goal,
     ledger,
     scheduled_task,
@@ -18,7 +19,7 @@ from .models import (  # noqa: F401
     transaction,
     user,
 )
-from .models.account import LEGACY_INVESTMENT_TYPES
+from .models.account import LEGACY_INVESTMENT_TYPES, backfill_types
 from .services.change_tracking import install_change_tracking
 
 
@@ -52,3 +53,4 @@ def initialize(engine):
             "UPDATE accounts SET account_type = ? WHERE portfolio = 1 AND account_type = ?",
             [(new, old) for old, new in LEGACY_INVESTMENT_TYPES.items()],
         )
+        backfill_types(connection.exec_driver_sql)

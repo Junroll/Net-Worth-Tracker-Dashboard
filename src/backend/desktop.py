@@ -15,7 +15,12 @@ async def dispatch(client, message):
         url.scheme
         or url.netloc
         or url.path
-        not in {"/api/dashboard", "/api/dashboard/goals", "/api/dashboard/constellations"}
+        not in {
+            "/api/dashboard",
+            "/api/dashboard/goals",
+            "/api/dashboard/rates",
+            "/api/dashboard/constellations",
+        }
     ):
         return {"status": 404, "body": ""}
     payload = message.get("payload")

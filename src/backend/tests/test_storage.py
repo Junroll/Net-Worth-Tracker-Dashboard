@@ -186,14 +186,16 @@ def test_tasks_upgrade_preserves_rows_and_translates_transfer_links(source_path,
         row = db.execute("SELECT title,details,asset_id FROM scheduled_tasks").fetchone()
         assert row == ("Existing", None, 3)
         with db:
-            db.execute("UPDATE scheduled_tasks SET details=?",
-                       (json.dumps({"account": "a7", "other": "i12"}),))
+            db.execute(
+                "UPDATE scheduled_tasks SET details=?",
+                (json.dumps({"account": "a7", "other": "i12"}),),
+            )
         snapshot = export_snapshot(db)
     target = tmp_path / "restore.db"
     setup_database(target)
     with closing(sqlite3.connect(target)) as db:
         restore_snapshot(db, snapshot)
-        details, = db.execute("SELECT details FROM scheduled_tasks").fetchone()
+        (details,) = db.execute("SELECT details FROM scheduled_tasks").fetchone()
         assert json.loads(details) == {"account": "a1", "other": "i2"}
 
 
@@ -229,3 +231,23 @@ def test_portfolio_type_upgrade_preserves_history(source_path, legacy, expected)
     setup_database(source_path)
     with closing(sqlite3.connect(source_path)) as db:
         assert revisions == db.execute("SELECT * FROM lumen_records ORDER BY record_id").fetchall()
+
+
+def test_fx_round_trip_and_legacy_classification(source_path, tmp_path):
+    from app.services.portable import export_snapshot, restore_snapshot
+
+    with closing(sqlite3.connect(source_path)) as db, db:
+        db.execute("UPDATE accounts SET name='ROTH IRA',account_type=NULL WHERE id=7")
+        db.execute("INSERT INTO exchange_rate_history VALUES ('INR','2026-01-01',90)")
+    setup_database(source_path)
+    with closing(sqlite3.connect(source_path)) as db:
+        assert db.execute("SELECT account_type FROM accounts ORDER BY id").fetchall() == [
+            ("Retirement",),
+            ("Savings",),
+        ]
+        snap = export_snapshot(db)
+    target = tmp_path / "restored.db"
+    setup_database(target)
+    with closing(sqlite3.connect(target)) as db:
+        restore_snapshot(db, snap)
+        assert export_snapshot(db)["fx"] == [["INR", "2026-01-01", 90]]

@@ -11,6 +11,7 @@ from app.database import get_db
 from app.schemas.dashboard import Command
 from app.services import constellations, dashboard_commands, goal_tracking
 from app.services.dashboard import quote_version, snapshot
+from app.services.fx import RateQuery, rates
 
 router = APIRouter()
 
@@ -55,3 +56,8 @@ def update_map(c: constellations.MapCommand, db: Session = Depends(get_db)):
             return dashboard_commands.change_map(db, c)
     except (IntegrityError, StaleDataError) as exc:
         raise HTTPException(409, "Map changed. Reload and retry.") from exc
+
+
+@router.post("/rates")
+def exchange_rates(q: RateQuery, db: Session = Depends(get_db)):
+    return rates(db, q)

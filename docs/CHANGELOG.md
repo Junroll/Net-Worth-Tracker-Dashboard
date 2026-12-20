@@ -13,6 +13,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.4.1] - 2026-12-20
+
+- Backfill account types, store daily Frankfurter rates in SQLite and include them in portable snapshots.
+
 ## [3.4.0] - 2026-12-20
 
 - Choose a currency for new cash, debt and asset accounts. Existing accounts retain USD.

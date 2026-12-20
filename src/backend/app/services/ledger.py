@@ -3,7 +3,7 @@
 from fastapi import HTTPException
 
 from app.local import CURRENT_USER_ID
-from app.models.account import Account
+from app.models.account import Account, inferred_type
 from app.models.ledger import LedgerItem
 from app.models.transaction import TradeType, Transaction
 from app.services import market_data, tasks
@@ -19,9 +19,14 @@ from app.services.transactions import (
 )
 
 
-def owner_account(db, parent_id, name):
+def owner_account(db, parent_id, name, category, liability):
     if parent_id is None:
-        return Account(user_id=CURRENT_USER_ID, name=name, portfolio=False)
+        return Account(
+            user_id=CURRENT_USER_ID,
+            name=name,
+            portfolio=False,
+            account_type=inferred_type(name, False, category, liability),
+        )
     account = db.get(Account, parent_id)
     if not account or account.user_id != CURRENT_USER_ID or not account.portfolio:
         raise HTTPException(422, "Choose an existing investment account")
@@ -41,7 +46,9 @@ def create_ledger_item(db, item, background_tasks):
         if not attrs["ticker"]:
             raise HTTPException(422, "A symbol is required")
     db_item = LedgerItem(
-        account=owner_account(db, attrs.pop("account_id", None), item.name),
+        account=owner_account(
+            db, attrs.pop("account_id", None), item.name, category, item.is_liability
+        ),
         user_id=CURRENT_USER_ID,
         name=item.name,
         category=category,
@@ -82,7 +89,7 @@ def update_ledger_item(db, item_id, item_update):
         if parent_id != item.account_id:
             tasks.guard_removal(db, f"i{item_id}", holding_id=item_id)
             old = item.account
-            item.account = owner_account(db, parent_id, item.name)
+            item.account = owner_account(db, parent_id, item.name, item.category, item.is_liability)
             if not old.portfolio:
                 db.delete(old)
     if "name" in changes and not item.account.portfolio:

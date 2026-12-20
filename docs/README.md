@@ -39,7 +39,7 @@ Open Profile → Settings to preview regional formats, set the landing page, lim
 
 Select a display currency in Settings and save to change how Lumen reports totals. Each cash, debt or asset account keeps the currency chosen at creation. Existing accounts, investment and crypto portfolios, and goal targets use USD. Enter transactions in the account currency. For transfers between currencies, check the suggested amount against the amount actually received and adjust it before saving. Later rate changes leave both recorded amounts intact.
 
-Lumen requests daily reference rates from [Frankfurter](https://frankfurter.dev/) using currency codes and date ranges. Requests omit balances and transaction amounts. Lumen caches rates locally and uses the latest available rate on or before the valuation date, up to seven days earlier. Without a suitable rate, converted figures are unavailable. Historical reports use the rate for each valuation date and may differ from the rate your bank applied.
+Lumen requests daily reference rates from [Frankfurter](https://frankfurter.dev/) using currency codes and date ranges. Requests omit balances and transaction amounts. Lumen stores rates in SQLite and includes them in portable snapshots. It uses the latest available rate on or before the valuation date, up to seven days earlier. Without a suitable rate, converted figures are unavailable. Historical reports use the rate for each valuation date and may differ from the rate your bank applied.
 
 Lumen 3.2.0 groups IRA and 401(k) portfolios under Retirement and 529 plans under Education. It preserves account names, holdings and history. Institution suggestions come from saved accounts, including archived accounts. Enter a new name or leave the field blank.
 

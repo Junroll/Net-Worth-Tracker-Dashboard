@@ -132,7 +132,16 @@ def export_snapshot(db):
                 result.append({"entity": entity, "id": uid, "revision": revision})
         if len(records) != len(result):
             raise ValueError("Unknown tracked entity")
-        return {"version": VERSION, "records": result}
+        return {
+            "version": VERSION,
+            "records": result,
+            "fx": [
+                list(r)
+                for r in db.execute(
+                    "SELECT currency,date,rate FROM exchange_rate_history ORDER BY currency,date"
+                )
+            ],
+        }
 
 
 def upgrade_v1(snapshot):
@@ -261,5 +270,15 @@ def restore_snapshot(db, snapshot):
                 )
                 if changed.rowcount != 1:
                     raise ValueError("Missing record tracking")
+        for code, day, rate in snapshot.get("fx", []):
+            from datetime import date
+
+            if (
+                not re.fullmatch("[A-Z]{3}", code)
+                or not 0 < rate < float("inf")
+                or date.fromisoformat(day).isoformat() != day
+            ):
+                raise ValueError("Invalid exchange rate")
+            db.execute("INSERT INTO exchange_rate_history VALUES(?,?,?)", (code, day, rate))
         if db.execute("PRAGMA foreign_key_check").fetchone():
             raise ValueError("Invalid restored links")
