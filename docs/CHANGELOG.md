@@ -11,13 +11,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
-## [Unreleased]
+## [3.1.0] - 2026-12-20
 
 - Add Tasks with list and calendar views, recurring schedules, completion history, reusable templates, subtasks, priorities and custom categories. Linked actions open existing transaction forms for confirmation.
 - Show automatic account reviews separately from personal tasks. Open card statements reflect linked partial payments and reversals. Add actionable notifications and a pending indicator.
 - Keep Goals and its Constellations expansion on the mobile bar, move Activity and Tasks into More, and make Quick Add toggle on a second press.
 - Upgrade existing task rows in place. Preserve account references in portable snapshots and verify task persistence when restarting the desktop ledger.
 - Prevent simultaneous completions from creating duplicate reminders and protect task links when older ledger routes move or delete accounts.
+- Open the correct security from both the holding row and ticker in Investments. Repair saved links containing an extra `null` account segment and preserve account-specific navigation.
 
 ## [3.0.0-alpha.6.2] - 2026-12-19
 

@@ -49,3 +49,43 @@ test('goal editor only checks the saved account or bucket links', () => {
   assert.equal(selected.length, 1)
   assert.match(selected[0], /value="a1:2"/)
 })
+
+test('holding rows and ticker buttons open the security in the correct context', () => {
+  const location = { hash: '' }
+  const context = vm.createContext({
+    ...renderer, location,
+    window: { scrollTo() {} },
+    document: { querySelector: () => null },
+    history: { replaceState(_, __, url) { location.hash = url } },
+    matchMedia: () => ({ matches: false }),
+    watchSession() {}, resetHistory() {},
+  })
+  const run = (source) => vm.runInContext(source, context)
+  for (const name of ['model', 'app', 'views']) run(sourceFor(name))
+  run(`
+    db = { quotes: { VOO: 600 } }
+    A = [{id: 0, key: 'a7'}]
+    dismissDialog = render = () => {}
+    const row = {s: 'VOO', units: 1, price: 600, value: 600, gain: 100, basis: 500, ids: [0]}
+    const daily = {value: 600, gains: new Map([['VOO', 1]])}
+  `)
+  function find(node, type) {
+    if (node?.type === type) return node
+    return renderer.React.Children.toArray(node?.props?.children)
+      .map(child => find(child, type)).find(Boolean)
+  }
+  for (const [path, account] of [['#Investments', 'null'], ['#Accounts/a7', 'A[0]']]) {
+    for (const type of ['tr', 'button']) {
+      location.hash = path
+      run('route()')
+      const table = run(`holdings([row], ${account}, 'investments', daily)`)
+      const tr = find(find(table, 'tbody'), 'tr')
+      find(tr, type).props.onClick({ stopPropagation() {} })
+      assert.equal(location.hash, path + '/VOO')
+      assert.equal(run('route(); ticker'), 'VOO')
+    }
+  }
+  location.hash = '#Investments/null/VOO'
+  assert.equal(run('route(); ticker'), 'VOO')
+  assert.equal(location.hash, '#Investments/VOO')
+})

@@ -616,14 +616,14 @@ function holdings(rows, a, kind = '', daily = null) {
               rows.map((h) => (
                 <tr
                   onClick={() => {
-                    nav(page, a ? a.id : 'null', h.s)
+                    nav(page, a?.id, h.s)
                   }}
                 >
                   <td>
                     <div className="symbolRow">
                       {act(h.s, (event) => {
                         event.stopPropagation()
-                        nav(page, a ? a.id : 'null', h.s)
+                        nav(page, a?.id, h.s)
                       })}
                     </div>
                     <small>

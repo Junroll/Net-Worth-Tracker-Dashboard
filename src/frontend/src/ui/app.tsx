@@ -450,7 +450,11 @@ function title() {
   )
 }
 function route() {
-  const [p, id, sym] = location.hash.slice(1).split('/')
+  const [p, key, sym] = location.hash.slice(1).split('/')
+  // Repair links saved when aggregate holdings emitted a literal null account.
+  const legacy = p === 'Investments' && key === 'null' && sym && Object.hasOwn(db.quotes, sym)
+  const id = legacy ? sym : key
+  if (legacy) history.replaceState(null, '', '#Investments/' + sym)
   const entering = page !== 2
   page = pages.indexOf(p)
   if (page < 0) {
