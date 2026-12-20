@@ -40,6 +40,13 @@ def startup_refresh():
     with SessionLocal() as db:
         refresh_fx(db)
     refresh_markets(heartbeat=False)
+    from datetime import UTC, datetime
+
+    from .services.intervals import prune
+
+    with SessionLocal() as db:
+        prune(db, datetime.now(UTC))
+        db.commit()
 
 
 @asynccontextmanager
@@ -52,6 +59,7 @@ async def lifespan(app: FastAPI):
     # Start scheduler
     scheduler = BackgroundScheduler()
     scheduler.add_job(run_all_heartbeats, "cron", minute="*/5")
+    scheduler.add_job(startup_refresh, "cron", hour=1, minute=5, timezone="America/New_York")
     scheduler.start()
 
     try:

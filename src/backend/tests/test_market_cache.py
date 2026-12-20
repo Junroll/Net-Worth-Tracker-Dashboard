@@ -58,9 +58,9 @@ def test_no_heartbeat_can_hide_missing_daily_data():
             refresh_quotes(
                 session, Kind.EQUITY, ["ABC", "ABC"], heartbeat=heartbeat, provider=Fake()
             )
-        assert [i for _, i, _ in calls] == ["1m", "5m", "1d", "5m", "1d"]
+        assert [i for _, i, _ in calls] == ["5m", "1h", "5m", "1d", "1h", "5m", "1d"]
         assert all(symbols == ["ABC"] for symbols, _, _ in calls)
-        assert calls[2][2]["start"] < calls[4][2]["start"] == date(2026, 5, 1)
+        assert calls[3][2]["start"] < calls[6][2]["start"] == date(2026, 4, 24)
         assert session.query(EquityHistory).count() == 3
 
 
@@ -74,9 +74,9 @@ def test_local_crypto_maps_provider_symbol_and_skips_missing_columns(monkeypatch
         )
 
     monkeypatch.setattr("app.services.market_provider.yf.download", download)
-    rows = YahooLocal().history(Kind.CRYPTO, ["BTC", "ETH"], "1m")
-    assert len(rows) == 1
-    assert (rows[0].ticker, rows[0].close, rows[0].timestamp.minute) == ("BTC", 11, 1)
+    rows = YahooLocal().history(Kind.CRYPTO, ["BTC", "ETH"], "5m")
+    assert len(rows) == 2
+    assert (rows[-1].ticker, rows[-1].close, rows[-1].timestamp.minute) == ("BTC", 11, 1)
 
 
 def test_both_markets_run_at_startup_and_on_heartbeat(monkeypatch):
@@ -116,3 +116,26 @@ def test_backfill_uses_local_provider_and_separate_session(monkeypatch):
         market_data.backfill_symbol(kind, symbol)
         assert calls[-2:] == [(kind, [symbol.upper()], "5m"), (kind, [symbol.upper()], "1d")]
     engine.dispose()
+
+
+def test_hourly_alignment_and_retention():
+    from dataclasses import replace
+    from datetime import timedelta
+
+    from app.models.crypto import CryptoHistory
+    from app.services.intervals import hourly, prune
+
+    engine = create_engine("sqlite://")
+    for model in (EquityHistory, CryptoHistory):
+        model.__table__.create(engine)
+    end = datetime(2026, 5, 1, 14, 30, tzinfo=UTC)
+    bar = replace(quote(13, "5m"), timestamp=end - timedelta(minutes=5))
+    assert not list(hourly(Kind.EQUITY, [bar], bar.timestamp))
+    (hour,) = hourly(Kind.EQUITY, [bar], end)
+    assert hour.timestamp == end - timedelta(hours=1)
+    with Session(engine) as db:
+        store_quotes(db, Kind.EQUITY, [bar, hour, quote(12)])
+        prune(db, end + timedelta(days=6))
+        assert {r.interval for r in db.query(EquityHistory)} == {"1d", "1h"}
+        prune(db, end + timedelta(days=31))
+        assert db.query(EquityHistory).one().interval == "1d"

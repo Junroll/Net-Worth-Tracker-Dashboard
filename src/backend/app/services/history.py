@@ -10,7 +10,7 @@ from app.models.equity import EquityHistory
 from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as Kind
 from app.services.books import EASTERN, ZERO, decimal, history_for, money, replay, signed, today
-from app.services.intraday import intraday
+from app.services.intraday import intraday, weekly
 from app.services.portfolio import CASH, MARKETS, latest_prices, positions
 
 DAYS = {"1D": 1, "1W": 7, "1M": 30, "6M": 180, "1Y": 365, "5Y": 1825, "15Y": 5475}
@@ -35,9 +35,11 @@ def quotes(db, model, symbols, period):
     now = datetime.now(EASTERN)
     start = datetime.combine(first_day(period), time.min, EASTERN)
     end = now
-    if period == "1D":
+    if period in ("1D", "1W"):
         kind = Kind.EQUITY if model is EquityHistory else Kind.CRYPTO
-        window = intraday(db, kind, symbols, now.astimezone(timezone.utc))
+        window = (intraday if period == "1D" else weekly)(
+            db, kind, symbols, now.astimezone(timezone.utc)
+        )
         if not window:
             return {}
         return {
@@ -51,12 +53,13 @@ def quotes(db, model, symbols, period):
         db.query(model.ticker, model.date, model.close_price)
         .filter(
             model.ticker.in_(symbols),
+            (model.interval == "1d") | model.interval.is_(None),
             model.date >= start.astimezone(timezone.utc),
             model.date <= end.astimezone(timezone.utc),
         )
         .order_by(model.date, model.id)
     )
-    interval = {"1W": "%Y%m%d%H", "5Y": "%G%V", "15Y": "%Y%m"}.get(period, "%Y%m%d")
+    interval = {"5Y": "%G%V", "15Y": "%Y%m"}.get(period, "%Y%m%d")
     buckets = defaultdict(dict)
     for ticker, stamp, price in rows:
         local = eastern(stamp)

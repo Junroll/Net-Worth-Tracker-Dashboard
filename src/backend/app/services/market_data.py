@@ -10,6 +10,7 @@ from app.database import SessionLocal
 from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as Kind
 from app.services.books import EASTERN
+from app.services.intervals import hour_bounds, hourly
 from app.services.market_provider import MarketProvider, Quote, YahooLocal
 from app.services.portfolio import MARKETS, reconcile
 
@@ -25,6 +26,7 @@ def store_quotes(db, kind, quotes: list[Quote]):
     stmt = insert(model)
     stmt = stmt.on_conflict_do_update(
         index_elements=["ticker", "date", "interval", "provider", "adjustment", "currency"],
+        where=(model.close_price != stmt.excluded.close_price),
         set_={"close_price": stmt.excluded.close_price, "trading_date": stmt.excluded.trading_date},
     )
     db.execute(
@@ -59,11 +61,16 @@ def refresh_quotes(db, kind, symbols, *, heartbeat=False, provider: MarketProvid
         except Exception:
             log.exception("Market provider unavailable for %s %s", kind, interval)
             return
+        now = datetime.now(UTC)
+        if interval == "1h":
+            quotes = [q for q in quotes if hour_bounds(kind, q.timestamp)[1] <= now]
         store_quotes(db, kind, quotes)
+        if interval == "5m":
+            store_quotes(db, kind, list(hourly(kind, quotes, now)))
         db.commit()
 
     if heartbeat:
-        fetch(symbols, "1m")
+        fetch(symbols, "5m")
         return
 
     # Query before inserting intraday rows. A heartbeat must never hide a missing daily bar.
@@ -75,10 +82,11 @@ def refresh_quotes(db, kind, symbols, *, heartbeat=False, provider: MarketProvid
     )
     today = datetime.now(EASTERN).date()
     baseline = today - timedelta(days=365 * 15)
-    fetch(symbols, "5m")
+    fetch(symbols, "1h", start=today - timedelta(days=30), end=today + timedelta(days=1))
+    fetch(symbols, "5m", start=today - timedelta(days=5), end=today + timedelta(days=1))
     for batch, start in (
         ([s for s in symbols if s not in last], baseline),
-        ([s for s in symbols if s in last], max(baseline, min(last.values(), default=today))),
+        ([s for s in symbols if s in last], min(last.values(), default=today) - timedelta(days=7)),
     ):
         if batch:
             fetch(batch, "1d", start=start, end=today + timedelta(days=1))

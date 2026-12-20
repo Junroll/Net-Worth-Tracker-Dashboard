@@ -27,25 +27,25 @@ def intraday(db, kind, symbols, now):
     model = MARKETS[kind]
     start, end = now - timedelta(hours=24), now
     # Find the latest observed session, including before the bell and over weekends.
-    bounds = [model.date <= now]
+    bounds = [model.date <= now, (model.interval == "5m") | (model.interval.is_(None))]
     if crypto:
         bounds.append(model.date >= start)
     else:
         # Daily baseline entries are outside the possible UTC trading hours.
         bounds.append(func.strftime("%H:%M", model.date).between("13:30", "21:00"))
     quotes = (
-        db.query(model.ticker, model.date, model.close_price)
+        db.query(model.ticker, model.date, model.close_price, model.interval)
         .filter(model.ticker.in_(symbols), *bounds)
         .order_by(model.date.desc(), model.id.desc())
         .yield_per(512)
     )
     session = None
     prices = {}
-    for ticker, stamp, price in quotes:
+    for ticker, stamp, price, interval in quotes:
         dt = stamp.replace(tzinfo=UTC)
         if crypto:
             # Legacy daily crypto closes share the 00:00 UTC slot with intraday bars.
-            if dt.time() == time.min:
+            if interval is None and dt.time() == time.min:
                 continue
         else:
             local = dt.astimezone(EASTERN)
@@ -67,3 +67,26 @@ def intraday(db, kind, symbols, now):
     for points in prices.values():
         points.reverse()
     return dict(start=millis(start), end=millis(end), prices=prices)
+
+
+def weekly(db, kind, symbols, now):
+    from app.services.intervals import hour_bounds
+
+    model = MARKETS[kind]
+    start = now - timedelta(days=7)
+    rows = (
+        db.query(model.ticker, model.date, model.close_price)
+        .filter(
+            model.ticker.in_(symbols),
+            model.interval == "1h",
+            model.date >= start - timedelta(hours=1),
+            model.date <= now,
+        )
+        .order_by(model.date, model.id)
+    )
+    prices = {}
+    for ticker, stamp, price in rows:
+        end = hour_bounds(kind, stamp.replace(tzinfo=UTC))[1]
+        if start <= end <= now:
+            prices.setdefault(ticker, []).append([millis(end), price])
+    return dict(start=millis(start), end=millis(now), prices=prices)

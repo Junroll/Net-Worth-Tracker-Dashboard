@@ -16,7 +16,7 @@ from app.models.setting import UserSettings
 from app.models.transaction import TradeType
 from app.services import constellations, goal_tracking
 from app.services.books import history_for, today, trade_amount
-from app.services.intraday import intraday
+from app.services.intraday import intraday, weekly
 from app.services.portfolio import CASH, MARKETS, positions
 from app.services.tasks import rows as task_rows
 
@@ -109,7 +109,7 @@ def quote_series(db, kind, tickers):
         func.row_number()
         .over(
             partition_by=(model.ticker, func.date(model.date)),
-            order_by=(model.date.desc(), model.id.desc()),
+            order_by=((model.interval == "1d").desc(), model.date.desc(), model.id.desc()),
         )
         .label("rank")
     )
@@ -254,6 +254,9 @@ def snapshot(db):
     now = datetime.now(UTC)
     for kind, tickers in symbols.items():
         windows["crypto" if kind == K.CRYPTO else "investments"] = intraday(db, kind, tickers, now)
+        windows["cryptoWeek" if kind == K.CRYPTO else "investmentsWeek"] = weekly(
+            db, kind, tickers, now
+        )
         for s, dt, price in quote_series(db, kind, tickers):
             prices[s].append([stamp(dt), price])
             latest = max(latest or dt, dt)

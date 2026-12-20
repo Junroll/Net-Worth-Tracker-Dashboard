@@ -164,19 +164,31 @@ function chartBounds(low, high, bank) {
   }
   return [low, high]
 }
+// Keep exact calendar boundaries, the opening point and the live endpoint.
+function chartFractions(range, span) {
+  const points = [0]
+  for (let d = span - 1; d > 0; d--) {
+    if (range === 6 && new Date(ago(d)).getUTCDay() !== 0) continue
+    if (range === 7 && new Date(ago(d - 1)).getUTCDate() !== 1) continue
+    points.push(1 - d / span)
+  }
+  points.push(1)
+  return points
+}
 function draw(root = document, kRange = period, at = seriesAt, series = null, kind = '') {
   const find = (selector) => root.querySelector(selector)
   const p = find('.plot')
   const dateLabel = (t, year = false) =>
     regionalDate(new Date(ago(Math.round((1 - t) * days[kRange]))), display, year)
-  const count = Math.min(days[kRange], 240)
+  const fractions = chartFractions(kRange, days[kRange])
+  const count = fractions.length - 1
   const a =
     series?.values ??
     Array.from(
       {
         length: count + 1,
       },
-      (_, i) => at(i / count),
+      (_, i) => at(fractions[i]),
     )
   if (a.some(v => !Number.isFinite(v))) {
     find('.number').textContent = chartMoney(a.at(-1))
@@ -185,9 +197,9 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
     return
   }
   const n = a.length - 1,
-    xs = series?.x
-  const baseline = series ? series.daily.baseline : a[0]
-  const showClose = series && kind === 'investments' && baseline !== null
+    xs = series?.x ?? fractions
+  const baseline = series?.daily ? series.daily.baseline : a[0]
+  const showClose = series?.daily && kind === 'investments' && baseline !== null
   let low = Math.min(...a),
     high = Math.max(...a)
   if (showClose) {
@@ -197,7 +209,7 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
   let overlays = []
   if (!page && selected < 0)
     for (const kind of extras) {
-      let values = a.map((_, i) => totalAt(Math.round((1 - i / n) * days[kRange]), kind))
+      let values = a.map((_, i) => totalAt(Math.round((1 - fractions[i]) * days[kRange]), kind))
       overlays.push([kind, values])
       low = Math.min(low, ...values)
       high = Math.max(high, ...values)
@@ -281,7 +293,7 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
         {sequence(
           overlays.map(([kind, v]) => (
             <path
-              d={pathFor(v, 300, 1100, lo, hi)}
+              d={pathFor(v, 300, 1100, lo, hi, xs)}
               fill="none"
               stroke={kind === 'Assets' ? '#63dbb4' : '#fb8290'}
               strokeWidth="1.8"
@@ -303,7 +315,7 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
       <div className="point"></div>
       <div className="tip"></div>
       <div className="dates">
-        {series
+        {series && kRange === 0
           ? intradayLabels(series, kind)
           : sequence(
               Array.from(
@@ -320,7 +332,7 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
       </div>
     </>,
   )
-  p.classList.toggle('intraday', !!series)
+  p.classList.toggle('intraday', !!series && kRange === 0)
   let index = n
   function set(k) {
     index = Math.min(n, Math.max(0, k))
@@ -362,7 +374,7 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
             )}
           </b>{' '}
           <span>
-            {series
+            {series && kRange === 0
               ? kind === 'crypto'
                 ? 'past 24 hours · ET'
                 : easternDay.format(series.start) + ' · vs. previous close'
@@ -387,7 +399,7 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
     find('.tip').style.cssText = `left:clamp(50px,${x}%,100% - 50px);opacity:${index === n ? 0 : 1}`
     find('.tip').style.left = overlays.length ? '50%' : find('.tip').style.left
     find('.tip').textContent =
-      (series ? quoteTime(series.times[index]) : dateLabel(index / n, true)) +
+      (series ? quoteTime(series.times[index]) : dateLabel(fractions[index], true)) +
       overlays.map(([kind, v]) => ' · ' + kind + ' ' + chartMoney(v[index], 0)).join('')
   }
   p.onpointermove = p.onpointerdown = (e) => {

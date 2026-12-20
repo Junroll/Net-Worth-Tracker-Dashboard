@@ -13,7 +13,7 @@ import yfinance as yf
 from app.models.ledger import LedgerItemType as Kind
 from app.services.books import EASTERN
 
-Interval = Literal["1m", "5m", "1d"]
+Interval = Literal["1h", "5m", "1d"]
 
 
 @dataclass(frozen=True)
@@ -50,8 +50,8 @@ class YahooLocal:
         names = {s.upper() + ("-USD" if crypto else ""): s for s in symbols}
         window = (
             dict(start=start.isoformat(), end=end.isoformat())
-            if interval == "1d"
-            else dict(period="5d" if interval == "5m" else "1d")
+            if start is not None
+            else dict(period="1d")
         )
         for attempt in range(3):
             try:
@@ -81,8 +81,6 @@ class YahooLocal:
             else:
                 raise ValueError("Ambiguous batch without ticker columns")
             series = series.dropna().sort_index()
-            if interval == "1m":
-                series = series.tail(1)
             for stamp, value in series.items():
                 if not math.isfinite(value) or value <= 0:
                     continue
@@ -92,7 +90,7 @@ class YahooLocal:
                     dt = dt.replace(tzinfo=EASTERN)
                 day = (
                     dt.date()
-                    if interval == "1d"
+                    if start is not None
                     else dt.astimezone(UTC if crypto else EASTERN).date()
                 )
                 quotes.append(

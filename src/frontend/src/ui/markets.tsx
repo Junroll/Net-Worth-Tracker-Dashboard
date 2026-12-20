@@ -244,6 +244,40 @@ function accountIntraday(account, window = marketWindow(marketKind(account))) {
 function marketValue(list, d) {
   return round(sum(list.map((a) => book(a, d).value)))
 }
+// Reconstruct the basket on each ledger day, including sales and cash movements.
+// Transactions carry dates only, so the same position applies throughout that day.
+function weekSeries(kind, list, symbol = '') {
+  const window = marketWindow(kind + 'Week')
+  if (!window) return null
+  const {start, end, prices} = window
+  const streams = Object.keys(prices).filter(s => !symbol || s === symbol)
+  const stamps = [...new Set<number>(streams.flatMap(s => prices[s].map(p => p[0])))].sort((a,b)=>a-b)
+  const last = new Map(), cursor = new Map()
+  const times = [], values = [], x = []
+  for (const time of stamps) {
+    for (const s of streams) {
+      let i = cursor.get(s) ?? 0
+      while (prices[s][i]?.[0] <= time) last.set(s,prices[s][i++][1])
+      cursor.set(s,i)
+    }
+    const parts = Object.fromEntries(sessionClock.formatToParts(time - 1).map(p=>[p.type,p.value]))
+    const d = Math.max(0,age([parts.year,parts.month,parts.day].join('-')))
+    const rows = symbol ? [{s:symbol,units:1}] : combined(list,d)
+    if (rows.some(h=>!last.has(h.s))) continue
+    const cash = symbol ? 0 : sum(list.map(a=>book(a,d).funds))
+    values.push(round(cash + sum(rows.map(h=>round(last.get(h.s)*h.units)))))
+    times.push(time)
+    x.push((time-start)/(end-start))
+  }
+  if (!times.length) return null
+  const current = symbol ? priceAt(symbol,0) : marketValue(list,0)
+  if (times.at(-1) !== end) {
+    values.push(current)
+    times.push(end)
+    x.push(1)
+  }
+  return times.length >= 2 ? {values,times,x,start,end} : null
+}
 function marketData(kind) {
   const list = investList().filter((a) => marketKind(a) === kind)
   const rows = combined(list),
@@ -251,9 +285,9 @@ function marketData(kind) {
   const window = marketWindow(kind)
   const stale = kind === 'investments' && sessionOpen && window && Date.now() >= window.end
   const funds = round(sum(list.map((a) => book(a).funds)))
-  const series = k === 0 && !stale ? intradaySeries(window, rows, funds) : null
+  const series = k === 1 ? weekSeries(kind,list) : k === 0 && !stale ? intradaySeries(window, rows, funds) : null
   const daily = dailyPerformance(rows, kind, window, funds)
-  if (series) Object.assign(series, { daily })
+  if (series && k === 0) Object.assign(series, { daily })
   return {
     list,
     rows,
@@ -453,9 +487,13 @@ function drawCharts() {
     if (pendingMarket) drawMarket(pendingMarket)
     pendingMarket = null
   } else if ($('.plot')) {
-    if (period !== 0 || (!ticker && selected < 0)) return draw()
+    if (period > 1 || (!ticker && selected < 0)) return draw()
     const account = A[selected] || investList().find((a) => book(a).rows.some((r) => r.s === ticker))
     const kind = account ? marketKind(account) : 'investments'
+    if (period === 1) {
+      const week = weekSeries(kind,account ? [account] : [],ticker)
+      return draw(document,1,seriesAt,week,kind)
+    }
     const rows = ticker
       ? [
           {

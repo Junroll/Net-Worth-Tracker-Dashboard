@@ -13,6 +13,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.4.2] - 2026-12-20
+
+- Standardize chart intervals, persist hourly prices and prune expired intraday observations.
+
 ## [3.4.1] - 2026-12-20
 
 - Backfill account types, store daily Frankfurter rates in SQLite and include them in portable snapshots.

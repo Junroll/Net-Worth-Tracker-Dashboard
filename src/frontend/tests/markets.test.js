@@ -28,3 +28,12 @@ test('scheduled market hours use Eastern time, holidays and shortened sessions',
  for(const stamp of ['2026-12-17T14:29','2026-12-17T21:00','2026-07-06T20:00','2026-07-03T16:00','2026-11-26T15:00','2026-11-27T18:00','2026-12-19T16:00','2027-03-26T16:00','2026-04-03T15:00','2026-12-24T18:00'])
   assert.equal(context.equityOpen(Date.parse(stamp+'Z')),false,stamp)
 })
+
+test('one week shows hourly prices and live endpoint',()=>{
+  const start=Date.parse('2026-01-01')
+  const ctx=vm.createContext({db:{windows:{cryptoWeek:{start,end:start+7*86400000,
+    prices:{BTC:[[start+3600000,50],[start+7200000,51]]}}}},priceAt:()=>54,
+    age:()=>1,round:x=>x,sum:a=>a.reduce((x,y)=>x+y,0)})
+  vm.runInContext(source,ctx)
+  assert.deepEqual([...ctx.weekSeries('crypto',[],'BTC').values],[50,51,54])
+})

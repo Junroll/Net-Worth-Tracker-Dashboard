@@ -54,3 +54,10 @@ def initialize(engine):
             [(new, old) for old, new in LEGACY_INVESTMENT_TYPES.items()],
         )
         backfill_types(connection.exec_driver_sql)
+        for name in ("equity_history", "crypto_history"):
+            connection.exec_driver_sql(
+                f"CREATE INDEX IF NOT EXISTS ix_{name}_resolution ON {name}(ticker,interval,date)"
+            )
+            connection.exec_driver_sql(
+                f"CREATE INDEX IF NOT EXISTS ix_{name}_day ON {name}(ticker,interval,trading_date)"
+            )

@@ -180,7 +180,7 @@ function quotesInfo() {
         units. Stock gains include overnight moves. Crypto compares the last 24 hours.
       </p>
       <p>
-        Daily prices come from your local market history. Where no previous quote is available, holdings use
+        The week view uses hourly closes when available and daily values otherwise. Five-year charts use weekly points and fifteen-year charts use month ends. Daily prices come from your local market history. Where no previous quote is available, holdings use
         their transaction price.
       </p>
     </>,
