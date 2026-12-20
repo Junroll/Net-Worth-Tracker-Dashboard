@@ -108,6 +108,7 @@ def save_account(db, command: Command, background_tasks, state, parents, items):
             kind,
             day,
             institution=bank,
+            currency=command.currency,
             apy=command.apy or 0,
         )
         if account_type not in INVESTMENT_TYPES:
@@ -129,6 +130,7 @@ def save_account(db, command: Command, background_tasks, state, parents, items):
                 price=price,
                 day=day,
             )
+        require(not parent.portfolio or command.currency == "USD", "Market accounts use USD.")
         meta = {"start": str(day), "checked": str(today())}
         if account_type in ("Checking", "Savings") and command.apy is not None:
             meta["apyHistory"] = {str(day): command.apy}

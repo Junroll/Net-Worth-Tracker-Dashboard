@@ -1,10 +1,13 @@
+import { currencyOf, exchange, requiredCodes, rateOn } from './core/fx'
+import { display } from './core/preferences'
+import { converted, nativeMoney, reporting, TODAY, db } from './core/model'
 import { Settings } from './ui/Settings'
 import { Icon } from './ui/Icon'
 import { activitySummary } from './ui/activity'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import type { CSSProperties } from 'react'
-import { nav, investList, badge, usd, sum, tone } from './ui/app'
+import { nav, investList, badge, sum, tone } from './ui/app'
 import { Tasks, more, pendingActions } from './ui/tasks'
 import { create, trade } from './ui/forms'
 import { chart, details, security, allocation, wealth, upcoming, stale, directoryActions } from './ui/views'
@@ -148,7 +151,7 @@ function Stats({ values }: { values: [string, number][] }) {
       {values.map(([label, value]) => (
         <div key={label}>
           <small>{label}</small>
-          <strong data-live={'stat:' + label}>{usd(value)}</strong>
+          <strong data-live={'stat:' + label}>{reporting(value)}</strong>
         </div>
       ))}
     </div>
@@ -160,7 +163,7 @@ function Overview() {
   const available = sum(
     included()
       .filter((a) => cash(a) || inv(a))
-      .map((a) => book(a).funds),
+      .map((a) => converted(a, book(a).funds)),
   )
   return (
     <>
@@ -170,7 +173,7 @@ function Overview() {
           ['Total assets', totalAt(0, 'Assets')],
           ['Total liabilities', totalAt(0, 'Liabilities')],
           ['Available cash', available],
-          ['Invested', invested],
+          ['Invested', exchange(invested,'USD',display.currency,TODAY)],
         ]}
       />
       {accountRail()}
@@ -199,7 +202,7 @@ function Accounts() {
       <div className="heading between">
         <div>
           <h1>Accounts &amp; assets</h1>
-          <small>All balances in USD · {live().length} active</small>
+          <small>Totals in {display.currency} · Individual balances in account currency · {live().length} active</small>
         </div>
         <div className="row">
           <button className="primary" onClick={() => create()}>
@@ -225,7 +228,7 @@ function Accounts() {
               {group !== 'Archived' && (
                 <small>
                   <span data-live={'group:' + group}>
-                    {usd(sum(list.filter((a) => a.include).map((a) => book(a).value)))}
+                    {reporting(sum(list.filter((a) => a.include).map((a) => converted(a, book(a).value))))}
                   </span>{' '}
                   included
                 </small>
@@ -240,13 +243,13 @@ function Accounts() {
                   <span>
                     {a.name}
                     <small>
-                      {a.bank || typeLabel(a)}
+                      {a.bank || typeLabel(a)} · {currencyOf(a)}
                       {!a.include && ' · Excluded from net worth'}
                       {stale(a) && !a.closed && ' · Review balance'}
                     </small>
                   </span>
                   <strong className="rowBalance" data-live={'row:' + a.key}>
-                    {usd(book(a).value)}
+                    {nativeMoney(a, book(a).value)}
                   </strong>
                 </button>
                 {directoryActions(a)}
@@ -390,11 +393,22 @@ function Investments() {
 const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap, Tasks, Settings]
 
 type Route = { page: number; ticker: string; selected: number; accent: string; date: string }
+function RateNotice() {
+  const codes = requiredCodes(A, display.currency, !!db.goals?.length)
+  const warnings = codes.flatMap(code => {
+    const row = rateOn(code, TODAY)
+    return !row ? [code + ' unavailable'] : row.date < TODAY ? [code + ' as of ' + row.date] : []
+  })
+  if (!warnings.length) return null
+  return <div role="status" className="fxNotice">Exchange rates · {warnings.join(' · ')}. Missing values appear as —.
+    <button onClick={() => nav(7)}>Review rates</button></div>
+}
 function Page({ page, ticker, selected, accent, date }: Route) {
   const Screen = routes[page]
   const style = { '--accent': accent } as CSSProperties
   return (
     <main style={style}>
+      {page !== 7 && <RateNotice/>}
       {ticker || selected >= 0 ? ticker ? security() : details() : <Screen />}
       {page !== 7 && <footer>Lumen &nbsp; · &nbsp; {date}</footer>}
     </main>

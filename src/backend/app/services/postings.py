@@ -15,7 +15,7 @@ from app.services.balance_events import record_event, revalue
 from app.services.books import balance, decimal, today, trade_amount
 from app.services.dashboard import can_classify
 from app.services.holdings import add_trade, cash_item, holding
-from app.services.portfolio import CASH
+from app.services.portfolio import CASH, native_currency
 from app.services.transactions import parse_day, record, remove
 
 EARNED = {"Paycheck", "Freelance / Contract", "Other income"}
@@ -140,7 +140,7 @@ def record_cash(db, command: Command, items, state, by_key, day):
     if command.type == "Transfer":
         require(command.other, "Select a destination.")
         dest = cash_item(by_key[command.other])
-        paired = record(db, dest, TradeType.DEPOSIT, amount, 1, day)
+        paired = record(db, dest, TradeType.DEPOSIT, command.received or amount, 1, day)
         paired.link_id = tx.link_id = uuid4().hex
         if command.otherParts:
             state[f"tx{paired.id}"] = {"parts": command.otherParts}
@@ -163,6 +163,13 @@ def post(db, command: Command, background_tasks, state, parents, by_key):
         and (command.internal or command.type in INFLOWS | {"Withdraw"})
     ):
         holding(db, items, parents[key].id, parents[key].name, Kind.CASH_CHECKING, day)
+    source = native_currency(items[0]) if items else "USD"
+    destination = by_key.get(command.other)
+    cross = destination and source != native_currency(destination[0])
+    if cross:
+        require(command.type == "Transfer" and command.received, "Enter the amount received.")
+    else:
+        require(command.received is None, "Only currency transfers take a received amount.")
     fund = None
     if command.internal:
         fund = cash_item(items).id
@@ -195,7 +202,10 @@ def post(db, command: Command, background_tasks, state, parents, by_key):
             "Choose a receiving cash account.",
         )
         buckets.validate_parts(
-            state.get(command.other, {}), command.otherParts, command.amount, day
+            state.get(command.other, {}),
+            command.otherParts,
+            command.received or command.amount,
+            day,
         )
     if command.type in ("Buy", "Sell"):
         require(

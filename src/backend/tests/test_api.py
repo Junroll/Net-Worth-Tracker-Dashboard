@@ -960,3 +960,45 @@ def test_international_portfolios_and_institution_names(api, monkeypatch):
     assert {e["id"] for e in events if e.get("symbol") == "ABC"} == {rows[k]["id"] for k in keys}
     submit(op="edit", key=keys[0], name="Education", bank="  ")
     assert accounts()[keys[0]]["bank"] == ""
+
+
+def test_native_transfer_preserves_both_legs_and_reversal(api):
+    client, _ = api
+
+    def post(**args):
+        return client.post("/api/dashboard", json=args)
+
+    usd = post(op="create", name="Cash", type="Checking", amount=100).json()["key"]
+    inr = post(op="create", name="Saving", type="Savings", currency="INR").json()["key"]
+    assert post(op="create", name="Market", type="Brokerage", currency="INR").status_code == 409
+    transfer = dict(op="transaction", type="Transfer", key=usd, other=inr, amount=25)
+    assert post(**transfer).status_code == 409
+    assert post(**transfer, received=2230).is_success
+    snapshot = client.get("/api/dashboard").json()
+    assert {a["key"]: a["currency"] for a in snapshot["accounts"]} == {usd: "USD", inr: "INR"}
+    event = next(e for e in snapshot["events"] if e["type"] == "Transfer")
+    assert (event["amount"], event["received"]) == (25, 2230)
+    assert post(op="edit", key=inr, name="New name").is_success
+    assert post(op="delete", key=event["key"]).is_success
+    after = client.get("/api/dashboard").json()
+    assert next(a for a in after["accounts"] if a["key"] == inr)["currency"] == "INR"
+    assert len(after["events"]) == 1
+
+
+def test_fx_goal_uses_usd_and_legacy_totals_do_not_sum_different_units(api):
+    client, _ = api
+    dashboard = "/api/dashboard"
+    account = client.post(
+        dashboard, json=dict(op="create", name="Savings", type="Savings", currency="INR", amount=900)
+    ).json()["key"]
+    assert client.get("/api/market/portfolio-value").status_code == 409
+    goal = client.post(
+        dashboard + "/goals",
+        json=dict(action="save", name="Target", amount=20, kind="links", links=[account],
+                  rates={"INR": 90}),
+    ).json()
+    assert not goal["first"]
+    confirm = dict(action="fulfill", id=goal["id"], revision=goal["revision"])
+    assert client.post(dashboard + "/goals", json=confirm).status_code == 409
+    assert client.post(dashboard + "/goals", json={**confirm, "rates": {"INR": 90}}).status_code == 409
+    assert client.post(dashboard + "/goals", json={**confirm, "rates": {"INR": 45}}).is_success

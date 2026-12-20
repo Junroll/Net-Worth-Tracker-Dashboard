@@ -1,3 +1,5 @@
+import { currencyOf } from '../core/fx'
+import { nativeMoney, converted, reporting } from '../core/model'
 import { weekdays, weekIndex, regionalDate } from '../core/preferences'
 import { dateField } from './pickers'
 import { useState } from 'react';
@@ -6,7 +8,7 @@ import { A, db, TODAY, age, ago, fmt, live, cash, inv, openStatements, book } fr
 import { nextDate, upcomingPayments, type TaskRecord } from '../core/tasks';
 import type { Account } from '../core/ledger';
 import { commit } from './api';
-import { show, modal, usd, cardActions, render, nav, page, pages, tile } from './app';
+import { show, modal, cardActions, render, nav, page, pages, tile } from './app';
 import { quick, trade, types } from './forms';
 import { confirmCurrent, reminders, empty } from './views';
 type Task = Omit<TaskRecord, 'account' | 'other'> & {
@@ -79,7 +81,7 @@ const items = () => db.tasks.filter(t => !t.template).map(hydrate);
 const ordered = () => items().filter(t => !t.done && !t.paused).sort((a, b) => a.date.localeCompare(b.date));
 const short = d => regionalDate(new Date(d), undefined, d.slice(0, 4) !== TODAY.slice(0, 4));
 const label = d => d === TODAY ? 'Today' : d === ago(-1) ? 'Tomorrow' : short(d);
-const amount = t => t.amount ? usd(+t.amount) : '';
+const amount = t => t.amount ? nativeMoney(t.account,+t.amount) : '';
 const I = ({
   n
 }) => <span aria-hidden="true"><Icon name={n} /></span>;
@@ -262,7 +264,7 @@ function Editor({
           <option value="">Select account</option>
           {eligible.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select></label>
-      <label>Amount ($)<input type="number" min="0" step=".01" placeholder="Optional" value={v.amount ?? ''} onChange={e => patch({
+      <label>Amount ({currencyOf(v.account)})<input type="number" min="0" step=".01" placeholder="Optional" value={v.amount ?? ''} onChange={e => patch({
           amount: e.target.value === '' ? undefined : e.target.valueAsNumber
         })} /></label>
     </div>
@@ -533,7 +535,7 @@ function Statements() {
       account
     }), bill.key)}>
       <I n="credit-card" />
-      <span>{account.name}<small>{fmt(bill.date)} · {usd(bill.remaining)} remaining</small></span>
+      <span>{account.name}<small>{fmt(bill.date)} · {nativeMoney(account,bill.remaining)} remaining</small></span>
       <b>Record payment</b>
     </button>)}
   </details>;
@@ -563,8 +565,7 @@ export function Tasks() {
   const rows = ordered(),
     week = rows.filter(t => t.date >= TODAY && t.date <= ago(-6)),
     {
-      rows: payments,
-      total
+      rows: payments
     } = upcomingPayments(rows, TODAY);
   const metrics: [string, Task[]][] = [['Overdue', rows.filter(t => t.date < TODAY)], ['Due today', rows.filter(t => t.date === TODAY)], ['Next 7 days', week], ['Payments · 7 days', payments]];
   const visible = filter ? metrics.find(x => x[0] === filter)[1] : rows;
@@ -588,7 +589,7 @@ export function Tasks() {
         render();
       }}>
         <small>{name}</small>
-        <strong>{i === 3 ? usd(total) : set.length}</strong>
+        <strong>{i === 3 ? reporting(payments.reduce((sum,t) => sum + converted(t.account,t.amount || 0), 0)) : set.length}</strong>
       </button>)}
     </div>
     <div className="tBar">

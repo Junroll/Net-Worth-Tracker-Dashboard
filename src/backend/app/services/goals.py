@@ -2,7 +2,7 @@
 
 from app.local import CURRENT_USER_ID
 from app.models.goal import Goal, GoalType
-from app.services.portfolio import portfolio, portfolio_metrics
+from app.services.portfolio import native_currency, portfolio, portfolio_metrics
 
 
 def list_goals(db):
@@ -52,7 +52,8 @@ def goal_responses(db, goals, rows=None):
     if rows is None:
         rows = portfolio(db, CURRENT_USER_ID)
     positions = {row.item.id: row for row in rows}
-    metrics = portfolio_metrics(rows)
+    foreign = any(native_currency(row.item) != "USD" for row in rows)
+    metrics = {} if foreign else portfolio_metrics(rows)
     result = []
     for goal in goals:
         row = positions.get(goal.linked_item_id)
@@ -60,6 +61,8 @@ def goal_responses(db, goals, rows=None):
         value = (
             metrics.get(goal.linked_metric) if goal.linked_metric else (row.value if row else None)
         )
+        if item and native_currency(item) != "USD":
+            value = None
         pct, remaining = calculate_progress(goal, item, value)
         original = (item.attributes or {}).get("original_loan_amount") if item else None
         if original is None:

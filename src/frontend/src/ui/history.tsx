@@ -1,5 +1,6 @@
+import { nativeMoney } from '../core/model'
 import { sequence, mountContent, replaceContent, region } from './render'
-import { nav, page, selected, ticker, icon, $, paused, usd } from './app'
+import { nav, page, selected, ticker, icon, $, paused } from './app'
 import { editTransaction } from './forms'
 import { TODAY, db, A, fmt } from '../core/model'
 import { activityDates, activityMatches, activitySummary, activityChips } from './activity'
@@ -388,7 +389,7 @@ function selectableRow(row) {
     <input
       type="checkbox"
       data-pick={idx}
-      aria-label={`Select ${e.note || e.source || e.type} · ${fmt(e.date)} · ${usd(e.amount)}`}
+      aria-label={`Select ${e.note || e.source || e.type} · ${fmt(e.date)} · ${nativeMoney(A[e.id],e.amount)}`}
       defaultChecked={historyState.picks.has(e)}
       onChange={(event) => {
         pickEntry(event.currentTarget)

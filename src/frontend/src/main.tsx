@@ -11,7 +11,7 @@ import './ui/switches'
 import { start } from './ui/api'
 
 import { display } from './core/preferences'
-import { applyMotion } from './ui/app'
+import { applyMotion, render } from './ui/app'
 
 async function launch() {
   if (display.privateStart) {
@@ -29,6 +29,9 @@ async function launch() {
   setupQuickMenu()
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', applyMotion)
   await start()
+  window.addEventListener('lumen-rates', () => {
+    if (!document.querySelector('dialog[open]')) render()
+  })
   if (isTauri() && document.querySelector('aside .logo') && document.querySelector('#app .hero')) {
     void invoke('dashboard_ready')
   }

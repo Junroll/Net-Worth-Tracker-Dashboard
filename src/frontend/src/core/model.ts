@@ -1,4 +1,6 @@
-import { regionalDate, moneyUSD, numberLocale } from '../core/preferences'
+import { currencyOf, exchange } from './fx'
+import { display, currencyText } from './preferences'
+import { regionalDate, numberLocale } from '../core/preferences'
 import type { Account, LedgerEntry } from './ledger'
 type Transaction = LedgerEntry & {
   id: number
@@ -109,7 +111,16 @@ function combined(list: Account[], d = 0) {
     }
   return [...map.values()].sort((a, b) => b.value - a.value)
 }
-function totalAt(d: number, what = 'Net worth') {
+function converted(a: Account, amount: number, date = TODAY, target = display.currency) {
+  return exchange(amount, currencyOf(a), target, date)
+}
+function nativeMoney(a: Account, amount: number) {
+  return currencyText(amount, currencyOf(a))
+}
+function reporting(amount: number, digits?: number) {
+  return currencyText(amount, display.currency, digits)
+}
+function totalAt(d: number, what = 'Net worth', target = display.currency) {
   let total = 0
   for (let a of A) {
     if (
@@ -119,7 +130,7 @@ function totalAt(d: number, what = 'Net worth') {
       (what === 'Liabilities' && !debt(a))
     )
       continue
-    total += book(a, d).value * (debt(a) && what === 'Net worth' ? -1 : 1)
+    total += converted(a, book(a, d).value, ago(d), target) * (debt(a) && what === 'Net worth' ? -1 : 1)
   }
   return round(total)
 }
@@ -136,14 +147,14 @@ function openStatements(id: number, skip: Transaction | null = null) {
   }
   return [...pending.values()].filter((b) => b.remaining > 0)
 }
-function statementOptions(bills: { key: string; date: string; remaining: number }[]) {
+function statementOptions(bills: { key: string; date: string; remaining: number }[], code = 'USD') {
   return [
     ['', 'No linked statement'],
     ...bills.map((b) => [
       b.key,
       fmt(b.date) +
         ' · ' +
-        moneyUSD(b.remaining) +
+        currencyText(b.remaining,code) +
         ' remaining',
     ]),
   ]
@@ -180,7 +191,7 @@ export {
   inv,
   round,
   ago,
-  totalAt,
+  totalAt, converted, nativeMoney, reporting,
   cash,
   book,
   glyph,

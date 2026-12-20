@@ -1,3 +1,6 @@
+import { converted, nativeMoney, reporting } from '../core/model'
+import { currencyOf, exchange } from '../core/fx'
+import { display, currencyText } from '../core/preferences'
 import { decimalText, regionalDate, regionalTime } from '../core/preferences'
 import { taskSummary } from './tasks'
 import { reviewDue } from '../core/tasks'
@@ -118,10 +121,10 @@ const stats = (arr) => (
     )}
   </div>
 )
-const signed = (v, key?) => (
+const signed = (v, key?, code = 'USD') => (
   <span data-live={key || undefined} className={v < 0 ? 'loss' : 'profit'}>
-    {v < 0 ? '−' : '+'}
-    {usd(Math.abs(v))}
+    {!Number.isFinite(v) ? '' : v < 0 ? '−' : '+'}
+    {currencyText(Math.abs(v), code)}
   </span>
 )
 const options = (arr) => sequence(arr.map(([id, n]) => <option value={id}>{n}</option>))
@@ -262,7 +265,7 @@ function card(a) {
           </div>
           <b data-live={`card:${a.key}`}>
             {debt(a) ? '−' : ''}
-            {usd(book(a).value)}
+            {nativeMoney(a, book(a).value)}
           </b>
           {spark(j)}
         </div>,
@@ -291,11 +294,13 @@ function allocation(rows = null, funds = 0) {
     if (!Object.keys(bins).length) return ''
   } else
     for (let a of included().filter((a) => !debt(a))) {
-      const b = book(a)
+      const native = book(a)
+      const b = {value:converted(a,native.value), funds:converted(a,native.funds), rows:native.rows}
+      if (!Number.isFinite(b.value)) return block('Asset allocation', empty('Exchange rates unavailable.'))
       if (grouping === 'Account') add(a.name, b.value)
       else if (grouping === 'Institution') add(a.bank || 'Independent', b.value)
       else {
-        if (inv(a)) add(a.type === 'Crypto' ? 'Crypto' : 'Equities', sum(b.rows.map((h) => h.value)))
+        if (inv(a)) add(a.type === 'Crypto' ? 'Crypto' : 'Equities', converted(a,sum(b.rows.map((h) => h.value))))
         add(inv(a) || cash(a) ? 'Cash' : a.type, b.funds)
       }
     }
@@ -336,7 +341,7 @@ function allocation(rows = null, funds = 0) {
                 ></i>
                 {n}{' '}
                 <strong>
-                  {liveValue('allocation:' + n, usd(v))} ·{' '}
+                  {liveValue('allocation:' + n, rows ? usd(v) : reporting(v))} ·{' '}
                   {liveValue('share:' + n, decimalText((100 * v) / total, 1) + '%')}
                 </strong>
               </span>
@@ -357,15 +362,15 @@ function allocation(rows = null, funds = 0) {
 function wealth() {
   const d = days[period],
     change = totalAt(0) - totalAt(d),
-    market = sum(movers(included().filter(inv)).map((x) => x[1]))
-  const earnings = recordedIncome(included(), d).total
+    market = exchange(sum(movers(included().filter(inv)).map((x) => x[1])), 'USD', display.currency, TODAY)
+  const earnings = recordedIncome(included(), d, TODAY, true).total
   return block(
     'Change in wealth',
     stats([
-      ['Investment price movement', signed(market)],
-      ['Interest & dividends', signed(earnings)],
-      ['Cash flows & other changes', signed(round(change - market - earnings))],
-      ['Net change', signed(change)],
+      ['Investment price movement', signed(market, undefined, display.currency)],
+      ['Interest & dividends', signed(earnings, undefined, display.currency)],
+      [display.currency === 'USD' && included().every(a => currencyOf(a)==='USD') ? 'Cash flows & other changes' : 'Cash flows, FX & other changes', signed(round(change - market - earnings), undefined, display.currency)],
+      ['Net change', signed(change, undefined, display.currency)],
     ]),
     <small>
       {fmt(ago(d))} – {fmt(TODAY)}
@@ -488,23 +493,23 @@ function details(withChart = true) {
   else if (cash(a)) {
     let flow = tx.map((e) =>
       e.id !== selected
-        ? (['Buy', 'Payment'].includes(e.type) ? -1 : 1) * e.amount
+        ? (['Buy', 'Payment'].includes(e.type) ? -1 : 1) * (e.received ?? e.amount)
         : (inflows.includes(e.type) ? 1 : -1) * e.amount,
     )
     info = stats([
-      ['Money in', usd(sum(flow.filter((v) => v > 0)))],
-      ['Money out', usd(-sum(flow.filter((v) => v < 0)))],
-      ['Net cash flow', signed(sum(flow))],
+      ['Money in', nativeMoney(a, sum(flow.filter((v) => v > 0)))],
+      ['Money out', nativeMoney(a, -sum(flow.filter((v) => v < 0)))],
+      ['Net cash flow', signed(sum(flow), undefined, currencyOf(a))],
       [
         a.type === 'Savings' || a.apy ? 'APY' : 'Average daily balance',
-        a.type === 'Savings' || a.apy ? a.apy + '%' : usd(cashAverages(a, d, 0).average),
+        a.type === 'Savings' || a.apy ? a.apy + '%' : nativeMoney(a, cashAverages(a, d, 0).average),
       ],
     ])
   } else if (a.type === 'Credit card') info = cardStats(tx)
   else
     info = stats([
-      [debt(a) ? 'Opening debt' : 'Original value', usd(a.opening)],
-      ['Change this period', signed(b.value - book(a, d).value)],
+      [debt(a) ? 'Opening debt' : 'Original value', nativeMoney(a, a.opening)],
+      ['Change this period', signed(b.value - book(a, d).value, undefined, currencyOf(a))],
       ['Tracking since', fmt(a.start)],
     ])
   if (cash(a))
@@ -531,7 +536,7 @@ function details(withChart = true) {
     <>
       {crumbs(a)}
       <small>
-        {a.bank || 'Independent'} · {typeLabel(a)}
+        {a.bank || 'Independent'} · {typeLabel(a)} · {currencyOf(a)}
         {!a.include ? ' · Excluded from net worth' : ''}
       </small>
       {withChart ? chart() : ''}
@@ -767,8 +772,11 @@ function activityStyle(e, account) {
   }
   const color =
     direction > 0 ? '#6be1b7' : direction < 0 ? '#ffa5b1' : e.type === 'Transfer' ? colors[1] : colors[0]
-  const amount = direction ? signed(direction * e.amount) : usd(e.amount)
-  const label = (direction > 0 ? 'Plus ' : direction < 0 ? 'Minus ' : '') + usd(e.amount)
+  const incoming = e.type === 'Transfer' && account != null && account === e.other
+  const owner = A[incoming ? e.other : e.id]
+  const value = incoming ? e.received ?? e.amount : e.amount
+  const amount = direction ? signed(direction * value, undefined, currencyOf(owner)) : nativeMoney(owner,value)
+  const label = (direction > 0 ? 'Plus ' : direction < 0 ? 'Minus ' : '') + nativeMoney(owner,value)
   return {
     badge: tile(activityIcons[e.type] || 'receipt', color),
     amount,
@@ -824,7 +832,8 @@ function eventDetails(i) {
         </p>
         {e.source ? <p>Income source · {e.source}</p> : ''}
         {stats([
-          ['Amount', usd(e.amount)],
+          ['Amount', nativeMoney(A[e.id], e.amount)],
+          ...(e.type === 'Transfer' ? [['Received',nativeMoney(A[e.other],e.received ?? e.amount)]] : []),
           ...(e.symbol
             ? [
                 ['Units', num(e.units)],
@@ -869,7 +878,7 @@ function confirmRemoval(i) {
     'Delete transaction?',
     <>
       <p>
-        {e.type} {e.symbol || ''} · {usd(e.amount)} · {fmt(e.date)}
+        {e.type} {e.symbol || ''} · {nativeMoney(A[e.id],e.amount)} · {fmt(e.date)}
       </p>
       <p>
         This removes the entry from {linked.join(' and ')} and recalculates balances and history. This cannot
@@ -918,7 +927,7 @@ export function confirmCurrent(id) {
             <small>{a.bank || typeLabel(a)}</small>
           </div>
         </div>
-        <strong>{usd(book(a).value)}</strong>
+        <strong>{nativeMoney(a, book(a).value)}</strong>
         <small>Last checked {fmt(a.checked)}</small>
       </div>
       <div className="reviewActions">
@@ -958,11 +967,11 @@ function updateBalance(id) {
           {tile(glyph(a), tone(id))}
           <div>
             {a.name}
-            <small>Current balance · {usd(before)}</small>
+            <small>Current balance · {nativeMoney(a, before)}</small>
           </div>
         </div>
       </div>
-      {money('New balance ($)', 'amount', before)}
+      {money('New balance (' + currencyOf(a) + ')', 'amount', before)}
       {dateField('As of')}
       <div id="preview"></div>
     </>,
@@ -981,7 +990,7 @@ function updateBalance(id) {
     mountContent(
       $('#preview'),
       <p>
-        Balance change {signed(+field('amount').value - book(a, age(field('date').value || TODAY)).value)}
+        Balance change {signed(+field('amount').value - book(a, age(field('date').value || TODAY)).value, undefined, currencyOf(a))}
       </p>,
     )
   }
@@ -1058,6 +1067,7 @@ function directoryActions(a) {
   )
 }
 function cardStats(tx) {
+  const usd = value => nativeMoney(A[selected],value)
   const bills = tx.filter((e) => e.type === 'Statement').map((e) => e.amount)
   const paid = tx.filter((e) => e.type === 'Payment')
   return stats([

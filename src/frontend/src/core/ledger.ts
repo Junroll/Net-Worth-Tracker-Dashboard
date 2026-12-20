@@ -3,6 +3,7 @@ export interface Account {
   key: string
   name: string
   type: string
+  currency?: string
   bank?: string
   closed?: string
   include: boolean
@@ -23,6 +24,7 @@ export interface LedgerEntry {
   type: string
   date: string
   daysAgo: number
+  received?: number
   other?: number
   amount: number
   symbol?: string
@@ -53,7 +55,7 @@ export function valueAccount(account: Account, days: number, accountAge: number,
       if (e.daysAgo < days) break
       const movement = ['Buy', 'Payment'].includes(e.type) ? -e.amount : e.amount
       if (e.other === account.id) {
-        funds += movement
+        funds += e.type === 'Transfer' ? e.received ?? movement : movement
       } else if (e.symbol) {
         if (e.internal) funds += movement
         const h: Position = positions.get(e.symbol) ?? { s: e.symbol, units: 0, basis: 0 }

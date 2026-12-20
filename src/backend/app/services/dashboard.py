@@ -156,6 +156,7 @@ def snapshot(db):
             id=idx,
             key=key,
             name=main.name,
+            currency=attrs.get("currency", "USD"),
             type=investment_type(typ) if main.portfolio else typ,
             customLabel=meta.get("customLabel", ""),
             bank=institutions.setdefault(bank.casefold(), bank),
@@ -241,6 +242,7 @@ def snapshot(db):
                 e["other"] = ids[other.ledger_item_id]
             if not market:
                 e["type"] = "Transfer"
+                e["received"] = float(trade_amount(other.shares, other.price))
                 incoming = state.get(f"tx{other.id}", {})
                 if incoming.get("parts"):
                     e["otherParts"] = incoming["parts"]

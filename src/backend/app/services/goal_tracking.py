@@ -10,7 +10,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from app.local import require
 from app.models.goal import Goal, GoalType, TermLength
 from app.services.books import decimal, money, today
-from app.services.portfolio import MARKETS, positions
+from app.services.portfolio import MARKETS, native_currency, positions
 
 METRICS = {
     "NET_WORTH": "worth",
@@ -31,6 +31,7 @@ ICONS = {
 
 
 class GoalCommand(BaseModel):
+    rates: dict[str, Decimal] = Field(default_factory=dict, max_length=200)
     action: Literal["save", "archive", "restore", "fulfill", "delete", "add", "observe"]
     id: int = 0
     revision: int = 0
@@ -47,9 +48,7 @@ class GoalCommand(BaseModel):
 
 def targets(db, user):
     return (
-        db.query(Goal)
-        .filter_by(user_id=user, goal_type=GoalType.TARGET_BALANCE)
-        .order_by(Goal.id)
+        db.query(Goal).filter_by(user_id=user, goal_type=GoalType.TARGET_BALANCE).order_by(Goal.id)
     )
 
 
@@ -136,7 +135,7 @@ def validate_links(c, groups, state):
             )
 
 
-def current(db, data, groups, state):
+def current(db, data, groups, state, rates=None):
     kind = data["kind"]
     if kind == "manual":
         return sum(
@@ -172,17 +171,23 @@ def current(db, data, groups, state):
     for link in links:
         key, sep, bucket = link.partition(":")
         items = groups[key]
+        code = native_currency(items[0]) if items else "USD"
+        rate = Decimal(1) if code == "USD" else (rates or {}).get(code)
+        if not rate or not rate.is_finite() or rate <= 0:
+            return None
         if sep:
             from app.services.buckets import replay
 
             if key not in balances:
                 balances[key] = replay(db, state, items[0], state[key]["buckets"])
-            total += Decimal(balances[key][int(bucket)]) / 100
+            total += Decimal(balances[key][int(bucket)]) / 100 / rate
         else:
             for item in items:
                 if item.is_liability and kind == "assets":
                     continue
-                total += amounts[item.id] * (-1 if item.is_liability and kind == "worth" else 1)
+                total += (
+                    amounts[item.id] / rate * (-1 if item.is_liability and kind == "worth" else 1)
+                )
     return total
 
 
@@ -253,7 +258,11 @@ def change(db, c, user, groups, state):
     if c.action in ("save", "add", "fulfill", "observe"):
         data = dict(data)
         view = describe(g, keys)
-        amount = current(db, view, groups, state)
+        amount = current(db, view, groups, state, c.rates)
+        if amount is None:
+            require(c.action == "save", "Refresh exchange rates before confirming this goal.")
+            return g.id
+        amount = money(amount)
         reached = amount >= money(g.target_amount)
         if c.action == "fulfill":
             require(reached, "The goal balance is below its target.")

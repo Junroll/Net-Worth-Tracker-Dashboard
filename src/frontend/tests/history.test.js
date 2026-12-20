@@ -68,7 +68,7 @@ test('income sources are searchable and only eligible entries can be selected',(
  assert.equal(c.historyRows()[0].e,events[0])
  c.filters.query=''
  c.filters.picks=new Set([events[0]])
- Object.assign(c,{fmt:String,usd:String,esc:String})
+ Object.assign(c,{fmt:String,nativeMoney:(_,n)=>String(n),usd:String,esc:String})
  const html=markup(c.historyResults())
  assert.match(html,/1 selected/)
  assert.match(html,/data-pick="0"/)

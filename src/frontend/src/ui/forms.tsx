@@ -1,3 +1,6 @@
+import { currencyOf, currencyCodes, currencyName, exchange } from '../core/fx'
+import { display } from '../core/preferences'
+import { nativeMoney, reporting, converted } from '../core/model'
 import { newTask } from './tasks'
 import { mountContent, sequence, insertContent } from './render'
 import {
@@ -341,6 +344,7 @@ function trade(id = -1, kind = '', sym = '', cashOnly = false, market = '') {
           price?: number
           units?: number
           internal?: boolean
+          received?: number
           other?: number
         } = {
           id: a.id,
@@ -361,6 +365,10 @@ function trade(id = -1, kind = '', sym = '', cashOnly = false, market = '') {
       if (d.other === 'internal') e.internal = true
       else if (d.other && d.other !== '-1') e.other = +d.other
       if (d.type === 'Transfer' && e.other == null) throw Error('Create another cash account first.')
+      if (e.type === 'Transfer' && currencyOf(a) !== currencyOf(A[e.other])) {
+        if (!(+d.received > 0)) throw Error('Enter the amount received.')
+        e.received = round(+d.received)
+      }
       Buckets.attach(e)
       transact(e)
     },
@@ -424,7 +432,7 @@ function trade(id = -1, kind = '', sym = '', cashOnly = false, market = '') {
       let t = field('type').value,
         isTrade = ['Buy', 'Sell'].includes(t),
         sell = t === 'Sell',
-        funding = live().filter((x) => cash(x) && x !== a)
+        funding = live().filter((x) => cash(x) && x !== a && (t === 'Transfer' || currencyOf(x) === currencyOf(a)))
       $('#entry')
         .querySelectorAll('[data-side]')
         .forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.side === t)))
@@ -482,7 +490,7 @@ function trade(id = -1, kind = '', sym = '', cashOnly = false, market = '') {
             ''
           )}
           {money(
-            t === 'Valuation' ? 'Current value ($)' : 'Amount ($)',
+            (t === 'Valuation' ? 'Current value' : 'Amount') + ' (' + currencyOf(a) + ')',
             'amount',
             t === 'Valuation' ? b.value : '',
             t === 'Valuation' ? 0 : 0.01,
@@ -516,6 +524,39 @@ function trade(id = -1, kind = '', sym = '', cashOnly = false, market = '') {
       if (field('income') || earnedTypes.includes(t)) {
         insertContent(field('note').closest('label'), 'beforebegin', sourceInput())
         syncSource(field('income') || field('type'))
+      }
+      if (t === 'Transfer') {
+        const other = field('other')
+        const panel = document.createElement('div')
+        other.closest('label').after(panel)
+        function suggest() {
+          const target = currencyOf(A[+other.value])
+          const source = currencyOf(a)
+          if (!other.value || source === target) {
+            panel.replaceChildren()
+            return
+          }
+          const rate = exchange(1,source,target,field('date').value || TODAY)
+          const amount = round(+field('amount').value * rate)
+          panel.replaceChildren()
+          const label = document.createElement('label')
+          label.textContent = 'Amount received (' + target + ')'
+          const input = document.createElement('input')
+          input.name = 'received'
+          input.type = 'number'
+          input.required = true
+          input.min = input.step = '0.01'
+          input.value = amount > 0 ? String(amount) : ''
+          const note = document.createElement('small')
+          note.textContent = Number.isFinite(rate)
+            ? '1 ' + source + ' ≈ ' + num(rate) + ' ' + target + ' · Adjust to match the actual deposit.'
+            : 'No reference rate available. Enter the actual deposit.'
+          label.append(input,note)
+          panel.append(label)
+          input.dispatchEvent(new Event('input',{bubbles:true}))
+        }
+        for (const el of [other,field('amount'),field('date')]) el.addEventListener('input', suggest)
+        suggest()
       }
       Buckets.mount(a, t)
       let last = 'units',
@@ -597,7 +638,7 @@ function trade(id = -1, kind = '', sym = '', cashOnly = false, market = '') {
         } else
           content = (
             <p>
-              Current {inv(a) ? 'cash' : 'balance'} <b>{usd(b.funds)}</b>
+              Current {inv(a) ? 'cash' : 'balance'} <b>{nativeMoney(a,b.funds)}</b>
             </p>
           )
         mountContent($('#preview'), content)
@@ -664,6 +705,7 @@ function create(group = 'account') {
         name: String(d.name).trim(),
         type: d.tracking || d.kind,
         customLabel: d.customLabel?.trim() || '',
+        currency: d.currency || 'USD',
         bank: d.bank?.trim() || '',
         start: d.date,
         opening: +d.amount,
@@ -702,9 +744,11 @@ function create(group = 'account') {
     mountContent(
       $('#attributes'),
       <>
+        {inv(a) ? <small>Market prices and investment accounts use USD.</small> :
+          pick('Account currency', 'currency', currencyCodes.map(c => [c,currencyName(c)]), display.currency)}
         {inv(a) || (cash(a) && a.type !== 'Physical cash') || debt(a) ? institutionField() : ''}
         {money(
-          inv(a) ? 'Uninvested cash ($)' : debt(a) ? 'Outstanding balance ($)' : 'Starting value ($)',
+          inv(a) ? 'Uninvested cash ($)' : debt(a) ? 'Outstanding balance' : 'Starting value',
           'amount',
           0,
         )}
@@ -748,7 +792,7 @@ function create(group = 'account') {
         <>
           {input('Custom type (optional)', 'customLabel', '', 'text', {
             maxLength: 38,
-            placeholder: 'e.g. 403(b)',
+            placeholder: 'e.g. Workplace plan',
           })}
           {pick('Track as', 'tracking', tracking, 'Other investment')}
         </>
@@ -801,6 +845,7 @@ function manage(id = selected) {
         required: true,
         maxLength: 38,
       })}
+      <p>Account currency · {currencyOf(a)}</p>
       {institutionField(a.bank)}
       {rateField(a)}
       {visibility(a)}
@@ -1016,8 +1061,8 @@ function editTransaction(i?) {
   const first = entries[0],
     count = entries.length
   const summary = bulk
-    ? count + ' selected · ' + usd(sum(entries.map((e) => e.amount)))
-    : A[first.id].name + ' · ' + usd(first.amount) + ' · ' + fmt(first.date)
+    ? count + ' selected · ' + reporting(sum(entries.map((e) => converted(A[e.id],e.amount,e.date))))
+    : A[first.id].name + ' · ' + nativeMoney(A[first.id],first.amount) + ' · ' + fmt(first.date)
   const choices = bulk ? [['', 'Choose a type'], ...listNames(inflows)] : listNames(inflows)
   const message = count === 1 ? 'Transaction updated' : count + ' transactions updated'
   drawer(
@@ -1059,8 +1104,8 @@ function cardFields(a, t, funding) {
   mountContent(
     form,
     <>
-      {pay ? pick('Statement', 'statement', statementOptions(bills), chosen) : ''}
-      {money(pay ? 'Payment amount ($)' : 'Statement amount ($)', 'amount', '', 0.01)}
+      {pay ? pick('Statement', 'statement', statementOptions(bills, currencyOf(a)), chosen) : ''}
+      {money((pay ? 'Payment amount' : 'Statement amount') + ' (' + currencyOf(a) + ')', 'amount', '', 0.01)}
       {dateField(t + ' date')}
       {pay
         ? pick(
@@ -1089,7 +1134,7 @@ function cardFields(a, t, funding) {
       $('#preview'),
       <>
         <p>
-          Balance after entry <b>{usd(after)}</b>
+          Balance after entry <b>{nativeMoney(a,after)}</b>
         </p>
         <small>
           {pay
@@ -1113,9 +1158,9 @@ function linkPayment(i) {
     'Link payment',
     <>
       <p>
-        {A[e.id].name} · {fmt(e.date)} · {usd(e.amount)}
+        {A[e.id].name} · {fmt(e.date)} · {nativeMoney(A[e.id],e.amount)}
       </p>
-      {pick('Statement', 'statement', statementOptions(bills), e.statement || '')}
+      {pick('Statement', 'statement', statementOptions(bills, currencyOf(A[e.id])), e.statement || '')}
       <small>Linking keeps your balances and funding account unchanged.</small>
     </>,
     'Save changes',

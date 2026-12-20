@@ -1873,12 +1873,12 @@ const Constellations = (() => {
               </span>
               <span className="between">
                 <strong>{usd(v)}</strong>
-                <small>{pct}%</small>
+                <small>{Number.isFinite(pct) ? pct + '%' : '—'}</small>
               </span>
               <span className="gMeter">
                 <i
                   style={{
-                    width: `${Math.min(100, pct)}%`,
+                    width: `${Math.min(100, pct || 0)}%`,
                   }}
                 ></i>
               </span>
@@ -2080,7 +2080,7 @@ const Constellations = (() => {
               ? 'Achieved'
               : kind === 'custom'
                 ? 'Unlocked'
-                : Math.floor(pct * 100) + '%'
+                : Number.isFinite(pct) ? Math.floor(pct * 100) + '%' : '—'
       mountContent(
         $('#stLive'),
         <div
@@ -2089,7 +2089,7 @@ const Constellations = (() => {
             '--ink': colors[0] || '#aaa',
             '--mix':
               colors.length > 1 ? 'linear-gradient(125deg,' + colors.join(',') + ')' : colors[0] || '#aaa',
-            '--arc': `${pct * 360}deg`,
+            '--arc': `${(pct || 0) * 360}deg`,
           }}
         >
           <span className="stOrb">

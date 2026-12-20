@@ -1,5 +1,5 @@
 import { sequence } from './render'
-import { A, db, TODAY, live, inv, ago, round, totalAt, book, age, fmt, debt } from '../core/model'
+import { A, db, TODAY, live, inv, ago, round, totalAt, converted, book, age, fmt, debt } from '../core/model'
 import { request, commit } from './api'
 import { sum, usd, tile, icon, liveValue, button, show, modal, cardActions, $, render } from './app'
 import { Buckets } from './buckets'
@@ -83,14 +83,14 @@ const Goals = (() => {
             .map((e) => e.amount),
         ),
       )
-    if (g.kind === 'assets') return totalAt(d, 'Assets')
-    if (g.kind === 'worth') return totalAt(d)
+    if (g.kind === 'assets') return totalAt(d, 'Assets', 'USD')
+    if (g.kind === 'worth') return totalAt(d, 'Net worth', 'USD')
     return round(
       sum(
         sources(g).map((x) => {
           const [, k] = x.split(':'),
             a = account(x)
-          return k ? (Buckets.allocations(a, date).get(+k) || 0) / 100 : book(a, d).value
+          return converted(a, k ? (Buckets.allocations(a, date).get(+k) || 0) / 100 : book(a, d).value,date,'USD')
         }),
       ),
     )
@@ -101,7 +101,7 @@ const Goals = (() => {
     const v = g.frozen ?? value(g),
       gap = Math.max(0, round(g.target - v)),
       pct = Math.max(0, (v / g.target) * 100)
-    const status = g.archived ? 3 : g.fulfilled ? 2 : gap ? 0 : 1
+    const status = g.archived ? 3 : g.fulfilled ? 2 : gap || !Number.isFinite(v) ? 0 : 1
     const due = g.annual ? (g.fulfilled || year).slice(0, 4) + '-12-31' : g.due
     const months = due ? Math.ceil(-age(due) / 30.4375) : 0
     const need = months > 0 ? Math.ceil((gap / months) * 100) / 100 : gap
@@ -137,14 +137,14 @@ const Goals = (() => {
     <span className="gMeter">
       <i
         style={{
-          width: `${Math.min(100, pct)}%`,
+          width: `${Math.min(100, pct || 0)}%`,
         }}
       ></i>
     </span>
   )
   function card({ g, i, v, pct, due, need, status }) {
     const note =
-      g.kind === 'review'
+      !Number.isFinite(v) ? 'Exchange rate unavailable' : g.kind === 'review'
         ? 'Edit to reconnect'
         : status === 3
           ? 'Archived'
@@ -187,7 +187,7 @@ const Goals = (() => {
           <span>
             <strong>{liveValue('goal:' + g.id, cashText(v))}</strong> <small>of {cashText(g.target)}</small>
           </span>
-          <b>{liveValue('progress:' + g.id, Math.floor(pct) + '%')}</b>
+          <b>{liveValue('progress:' + g.id, Number.isFinite(pct) ? Math.floor(pct) + '%' : '—')}</b>
         </span>
         {meter(pct)}
         <span className="between gMeta">
@@ -233,7 +233,7 @@ const Goals = (() => {
                 </small>
                 {meter(pct)}
               </span>
-              {liveValue('progress:' + g.id, Math.floor(pct) + '%')}
+              {liveValue('progress:' + g.id, Number.isFinite(pct) ? Math.floor(pct) + '%' : '—')}
             </>,
             g.name,
             'line',
@@ -383,7 +383,7 @@ const Goals = (() => {
             <span>
               <strong>{liveValue('goal:' + g.id, cashText(v))}</strong> <small>of {cashText(g.target)}</small>
             </span>
-            <b>{liveValue('progress:' + g.id, Math.floor(pct) + '%')}</b>
+            <b>{liveValue('progress:' + g.id, Number.isFinite(pct) ? Math.floor(pct) + '%' : '—')}</b>
           </div>
           {meter(pct)}
           {graph(g)}

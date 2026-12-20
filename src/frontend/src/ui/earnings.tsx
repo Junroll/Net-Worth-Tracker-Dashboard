@@ -1,12 +1,12 @@
 import { decimalText } from '../core/preferences'
 import { sequence, mountContent } from './render'
-import { TODAY, ago, age, db, transactions, book, cash, fmt, A } from '../core/model'
-import { usd, days, icon } from './app'
+import { TODAY, ago, age, db, transactions, book, cash, fmt, A, converted, nativeMoney } from '../core/model'
+import { days, icon } from './app'
 import { marketKind, marketWindow } from './markets'
 import { block, stats } from './views'
 // Match the graph's change between closing balances (start, end].
 // Income belongs to the receiving account exactly once, even across linked events.
-function recordedIncome(accounts, d, end = TODAY) {
+function recordedIncome(accounts, d, end = TODAY, report = false) {
   const ids = new Set(accounts.map((a) => a.id))
   const first = ago(age(end) + d - 1)
   const months = new Map()
@@ -22,7 +22,7 @@ function recordedIncome(accounts, d, end = TODAY) {
         dividends: 0,
       })
     const bucket = months.get(key)
-    const cents = Math.round(e.amount * 100)
+    const cents = Math.round((report ? converted(A[e.id],e.amount,e.date) : e.amount) * 100)
     if (e.type === 'Interest') {
       interest += cents
       bucket.interest += cents
@@ -134,6 +134,7 @@ function balancePoints(list, income, aggregate) {
   })
 }
 function incomeChart(list, income, aggregate) {
+  const usd = v => nativeMoney(list[0],v)
   const points = balancePoints(list, income, aggregate)
   const lineName = cash(list[0]) ? 'Average balance' : 'Average portfolio value'
   const series = []
@@ -293,6 +294,7 @@ function toggleIncome(el, key) {
       }
 }
 function earningsPanel(list, k, account = null) {
+  const usd = v => nativeMoney(account,v)
   const savings = account && cash(account)
   const session =
     k === 0 && !savings && marketKind(list[0]) === 'investments' ? marketWindow('investments') : null

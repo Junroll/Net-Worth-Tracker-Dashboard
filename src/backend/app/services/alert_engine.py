@@ -11,7 +11,7 @@ from app.models.setting import UserSettings
 from app.models.transaction import Transaction
 from app.services.books import EASTERN, balance
 from app.services.goals import list_goals
-from app.services.portfolio import CASH, MARKETS
+from app.services.portfolio import CASH, MARKETS, native_currency
 
 
 def evaluate_alerts(db: Session):
@@ -140,6 +140,8 @@ def evaluate_alerts(db: Session):
 
     # 3. Process Individual Items
     for item in all_items:
+        currency = native_currency(item)
+        unit = "$" if currency == "USD" else currency + " "
         change_amount = 0
         delta_pct = 0
         direction = ""
@@ -181,7 +183,7 @@ def evaluate_alerts(db: Session):
                         asset_id=item.id,
                         message=(
                             f"Balance for {item.name} has {direction} by {delta_pct:.1f}% "
-                            f"(${abs(change_amount):,.2f}) "
+                            f"({unit}{abs(change_amount):,.2f}) "
                             f"{'today' if item.id in cash_item_ids else 'in the last 24h'}."
                         ),
                     )

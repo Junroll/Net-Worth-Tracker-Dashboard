@@ -1,8 +1,8 @@
 import { decimalText, regionalDate } from '../core/preferences'
 import { sequence, replaceContent, mountContent } from './render'
-import { earnedTypes, A, TODAY, db, fmt } from '../core/model'
+import { earnedTypes, A, TODAY, db, fmt, converted, reporting as usd } from '../core/model'
 import { historyState, historyTabs, transactionHistory, historyPage } from './history'
-import { usd, liveValue, $, paused, icon } from './app'
+import { liveValue, $, paused, icon } from './app'
 // Portfolio-wide summaries use integer cents. List filters never feed these totals.
 const activitySeries = [
   {
@@ -120,7 +120,7 @@ function activityTotals(range) {
   for (const e of db.events) {
     const s = series.find((_, i) => activityMatches(i, e))
     if (!s) continue
-    const cents = Math.round(e.amount * 100)
+    const cents = Math.round(converted(A[e.id], e.amount, e.date) * 100)
     if (window.prior && e.date >= window.prior && e.date <= window.until) s.previous += cents
     if (e.date < window.start || e.date > window.end) continue
     s.total += cents
@@ -261,6 +261,7 @@ function showPoint(button) {
 }
 function activitySummary() {
   const { window: w, series, months } = activityTotals(historyState.range)
+  if (series.some(s => !Number.isFinite(s.total + s.previous))) return <p>Historical exchange rates unavailable for this range.</p>
   const dates = (a, b) => fmt(a) + ' – ' + fmt(b)
   const comparison = w.prior ? 'Compared with ' + dates(w.prior, w.until) : 'All recorded activity'
   const panels = sequence(

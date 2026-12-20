@@ -1,6 +1,8 @@
+import { currencyOf } from '../core/fx'
+import { nativeMoney } from '../core/model'
 import { decimalText } from '../core/preferences'
 import { sequence, mountContent, region, replaceContent } from './render'
-import { usd, icon, sum, $, modal, show, cardActions, paused, selected } from './app'
+import { icon, sum, $, modal, show, cardActions, paused, selected } from './app'
 import { cash, TODAY, book, age, A, transactions, inflows, fmt, ago, earnedTypes } from '../core/model'
 import { commit } from './api'
 import { block, signed, act } from './views'
@@ -27,7 +29,7 @@ const Buckets = (() => {
     icon: 'wallet',
   }
   const cents = (x) => Math.round(+x * 100),
-    moneyText = (x) => usd(x / 100)
+    moneyText = (a,x) => nativeMoney(a,x / 100)
   const state = (a) =>
     (a.buckets ??= {
       items: [],
@@ -105,7 +107,7 @@ const Buckets = (() => {
           ' Z'
         start = end + 0.00001
         const on = interactive && (draft.split ? draft.parts.has(b.key) : draft.key === b.key)
-        const label = b.name + ' · ' + moneyText(v)
+        const label = b.name + ' · ' + moneyText(a,v)
         return (
           <path
             data-slice={b.key}
@@ -140,7 +142,7 @@ const Buckets = (() => {
         {hole ? (
           <div>
             <small>{interactive ? 'After' : 'Balance'}</small>
-            <strong>{moneyText(total)}</strong>
+            <strong>{moneyText(a,total)}</strong>
           </div>
         ) : (
           ''
@@ -187,7 +189,7 @@ const Buckets = (() => {
             {badge(b)}
             <span>{b.name}</span>
             <small>{total ? decimalText((100 * values.get(b.key)) / total, 1) : 0}%</small>
-            <strong>{moneyText(values.get(b.key))}</strong>
+            <strong>{moneyText(a,values.get(b.key))}</strong>
             {icon('chevron-right')}
           </>,
           () => {
@@ -301,8 +303,8 @@ const Buckets = (() => {
           )
         ) : (
           <>
-            {money('Allocate from Unallocated ($)', 'amount', 0)}
-            <small>{moneyText(allocations(a).get(0))} available</small>
+            {money('Allocate from Unallocated ('+currencyOf(a)+')', 'amount', 0)}
+            <small>{moneyText(a,allocations(a).get(0))} available</small>
             {dateField('Starting date')}
           </>
         )}
@@ -342,7 +344,7 @@ const Buckets = (() => {
             <>
               <i></i>
               <span>{b.name}</span>
-              <small>{moneyText(values.get(b.key))}</small>
+              <small>{moneyText(a,values.get(b.key))}</small>
               <b></b>
             </>,
             () => {
@@ -366,7 +368,7 @@ const Buckets = (() => {
           {chart(a, values, false, true)}
           {rows}
         </div>
-        {money('Amount ($)', 'amount', '', 0.01)}
+        {money('Amount ('+currencyOf(a)+')', 'amount', '', 0.01)}
         {dateField()}
         <small>Your account balance stays the same.</small>
       </>,
@@ -424,7 +426,7 @@ const Buckets = (() => {
       'Delete bucket?',
       <>
         <p>
-          Delete {b.name} and its allocation history? {moneyText(allocations(a).get(k))} will return to
+          Delete {b.name} and its allocation history? {moneyText(a,allocations(a).get(k))} will return to
           Unallocated. Your account balance and transactions will stay intact.
         </p>
         <p>This cannot be undone.</p>
@@ -450,7 +452,7 @@ const Buckets = (() => {
     drawer(
       'Archive bucket',
       <p>
-        {b.name} will return {moneyText(v)} to Unallocated. Its history will remain available.
+        {b.name} will return {moneyText(a,v)} to Unallocated. Its history will remain available.
       </p>,
       'Archive bucket',
       () => {
@@ -487,7 +489,7 @@ const Buckets = (() => {
       else if (!k && !partsFor(e, id)) {
         const sign =
           e.other === id ? (['Buy', 'Payment'].includes(e.type) ? -1 : 1) : inflows.includes(e.type) ? 1 : -1
-        events.push([e.date, e.type, e.type === 'Valuation' ? null : sign * cents(e.amount)])
+        events.push([e.date, e.type, e.type === 'Valuation' ? null : sign * cents(e.other === id ? e.received ?? e.amount : e.amount)])
       }
     }
     if (!k) for (const mark of a.marks) events.push([mark.date, 'Opening balance', cents(mark.amount)])
@@ -537,7 +539,7 @@ const Buckets = (() => {
               {n}
               <small>{fmt(date)}</small>
             </span>
-            {v === null ? '—' : signed(v / 100)}
+            {v === null ? '—' : signed(v / 100, undefined, currencyOf(a))}
           </div>
         )),
     )
@@ -560,7 +562,7 @@ const Buckets = (() => {
         }}
       >
         <div className="between">
-          <strong>{moneyText(vals.at(-1))}</strong>
+          <strong>{moneyText(a,vals.at(-1))}</strong>
           <div className="bkSwitch">{links}</div>
         </div>
         <svg viewBox="0 0 400 130">
@@ -570,7 +572,7 @@ const Buckets = (() => {
           {sequence(
             vals.map((v, i) => (
               <circle cx={x(i)} cy={y(i)} r="3" fill="var(--ink)">
-                <title>{`${fmt(ago(days[i]))} · ${moneyText(v)}`}</title>
+                <title>{`${fmt(ago(days[i]))} · ${moneyText(a,v)}`}</title>
               </circle>
             )),
           )}
@@ -658,7 +660,10 @@ const Buckets = (() => {
     if (transfer) {
       const other = field('other')
       const receive = () => setup(other.value ? A[+other.value] : null, 1, other)
-      other.addEventListener('change', receive)
+      other.addEventListener('input', receive)
+      $('#specific').addEventListener('input', event => {
+        if (event.target.name === 'received' && drafts[1]) update(drafts[1], false)
+      })
       receive()
     }
     amount.addEventListener('input', () =>
@@ -669,7 +674,7 @@ const Buckets = (() => {
   }
   function compute(draft) {
     const { a, split, parts, percent, key, sign } = draft,
-      total = cents(field('amount').value)
+      total = cents((draft.side && field('received') || field('amount')).value)
     const values = allocations(a),
       entries = split ? [...parts] : [[key, total]]
     const assigned = sum(entries.map((x) => x[1]))
@@ -687,7 +692,7 @@ const Buckets = (() => {
         error =
           get(a, k).name +
           ' is short by ' +
-          moneyText(-next) +
+          moneyText(a,-next) +
           '. Split the withdrawal or choose another bucket.'
       values.set(k, next)
       if (portion) result.push([k, sign * portion])
@@ -695,7 +700,7 @@ const Buckets = (() => {
     if (assigned !== target) {
       const n = Math.abs(target - assigned)
       error =
-        (percent ? decimalText(n / 100, 2) + '%' : moneyText(n)) +
+        (percent ? decimalText(n / 100, 2) + '%' : moneyText(a,n)) +
         (assigned > target ? ' over the total' : ' left to allocate')
     }
     return {
@@ -724,7 +729,7 @@ const Buckets = (() => {
             {split ? (
               <div className="bkSwitch">
                 {btn(
-                  'Dollars',
+                  currencyOf(a),
                   () => {
                     Buckets.unit(side, false)
                   },
@@ -770,8 +775,8 @@ const Buckets = (() => {
                       min="0"
                       step=".01"
                       inputMode="decimal"
-                      aria-label={`${b.name} ${percent ? 'percentage' : 'dollars'}`}
-                      placeholder={percent ? '%' : '$'}
+                      aria-label={`${b.name} ${percent ? 'percentage' : currencyOf(a)}`}
+                      placeholder={percent ? '%' : currencyOf(a)}
                       defaultValue={parts.get(b.key) / 100 || ''}
                       onInput={(event) => {
                         Buckets.amount(side, b.key, event.currentTarget.value)
@@ -819,13 +824,13 @@ const Buckets = (() => {
     for (const [k, v] of balances) {
       const target = root.querySelector('[data-after="' + k + '"]')
       if (target)
-        target.textContent = moneyText(v) + (values.get(k) !== v ? ' → ' + moneyText(values.get(k)) : '')
+        target.textContent = moneyText(a,v) + (values.get(k) !== v ? ' → ' + moneyText(a,values.get(k)) : '')
     }
     notice.textContent =
       error ||
       (!total
         ? 'Select a slice or bucket below.'
-        : 'Balance after · ' + moneyText(cents(book(a).funds) + sign * total))
+        : 'Balance after · ' + moneyText(a,cents(book(a).funds) + sign * total))
     notice.classList.toggle('loss', !!error)
   }
   function attach(e) {

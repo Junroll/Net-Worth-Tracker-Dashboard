@@ -68,7 +68,7 @@ def replay(db, state, item, data):
             balances[k] += v
             require(
                 balances[k] >= 0,
-                f"{names[k]} is short by ${-balances[k] / 100:,.2f} on {day}. Adjust the split.",
+                f"{names[k]} is short by {-balances[k] / 100:,.2f} on {day}. Adjust the split.",
             )
     for b in data["items"]:
         require(

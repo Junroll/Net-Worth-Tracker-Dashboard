@@ -1,11 +1,49 @@
+import { currencyName, requiredCodes, rateOn, syncRates } from '../core/fx'
+import { A, TODAY, db } from '../core/model'
+import { currencyText } from '../core/preferences'
 import { useEffect, useRef, useState } from 'react'
 import { version } from '../../package.json'
-import { choices, display, moneyUSD, regionalDate, regionalTime, savePreferences, weekStart } from '../core/preferences'
+import { choices, display, regionalDate, regionalTime, savePreferences, weekStart } from '../core/preferences'
 import { Icon } from './Icon'
 import { applyMotion } from './app'
 import '../styles/settings.css'
 
+const sections = ['General', 'Currency', 'Appearance', 'About']
+function JumpBar() {
+  const [active, setActive] = useState(0)
+  useEffect(() => {
+    function follow() {
+      const blocks = [...document.querySelectorAll<HTMLElement>('.settingsPage > section')]
+      const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 3
+      setActive(atEnd ? blocks.length - 1 : Math.max(0, blocks.filter(b => b.getBoundingClientRect().top <= innerHeight * .32).length - 1))
+    }
+    follow()
+    window.addEventListener('scroll', follow, { passive: true })
+    window.addEventListener('resize', follow)
+    return () => {
+      window.removeEventListener('scroll', follow)
+      window.removeEventListener('resize', follow)
+    }
+  }, [])
+  return <nav className="settingsJump" aria-label="Settings sections">
+    {sections.map((name,i) => <button type="button" key={name} aria-current={active === i ? 'location' : undefined}
+      onClick={() => {
+        const target = document.querySelectorAll<HTMLElement>('.settingsPage > section')[i]
+        target.focus({preventScroll:true})
+        target.scrollIntoView({behavior:document.body.classList.contains('paused') ? 'instant' : 'smooth'})
+      }}>{name}</button>)}
+  </nav>
+}
+
 export function Settings() {
+  const [refreshing, setRefreshing] = useState(false)
+  const [rateInfo, setRateInfo] = useState('')
+  async function refresh(currency: string, force = false) {
+    setRefreshing(true)
+    const ok = await syncRates(A, currency, TODAY, !!db.goals.length, force)
+    setRateInfo(ok && requiredCodes(A,currency,!!db.goals.length).every(code => rateOn(code,TODAY)) ? 'Rate check complete' : 'Offline or unavailable · showing cached rates')
+    setRefreshing(false)
+  }
   const [draft, setDraft] = useState(display)
   const [feedback, setFeedback] = useState('')
   const confirm = useRef<HTMLDialogElement>(null)
@@ -31,11 +69,11 @@ export function Settings() {
 
   function field(key: keyof typeof choices, label: string) {
     return <label className="prefRow"><span>{label}</span>
-      <select aria-label={label} required value={draft[key]} onChange={e => {
+      <select disabled={refreshing} aria-label={label} required value={draft[key]} onChange={e => {
         setFeedback('')
         setDraft({ ...draft, [key]: e.target.value })
       }}>
-        {choices[key].map(option => <option key={option}>{option}</option>)}
+        {choices[key].map(option => <option key={option} value={option}>{key === 'currency' ? currencyName(option) : option}</option>)}
       </select></label>
   }
   function toggle(key: 'reduce' | 'privateStart', label: string, hint: string) {
@@ -46,11 +84,13 @@ export function Settings() {
       }}/></label>
   }
   const sample = new Date('2026-12-20T17:30:00Z')
-  return <form className="settingsPage" data-dirty={dirty} onSubmit={e => {
+  return <div className="settingsLayout"><JumpBar/><form className="settingsPage" data-dirty={dirty} onSubmit={e => {
     e.preventDefault()
     if (!dirty) return
     try {
+      const changedCurrency = draft.currency !== display.currency
       savePreferences(draft)
+      if (changedCurrency) void refresh(draft.currency).then(() => window.dispatchEvent(new Event('lumen-rates')))
       applyMotion()
       setDraft(display)
       setFeedback('Changes saved')
@@ -59,7 +99,7 @@ export function Settings() {
     }
   }}>
     <div className="heading"><h1>Settings</h1><small>Local User · Preferences for this device</small></div>
-    <section>
+    <section tabIndex={-1}>
       <div><h2>General</h2><small>System follows your device’s regional preferences.</small></div>
       <div className="prefCard">
         {field('date', 'Date format')}
@@ -67,13 +107,34 @@ export function Settings() {
         {field('clock', 'Time format')}
         {field('week', 'First day of week')}
         <div className="prefSample" aria-live="polite">
-          <small>Preview</small><strong>{moneyUSD(1234567.89, 2, draft)}</strong>
+          <small>Preview</small><strong>{currencyText(1234567.89, draft.currency, undefined, draft)}</strong>
           <span>{regionalDate(sample, draft)} · {regionalTime(sample, draft, 'UTC')}</span>
           <small>Week starts on {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][weekStart(draft)]}</small>
         </div>
       </div>
     </section>
-    <section>
+    <section tabIndex={-1}>
+      <div><h2>Currency</h2><small>Changes reporting totals and historical net worth. Account balances stay in their original currency.</small></div>
+      <div className="prefCard">
+        {field('currency', 'Display currency')}
+        <div className="fxDetails">
+          <strong>Frankfurter · Daily reference rates</strong>
+          <small>Rates are cached on this device. Gaps use the last available rate for up to seven days. Investments and goal targets use USD.</small>
+          {draft.currency !== display.currency ? <small>Save to load rates for {draft.currency}.</small> : <>
+            {requiredCodes(A, display.currency, !!db.goals.length).map(code => {
+              const row = rateOn(code, TODAY)
+              return <div key={code}><span>1 USD · {code}</span><span>{row ? row.rate + ' · ' + regionalDate(new Date(row.date)) : 'Unavailable'}</span></div>
+            })}
+            {requiredCodes(A, display.currency, !!db.goals.length).length > 0 ?
+              <button type="button" disabled={refreshing} className="sub" onClick={() => refresh(display.currency, true).then(() => window.dispatchEvent(new Event('lumen-rates')))}>
+                <Icon name="rotate-ccw"/>{refreshing ? 'Checking…' : 'Refresh rates'}
+              </button> : <small>No conversion needed.</small>}
+            <small role="status">{rateInfo}</small>
+          </>}
+        </div>
+      </div>
+    </section>
+    <section tabIndex={-1}>
       <div><h2>Appearance &amp; accessibility</h2></div>
       <div className="prefCard">
         {field('landing', 'Default landing page')}
@@ -81,7 +142,7 @@ export function Settings() {
         {toggle('privateStart','Hide balances on startup','Show a privacy screen until you choose to reveal your dashboard.')}
       </div>
     </section>
-    <section id="aboutLumen"><div><h2>About</h2></div>
+    <section tabIndex={-1} id="aboutLumen"><div><h2>About</h2></div>
       <div className="prefCard"><div className="prefRow"><span>Lumen Local<small>Your ledger is stored on this device.</small></span>
         <span>v{version}</span></div></div>
     </section>
@@ -100,5 +161,5 @@ export function Settings() {
         location.hash = destination.current
       }}>Discard and leave</button>
     </dialog>
-  </form>
+  </form></div>
 }

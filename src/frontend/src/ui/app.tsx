@@ -1,3 +1,5 @@
+import { currencyOf } from '../core/fx'
+import { currencyText } from '../core/preferences'
 import { decimalText, display, landingPages, moneyUSD, regionalDate } from '../core/preferences'
 import { sequence, mountContent, insertContent } from './render'
 import {
@@ -139,11 +141,15 @@ function range(k) {
   period = k
   render()
 }
+function chartMoney(amount, digits?: number) {
+  const code = selected >= 0 ? currencyOf(A[selected]) : page === 0 ? display.currency : 'USD'
+  return currencyText(amount, code, digits)
+}
 function axisLabel(value, step) {
   const v = round(value)
-  if (step >= 10000 && Math.abs(v) >= 1e6) return '$' + num(round(v / 1e6)) + 'm'
-  if (step >= 100 && Math.abs(v) >= 1000) return '$' + num(round(v / 1000)) + 'k'
-  return usd(v, step < 1 ? 2 : 0)
+  if (step >= 10000 && Math.abs(v) >= 1e6) return num(round(v / 1e6)) + 'm'
+  if (step >= 100 && Math.abs(v) >= 1000) return num(round(v / 1000)) + 'k'
+  return chartMoney(v, step < 1 ? 2 : 0)
 }
 function chartBounds(low, high, bank) {
   const center = (low + high) / 2
@@ -172,6 +178,12 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
       },
       (_, i) => at(i / count),
     )
+  if (a.some(v => !Number.isFinite(v))) {
+    find('.number').textContent = chartMoney(a.at(-1))
+    find('.gain').textContent = 'Historical exchange rates unavailable for this range'
+    p.replaceChildren()
+    return
+  }
   const n = a.length - 1,
     xs = series?.x
   const baseline = series ? series.daily.baseline : a[0]
@@ -318,7 +330,7 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
     const sign = delta < 0 ? '−' : '+',
       x = 100 * (xs?.[index] ?? index / n)
     find('.number').dataset.live = index === n ? 'headline' : ''
-    find('.number').textContent = usd(v)
+    find('.number').textContent = chartMoney(v)
     find('.gain').title = showClose ? 'Previous close · ' + usd(baseline) : ''
     mountContent(
       find('.gain'),
@@ -335,7 +347,7 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
               color: delta < 0 ? '#ffa5bb' : '#69dfb8',
             }}
           >
-            {liveValue(index === n ? 'delta' : '', sign + usd(Math.abs(delta)))}{' '}
+            {liveValue(index === n ? 'delta' : '', sign + chartMoney(Math.abs(delta)))}{' '}
             {baseline > 0 ? (
               <>
                 (
@@ -376,7 +388,7 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
     find('.tip').style.left = overlays.length ? '50%' : find('.tip').style.left
     find('.tip').textContent =
       (series ? quoteTime(series.times[index]) : dateLabel(index / n, true)) +
-      overlays.map(([kind, v]) => ' · ' + kind + ' ' + usd(v[index], 0)).join('')
+      overlays.map(([kind, v]) => ' · ' + kind + ' ' + chartMoney(v[index], 0)).join('')
   }
   p.onpointermove = p.onpointerdown = (e) => {
     let r = p.getBoundingClientRect()
@@ -435,7 +447,7 @@ function title() {
           : selected < 0
             ? page === 2
               ? 'Invested value'
-              : 'Net worth'
+              : 'Net worth · ' + display.currency
             : A[selected].name}
       </div>
       <div className="number" data-live="headline"></div>

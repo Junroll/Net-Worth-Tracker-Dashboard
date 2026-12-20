@@ -1,3 +1,4 @@
+import { currencyCodes } from './fx'
 export const preferenceKey = 'lumen.display.v1'
 export const landingPages = ['Overview', 'Accounts', 'Investments', 'Activity', 'Goals', 'Constellations', 'Tasks']
 export const choices = {
@@ -5,11 +6,11 @@ export const choices = {
   number: ['System', '1,234,567.89', '1.234.567,89', '12,34,567.89', '1 234 567,89'],
   clock: ['System', '12-hour', '24-hour'],
   week: ['System', 'Sunday', 'Monday'],
-  landing: landingPages,
+  landing: landingPages, currency: currencyCodes,
 }
 export const defaults = {
   date: 'System', number: 'System', clock: 'System', week: 'System',
-  landing: 'Overview', reduce: false, privateStart: false,
+  currency: 'USD', landing: 'Overview', reduce: false, privateStart: false,
 }
 export type DisplaySettings = typeof defaults
 
@@ -23,6 +24,7 @@ export function validPreferences(value: unknown): value is DisplaySettings {
 function readPreferences(): DisplaySettings {
   try {
     const value = JSON.parse(localStorage.getItem(preferenceKey) || 'null')
+    if (value && !('currency' in value)) value.currency = 'USD'
     if (validPreferences(value)) return value
   } catch { /* Browser storage can be unavailable. */ }
   return { ...defaults }
@@ -36,7 +38,17 @@ export function savePreferences(value: DisplaySettings) {
 
 const regionalLocales = [undefined, 'en-US', 'de-DE', 'en-IN', 'fr-FR']
 export const numberLocale = (prefs = display) => regionalLocales[choices.number.indexOf(prefs.number)]
+export function currencyText(value: number, currency: string, digits?: number, prefs = display) {
+  if (!Number.isFinite(value)) return '—'
+  const places = digits ?? new Intl.NumberFormat('en', {style:'currency',currency}).resolvedOptions().maximumFractionDigits ?? 2
+  const precision = places === 0 && !Number.isInteger(value) ? 2 : places
+  return value.toLocaleString(numberLocale(prefs), {
+    style:'currency', currency, currencyDisplay: currency === 'USD' ? 'symbol' : 'code',
+    minimumFractionDigits:precision, maximumFractionDigits:precision,
+  })
+}
 export function moneyUSD(value: number, digits = 2, prefs = display) {
+  if (!Number.isFinite(value)) return '—'
   return value.toLocaleString(numberLocale(prefs), {
     style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits,
   })

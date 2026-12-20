@@ -33,7 +33,13 @@ The desktop service uses a private pipe and stores `networth-dev.db` in the loca
 
 Docker mounts `src/backend` at `/app`. The development backend opens `networth-dev.db` in its working directory. Keep the API on a trusted machine. It assumes one local user. An empty database starts with no holdings.
 
-In 3.3.0, open Profile → Settings to preview regional formats, set the landing page, limit motion or hide the dashboard on startup. Select Save changes to store these preferences in local storage for this browser or desktop webview. They are separate from the ledger and its snapshots. The privacy screen prevents accidental viewing and requires no password. Formatting does not convert amounts. The ledger still uses USD.
+Open Profile → Settings to preview regional formats, set the landing page, limit motion or hide the dashboard on startup. Select Save changes to store these preferences in local storage for this browser or desktop webview. They are separate from the ledger and its snapshots. The privacy screen prevents accidental viewing and requires no password.
+
+### Currencies in 3.4.0
+
+Select a display currency in Settings and save to change how Lumen reports totals. Each cash, debt or asset account keeps the currency chosen at creation. Existing accounts, investment and crypto portfolios, and goal targets use USD. Enter transactions in the account currency. For transfers between currencies, check the suggested amount against the amount actually received and adjust it before saving. Later rate changes leave both recorded amounts intact.
+
+Lumen requests daily reference rates from [Frankfurter](https://frankfurter.dev/) using currency codes and date ranges. Requests omit balances and transaction amounts. Lumen caches rates locally and uses the latest available rate on or before the valuation date, up to seven days earlier. Without a suitable rate, converted figures are unavailable. Historical reports use the rate for each valuation date and may differ from the rate your bank applied.
 
 Lumen 3.2.0 groups IRA and 401(k) portfolios under Retirement and 529 plans under Education. It preserves account names, holdings and history. Institution suggestions come from saved accounts, including archived accounts. Enter a new name or leave the field blank.
 

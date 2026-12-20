@@ -1,3 +1,5 @@
+import { rateOn, requiredCodes, syncRates } from '../core/fx'
+import { display } from '../core/preferences'
 import { localRequest } from '../core/transport.ts'
 import { db, A, TODAY, age, cache, transactions, setDb, setA, setTODAY } from '../core/model'
 import {
@@ -25,6 +27,11 @@ import { Buckets } from './buckets'
 let writing = false,
   revision = 0
 async function request(payload?, since?, path = '') {
+  if ((path === '/goals' && payload) || payload?.create?.action === 'save') {
+    await syncRates(A, 'USD', TODAY)
+    const rates = Object.fromEntries(requiredCodes(A,'USD').map(code => [code,rateOn(code,TODAY)?.rate]))
+    payload = path === '/goals' ? {...payload,rates} : {...payload,create:{...payload.create,rates}}
+  }
   const query = since ? '?since_quotes=' + encodeURIComponent(since) : ''
   const res = await localRequest('/api/dashboard' + path + query, payload)
   if (res.status === 204) return null
@@ -36,7 +43,11 @@ async function request(payload?, since?, path = '') {
         : detail || 'Could not reach the local ledger.',
     )
   }
-  return res.json()
+  const data = await res.json()
+  if (data.accounts && data.today) {
+    await syncRates(data.accounts, display.currency, data.today, !!data.goals?.length)
+  }
+  return data
 }
 function install(data) {
   setDb(data)

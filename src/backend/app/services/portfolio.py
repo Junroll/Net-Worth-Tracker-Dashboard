@@ -85,6 +85,24 @@ def positions(db: Session, items: list[LedgerItem], histories=None) -> list[Posi
     return result
 
 
+def native_currency(item):
+    return (item.attributes or {}).get("currency", "USD")
+
+
+def has_foreign_accounts(db):
+    from app.local import CURRENT_USER_ID
+
+    return (
+        db.query(LedgerItem.id)
+        .filter(
+            LedgerItem.user_id == CURRENT_USER_ID,
+            LedgerItem.attributes["currency"].as_string() != "USD",
+        )
+        .first()
+        is not None
+    )
+
+
 def portfolio(db: Session, user_id: int):
     items = db.query(LedgerItem).filter(LedgerItem.user_id == user_id).all()
     return positions(db, items)

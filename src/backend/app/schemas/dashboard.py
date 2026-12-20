@@ -32,6 +32,8 @@ class Command(BaseModel):
     other: str = ""
     name: str = Field("", max_length=100)
     type: str = ""
+    currency: str = Field("USD", pattern=r"^[A-Z]{3}$")
+    received: Decimal | None = Field(None, gt=0, le=10**12, decimal_places=2)
     bank: str = Field("", max_length=100)
     customLabel: str = Field("", max_length=60)
     apyEffective: date | None = None

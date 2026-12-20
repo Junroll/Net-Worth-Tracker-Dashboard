@@ -13,6 +13,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.4.0] - 2026-12-20
+
+- Choose a currency for new cash, debt and asset accounts. Existing accounts retain USD.
+- Use cached Frankfurter reference rates to report totals and historical net worth in the selected display currency.
+- Suggest a received amount for cross-currency cash transfers and preserve both confirmed amounts.
+- Add a Settings section index on the right, with a horizontal version for narrow screens.
+
 ## [3.3.0] - 2026-12-20
 
 - Restore the profile menu next to notifications and add a Settings page for Local User with the installed version.
