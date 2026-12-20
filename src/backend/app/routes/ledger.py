@@ -8,7 +8,7 @@ from app.local import CURRENT_USER_ID, ensure_owner
 from app.models.ledger import LedgerItem
 from app.models.transaction import Transaction
 from app.schemas.ledger import LedgerItemCreate, LedgerItemResponse, LedgerItemUpdate
-from app.services import ledger
+from app.services import ledger, tasks
 from app.services.portfolio import positions, reconcile
 from app.services.transactions import require_item
 
@@ -64,6 +64,7 @@ def delete_all_ledger_items(db: Session = Depends(get_db)):
     """
     from app.models.account import Account
 
+    tasks.guard_removal(db)
     # 1. Delete all transactions
     # (Though LedgerItem has a cascade, manual delete is safer for a full reset)
     db.query(Transaction).filter(
@@ -93,6 +94,7 @@ def delete_ledger_item(item_id: int, db: Session = Depends(get_db)):
 
     if any(tx.link_id for tx in db_item.transactions):
         raise HTTPException(409, "Remove linked trades before deleting this item")
+    tasks.guard_removal(db, f"i{item_id}", holding_id=item_id)
     if not db_item.account.portfolio:
         db.delete(db_item.account)
     db.delete(db_item)

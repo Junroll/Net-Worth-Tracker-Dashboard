@@ -2,6 +2,7 @@
 
 from datetime import datetime, time
 
+from app.database import reserve_write
 from app.local import CURRENT_USER_ID, require
 from app.models.scheduled_task import RecurrenceType, ScheduledTask
 from app.schemas.task_change import TaskChange
@@ -36,11 +37,15 @@ def rows(db, groups):
         }
 
 
-def guard_removal(db, key):
+def guard_removal(db, key=None, *, holding_id=None):
+    """A missing key means the legacy route is clearing the entire ledger."""
+    reserve_write(db)
     for row in owned(db):
         fields = row.details or {}
+        links = (fields.get("account"), fields.get("other"))
+        linked = key in links if key is not None else any(links) or row.asset_id is not None
         require(
-            key not in (fields.get("account"), fields.get("other")),
+            not linked and (holding_id is None or row.asset_id != holding_id),
             "This account has linked tasks or templates. Unlink them or archive the account.",
         )
 

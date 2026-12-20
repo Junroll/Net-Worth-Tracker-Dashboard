@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.local import CURRENT_USER_ID, ensure_owner
+from app.services import tasks
 
 from ..database import get_db
 from ..models.account import Account
@@ -73,6 +74,7 @@ def delete_account(account_id: int, db: Session = Depends(get_db)):
     items = db.query(LedgerItem).filter_by(user_id=CURRENT_USER_ID, account_id=account_id)
     if not db_account.portfolio and items.first():
         raise HTTPException(409, "Delete this balance through the dashboard.")
+    tasks.guard_removal(db, f"a{account_id}")
     for item in items:
         item.account = Account(user_id=CURRENT_USER_ID, name=item.name, portfolio=False)
     db.delete(db_account)

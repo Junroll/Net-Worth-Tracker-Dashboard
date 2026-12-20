@@ -6,7 +6,7 @@ from app.local import CURRENT_USER_ID
 from app.models.account import Account
 from app.models.ledger import LedgerItem
 from app.models.transaction import TradeType, Transaction
-from app.services import market_data
+from app.services import market_data, tasks
 from app.services.books import decimal, today
 from app.services.portfolio import CASH, MARKETS
 from app.services.transactions import (
@@ -80,6 +80,7 @@ def update_ledger_item(db, item_id, item_update):
     if "account_id" in attrs:
         parent_id = attrs.pop("account_id")
         if parent_id != item.account_id:
+            tasks.guard_removal(db, f"i{item_id}", holding_id=item_id)
             old = item.account
             item.account = owner_account(db, parent_id, item.name)
             if not old.portfolio:

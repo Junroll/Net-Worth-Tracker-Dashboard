@@ -880,3 +880,55 @@ def test_desktop_and_http_share_task_writes(api):
     tasks = asyncio.run(run())
     assert tasks == client.get(path).json()["tasks"]
     assert tasks[0]["title"] == "Verify"
+
+
+def test_task_links_survive_legacy_account_routes(api):
+    client, _ = api
+    path = "/api/dashboard"
+    cash = client.post(path, json=dict(op="create", type="Checking", name="Cash")).json()["key"]
+    group = client.post("/api/accounts/", json={"name": "Investments"}).json()["id"]
+    draft = dict(title="Transfer", date="2027-01-31", action="Transfer",
+                 account=f"a{group}", other=cash)
+    assert client.post(path, json=dict(op="save_task", draft=draft)).is_success
+    assert client.delete(f"/api/ledger/{cash[1:]}").status_code == 409
+    assert client.delete(f"/api/accounts/{group}").status_code == 409
+    assert client.delete("/api/ledger/all").status_code == 409
+    assert len(client.get(path).json()["accounts"]) == 2
+
+
+def test_concurrent_task_completion_creates_one_successor(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from fastapi import BackgroundTasks, HTTPException
+
+    from app.routes.dashboard import write
+    from app.schemas.dashboard import Command
+    from app.services.tasks import owned
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'tasks.db'}")
+    event.listen(engine, "connect", enforce_foreign_keys)
+    Base.metadata.create_all(engine)
+    draft = dict(title="Review", date="2026-01-31", repeat="Monthly")
+    start = Barrier(2)
+
+    def complete():
+        with Session(engine, autoflush=False) as db:
+            start.wait(timeout=5)
+            try:
+                write(Command(op="save_task", draft=draft), BackgroundTasks(), db)
+                return 200
+            except HTTPException as exc:
+                return exc.status_code
+
+    try:
+        with Session(engine) as db:
+            write(Command(op="save_task", draft=draft), BackgroundTasks(), db)
+            draft.update(id=owned(db).one().id, revision=1, done=True, nextDate="2026-02-28")
+        with ThreadPoolExecutor(2) as pool:
+            futures = [pool.submit(complete) for _ in range(2)]
+            assert sorted(f.result() for f in futures) == [200, 409]
+        with Session(engine) as db:
+            assert owned(db).filter_by(completed=False).one().next_due == datetime(2026, 2, 28)
+    finally:
+        engine.dispose()

@@ -4,6 +4,7 @@ from datetime import datetime, time
 
 from fastapi import BackgroundTasks
 
+from app.database import reserve_write
 from app.local import CURRENT_USER_ID, ensure_owner, require
 from app.models.goal import Goal, GoalType, TermLength
 from app.models.scheduled_task import RecurrenceType, ScheduledTask
@@ -43,6 +44,9 @@ def change_map(db, command: constellations.MapCommand):
 
 
 def apply(db, command: Command, background_tasks: BackgroundTasks):
+    if command.op in ("save_task", "delete_task"):
+        # Serialize before reading account links, revisions and template presets.
+        reserve_write(db)
     ensure_owner(db)
     row, state = settings(db)
     parents, by_key = groups(db)

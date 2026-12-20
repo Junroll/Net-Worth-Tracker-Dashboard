@@ -24,3 +24,13 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def reserve_write(db):
+    """Make SQLite reads and dependent writes part of the same transaction."""
+    connection = db.connection()
+    if (
+        connection.dialect.name == "sqlite"
+        and not connection.connection.driver_connection.in_transaction
+    ):
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
