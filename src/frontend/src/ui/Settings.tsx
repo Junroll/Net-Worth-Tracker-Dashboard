@@ -144,7 +144,12 @@ export function Settings() {
     </section>
     <section tabIndex={-1} id="aboutLumen"><div><h2>About</h2></div>
       <div className="prefCard"><div className="prefRow"><span>Lumen Local<small>Your ledger is stored on this device.</small></span>
-        <span>v{version}</span></div></div>
+        <span>v{version}</span></div>
+        {db.historyCache?.last && <div className="prefRow"><span>Historical balance check
+          <small>Last checked {db.historyCache.last} · Next check {db.historyCache.next}</small></span>
+          <span>{db.historyCache.discrepancies ? db.historyCache.discrepancies + ' rows corrected' : 'No discrepancies'}</span>
+        </div>}
+      </div>
     </section>
     <div className={dirty ? 'prefActions pending' : 'prefActions'}>
       <span role="status">{feedback || (dirty ? 'Unsaved changes' : '')}</span>

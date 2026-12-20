@@ -16,6 +16,7 @@ from .models import (  # noqa: F401
     ledger,
     scheduled_task,
     setting,
+    snapshots,
     transaction,
     user,
 )
@@ -61,3 +62,6 @@ def initialize(engine):
             connection.exec_driver_sql(
                 f"CREATE INDEX IF NOT EXISTS ix_{name}_day ON {name}(ticker,interval,trading_date)"
             )
+        from .services.invalidation import install
+
+        install(connection.exec_driver_sql)

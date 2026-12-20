@@ -13,11 +13,13 @@ from app.models.equity import EquityHistory
 from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as K
 from app.models.setting import UserSettings
+from app.models.snapshots import Maintenance
 from app.models.transaction import TradeType
 from app.services import constellations, goal_tracking
 from app.services.books import history_for, today, trade_amount
 from app.services.intraday import intraday, weekly
 from app.services.portfolio import CASH, MARKETS, positions
+from app.services.snapshots import history as cached_history
 from app.services.tasks import rows as task_rows
 
 
@@ -40,13 +42,14 @@ SYMBOL = re.compile(r"[A-Z0-9^][A-Z0-9.=_^/-]{0,30}")
 def quote_version(db):
     # Heartbeats append rows. Read both indexed high-water marks before the
     # snapshot so a concurrent commit can never be marked as already seen.
-    equity, crypto = db.execute(
+    equity, crypto, publication = db.execute(
         select(
             select(func.max(EquityHistory.id)).scalar_subquery(),
             select(func.max(CryptoHistory.id)).scalar_subquery(),
+            select(Maintenance.publication).where(Maintenance.id == 1).scalar_subquery(),
         )
     ).one()
-    return f"{today()}-{equity or 0}-{crypto or 0}"
+    return f"{today()}-{equity or 0}-{crypto or 0}-{publication or 0}"
 
 
 def settings(db):
@@ -121,7 +124,7 @@ def quote_series(db, kind, tickers):
     return db.query(q.c.ticker, q.c.date, q.c.close_price).filter(q.c.rank == 1).order_by(q.c.date)
 
 
-def snapshot(db):
+def snapshot(db, *, ledger_only=False):
     _, state = settings(db)
     parents, groups_by_key = groups(db)
     all_items = [i for group in groups_by_key.values() for i in group]
@@ -250,6 +253,8 @@ def snapshot(db):
     for e in events:
         if "funding" in e and e["funding"] in ids:
             e["other"] = ids[e["funding"]]
+    if ledger_only:
+        return dict(accounts=accounts, events=events)
     windows = {}
     now = datetime.now(UTC)
     for kind, tickers in symbols.items():
@@ -268,6 +273,7 @@ def snapshot(db):
         quotes=quotes,
         prices=prices,
         windows=windows,
+        historyCache=cached_history(db),
         goals=goals,
         constellations=constellations.snapshot(db, CURRENT_USER_ID),
         tasks=tasks,

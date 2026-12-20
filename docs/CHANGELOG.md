@@ -13,6 +13,10 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.4.3] - 2026-12-20
+
+- Cache completed daily balances and net worth, replay edits and reconcile all history every six months.
+
 ## [3.4.2] - 2026-12-20
 
 - Standardize chart intervals, persist hourly prices and prune expired intraday observations.

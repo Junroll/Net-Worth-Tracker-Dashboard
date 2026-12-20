@@ -190,7 +190,11 @@ function chart() {
   return (
     <div className="hero">
       <div className="between">
-        <div>{title()}</div>
+        <div>{title()}
+          {db.historyCache?.missing
+            ? <small role="status">Historical update waiting for prices or exchange rates from {fmt(db.historyCache.missing)}.</small>
+            : db.historyCache?.updating && <small role="status">Updating historical balances…</small>}
+        </div>
         <div className="timebox">
           {status(A[selected])}
           <div className="row">

@@ -11,6 +11,15 @@ type Transaction = LedgerEntry & {
   canClassify?: boolean
 }
 type Snapshot = {
+  historyCache?: {
+    balances?: Record<string,Record<string,number>>
+    totals?: Record<string,[number,number,number]>
+    updating?: boolean
+    missing?: string
+    last?: string
+    next?: string
+    discrepancies?: number
+  }
   events: Transaction[]
   quotes: Record<string, number>
   prices: Record<string, [number, number][]>
@@ -120,7 +129,23 @@ function nativeMoney(a: Account, amount: number) {
 function reporting(amount: number, digits?: number) {
   return currencyText(amount, display.currency, digits)
 }
+export function historicalBalance(a: Account,d: number) {
+  if (d > 0) {
+    const saved = db.historyCache?.balances?.[a.key]?.[ago(d)]
+    if (saved !== undefined) return saved
+  }
+  return book(a,d).value
+}
 function totalAt(d: number, what = 'Net worth', target = display.currency) {
+  if (d > 0) {
+    const date = ago(d)
+    const saved = db.historyCache?.totals?.[date]
+    if (saved) {
+      const value = saved[what === 'Assets' ? 1 : what === 'Liabilities' ? 2 : 0]
+      const result = exchange(value,'USD',target,date)
+      if (Number.isFinite(result)) return round(result)
+    }
+  }
   let total = 0
   for (let a of A) {
     if (
@@ -130,7 +155,7 @@ function totalAt(d: number, what = 'Net worth', target = display.currency) {
       (what === 'Liabilities' && !debt(a))
     )
       continue
-    total += converted(a, book(a, d).value, ago(d), target) * (debt(a) && what === 'Net worth' ? -1 : 1)
+    total += converted(a, historicalBalance(a,d), ago(d), target) * (debt(a) && what === 'Net worth' ? -1 : 1)
   }
   return round(total)
 }

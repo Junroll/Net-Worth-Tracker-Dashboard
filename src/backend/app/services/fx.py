@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, PositiveFloat
 from sqlalchemy.dialects.sqlite import insert
 
 from app.models.fx import Rate
-from app.models.ledger import LedgerItem
+from app.models.snapshots import Maintenance
 from app.services.books import today
 
 
@@ -41,6 +41,8 @@ def save(db, code, rows, legacy=False):
 def rates(db, q):
     end = today()
     save(db, q.code, {d: r for d, r in q.legacy.items() if d <= end}, True)
+    if q.import_only and any(d > end for d in q.legacy):
+        return {"rates": {}, "ok": False}
     if q.import_only or q.code == "USD":
         return {"rates": {}, "ok": True}
     rows = dict(db.query(Rate.date, Rate.rate).filter_by(currency=q.code).all())
@@ -81,10 +83,13 @@ def rates(db, q):
 
 
 def refresh_fx(db):
+    from app.services.dashboard import snapshot
+
+    state = db.get(Maintenance, 1)
     starts = {}
-    for attrs, created in db.query(LedgerItem.attributes, LedgerItem.created_at):
-        code = (attrs or {}).get("currency", "USD")
+    for a in snapshot(db, ledger_only=True)["accounts"]:
+        code = a["currency"]
         if code != "USD":
-            starts[code] = min(starts.get(code, today()), created.date() if created else today())
+            starts[code] = min(starts.get(code, today()), date.fromisoformat(a["start"]))
     for code, start in starts.items():
-        rates(db, RateQuery(code=code, start=start))
+        rates(db, RateQuery(code=code, start=start, force=bool(state and state.missing_from)))

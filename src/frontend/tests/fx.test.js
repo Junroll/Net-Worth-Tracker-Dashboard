@@ -50,3 +50,13 @@ test('posted transfer amounts are independent of subsequent reference rates',()=
   assert.equal(run('book(A[1]).funds'),75)
   assert.equal(run('Number.isNaN(totalAt(0))'),true)
 })
+
+test('daily cache supports native balances and dated conversion, leaving today live',async()=>{
+  const {run}=fixture()
+  await run("syncRates(A,'USD',TODAY)")
+  run("db.historyCache={totals:{'2026-12-01':[17,20,3],'2026-12-02':[1,1,0]},balances:{example:{'2026-12-01':9}}}")
+  assert.equal(run("totalAt(1,'Net worth','INR')"),1700)
+  assert.equal(run("totalAt(1,'Liabilities','USD')"),3)
+  assert.equal(run("historicalBalance({key:'example'},1)"),9)
+  assert.equal(run("totalAt(0,'Net worth','USD')"),211.11)
+})

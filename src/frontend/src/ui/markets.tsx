@@ -22,7 +22,7 @@ import {
   seriesAt,
 } from './app'
 import { create } from './forms'
-import { A, db, age, round, book, combined, titles, priceAt } from '../core/model'
+import { historicalBalance, A, db, age, round, book, combined, titles, priceAt } from '../core/model'
 import { earningsPanel } from './earnings'
 const marketPeriods = {
   investments: 2,
@@ -242,7 +242,7 @@ function accountIntraday(account, window = marketWindow(marketKind(account))) {
   return series
 }
 function marketValue(list, d) {
-  return round(sum(list.map((a) => book(a, d).value)))
+  return round(sum(list.map((a) => historicalBalance(a,d))))
 }
 // Reconstruct the basket on each ledger day, including sales and cash movements.
 // Transactions carry dates only, so the same position applies throughout that day.

@@ -47,7 +47,9 @@ def store_quotes(db, kind, quotes: list[Quote]):
     )
 
 
-def refresh_quotes(db, kind, symbols, *, heartbeat=False, provider: MarketProvider | None = None):
+def refresh_quotes(
+    db, kind, symbols, *, heartbeat=False, provider: MarketProvider | None = None, repair=None
+):
     if provider is None:
         provider = local_provider
     symbols = sorted(set(symbols))
@@ -82,6 +84,13 @@ def refresh_quotes(db, kind, symbols, *, heartbeat=False, provider: MarketProvid
     )
     today = datetime.now(EASTERN).date()
     baseline = today - timedelta(days=365 * 15)
+    if repair and repair < today:
+        fetch(
+            symbols,
+            "1d",
+            start=repair - timedelta(days=7),
+            end=min(today + timedelta(days=1), repair + timedelta(days=31)),
+        )
     fetch(symbols, "1h", start=today - timedelta(days=30), end=today + timedelta(days=1))
     fetch(symbols, "5m", start=today - timedelta(days=5), end=today + timedelta(days=1))
     for batch, start in (
@@ -107,7 +116,16 @@ def run_refresh(kind, heartbeat):
         items = db.query(LedgerItem).filter_by(category=kind).all()
         symbols = [(item.attributes or {}).get("ticker") for item in items]
         if any(symbols):
-            refresh_quotes(db, kind, [s for s in symbols if s], heartbeat=heartbeat)
+            from app.models.snapshots import Maintenance
+
+            state = None if heartbeat else db.get(Maintenance, 1)
+            refresh_quotes(
+                db,
+                kind,
+                [s for s in symbols if s],
+                heartbeat=heartbeat,
+                repair=state.missing_from if state else None,
+            )
             reconcile(db, items)
             db.commit()
 

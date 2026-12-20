@@ -12,6 +12,7 @@ from app.schemas.dashboard import Command
 from app.services import constellations, dashboard_commands, goal_tracking
 from app.services.dashboard import quote_version, snapshot
 from app.services.fx import RateQuery, rates
+from app.services.snapshots import pending
 
 router = APIRouter()
 
@@ -21,6 +22,7 @@ def write_transaction(db):
     try:
         yield
         db.commit()
+        pending.schedule()
     except Exception:
         db.rollback()
         raise

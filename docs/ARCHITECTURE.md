@@ -37,9 +37,15 @@ The TypeScript ledger replays dated entries with an injected price lookup. The P
 
 The local market provider receives asset class, symbols and time windows. Yahoo-specific mapping is isolated in `market_provider.py`. Daily prices use the existing adjusted convention. The equity and crypto tables retain legacy rows with unknown metadata. The first refresh can fetch a new daily baseline for legacy holdings. New quotes carry source, interval, adjustment, trading date and currency. Repeated fetches update the same bar. A new provider must use compatible price semantics or introduce an explicit history conversion before activation. Local does not call a Lumen price server.
 
+## Historical projections
+
+SQLite stores account balances in native currency cents and net worth in USD cents. The daily tables are disposable projections of ledger events, daily closes and dated FX. The frontend reads these projections for completed days and replays the ledger for live or uncached values. Holdings and trades use the financial day because the ledger has no intraday execution times.
+
+Source triggers advance the generation in `maintenance_state` and retain the earliest dirty date. Structural changes can invalidate the entire history. A debounced worker and the five-minute heartbeat check the pending date, day rollover and six-month deadline. A generation check rejects stale work before publishing both tables in one transaction. Missing inputs preserve the last complete generation. Startup and nightly maintenance fetch provider history, retry missing ranges and remove covered intraday data. Increment `VERSION` in `services/snapshots.py` whenever changing the valuation rules to force a full verification on upgrade.
+
 ## Future Lumen Sync
 
-The SQLite ledger uses local integer keys. The `lumen_records` table associates private rows with stable random IDs and tracks revisions and deletion markers transactionally, including when a local key is reused. Market caches stay outside this table. There is no uploader or subscription check. The internal portable snapshot service translates linked IDs in settings, goals and constellations and restores into an empty destination for one owner. Credentials, alerts, price history and scheduler state stay local. Remote sync still needs device pairing, authentication, conflict handling and validation of commercial data rights. A shared price archive would be a separate service.
+The SQLite ledger uses local integer keys. The `lumen_records` table associates private rows with stable random IDs and tracks revisions and deletion markers transactionally, including when a local key is reused. Market caches stay outside this table. There is no uploader or subscription check. The internal portable snapshot service translates linked IDs in settings, goals and constellations and restores into an empty destination for one owner. An optional fx collection carries USD reference rates. Credentials, alerts, equity and crypto caches, projections and scheduler state stay local. Remote sync still needs device pairing, authentication, conflict handling and validation of commercial data rights. A shared price archive would be a separate service.
 
 ## React rendering
 

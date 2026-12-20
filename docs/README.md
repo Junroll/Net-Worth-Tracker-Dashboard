@@ -35,7 +35,7 @@ Docker mounts `src/backend` at `/app`. The development backend opens `networth-d
 
 Open Profile → Settings to preview regional formats, set the landing page, limit motion or hide the dashboard on startup. Select Save changes to store these preferences in local storage for this browser or desktop webview. They are separate from the ledger and its snapshots. The privacy screen prevents accidental viewing and requires no password.
 
-### Currencies in 3.4.0
+### Currencies and account types
 
 Select a display currency in Settings and save to change how Lumen reports totals. Each cash, debt or asset account keeps the currency chosen at creation. Existing accounts, investment and crypto portfolios, and goal targets use USD. Enter transactions in the account currency. For transfers between currencies, check the suggested amount against the amount actually received and adjust it before saving. Later rate changes leave both recorded amounts intact.
 
@@ -44,6 +44,14 @@ Lumen requests daily reference rates from [Frankfurter](https://frankfurter.dev/
 Lumen 3.2.0 groups IRA and 401(k) portfolios under Retirement and 529 plans under Education. It preserves account names, holdings and history. Institution suggestions come from saved accounts, including archived accounts. Enter a new name or leave the field blank.
 
 Lumen 3.2.0 opens alpha.5 and alpha.6 ledgers directly. It adds task details in place and creates no migration backups. Existing private backups remain on disk. The app refuses incompatible older schemas before creating tables. To upgrade an older file, stop all writers, keep a separate complete copy and use revision `cdc173b` in an isolated checkout to upgrade the copy through alpha.5. Check the result before moving it to the current application. Close database editors and stop Docker before switching revisions. Avoid opening upgraded files with older code.
+
+### Historical balances in 3.4.3
+
+Lumen Local builds daily balances through yesterday in the background. Today's balance stays live. A dated edit queues recalculation, and a complete check runs every six calendar months even when no edits are pending. Settings → About shows the last successful check and the next due date. If required market or currency history is unavailable, Lumen keeps the previous complete results visible and retries.
+
+The 1D chart uses five-minute prices, and 1W uses hourly closes with daily fallback. The longer charts use daily observations through one year, weekly points for five years, and month ends for fifteen years. The last point shows the current value. The application keeps five days of five-minute prices and thirty days of hourly prices, with extra retention when a daily close is missing. Daily prices and exchange rates do not expire.
+
+On first launch, Lumen infers missing account classifications from holdings and recognizable portfolio names. Review unusual names, especially for retirement or education portfolios. The migration preserves existing names and transaction records.
 
 ## Further reading
 

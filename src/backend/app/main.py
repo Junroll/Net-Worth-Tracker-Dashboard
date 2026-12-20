@@ -18,12 +18,16 @@ from .routes import (
     tasks,
     transactions,
 )
+from .services import snapshots
 from .services.market_data import refresh_markets
 from .storage import initialize
 
 
 def run_all_heartbeats():
-    refresh_markets(heartbeat=True)
+    try:
+        refresh_markets(heartbeat=True)
+    finally:
+        snapshots.run()
     from .database import SessionLocal
     from .services.alert_engine import evaluate_alerts
     from .services.task_scheduler import advance_completed_tasks
@@ -46,12 +50,18 @@ def startup_refresh():
 
     with SessionLocal() as db:
         prune(db, datetime.now(UTC))
+        from .models.snapshots import Maintenance
+        from .services.books import today
+
+        db.get(Maintenance, 1).last_cleanup_date = today()
         db.commit()
+    snapshots.run()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     initialize(engine)
+    snapshots.pending.enabled = True
 
     # Run gap fill in background thread so it doesn't block startup
     threading.Thread(target=startup_refresh, daemon=True).start()
@@ -65,6 +75,9 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        snapshots.pending.enabled = False
+        if snapshots.pending.timer:
+            snapshots.pending.timer.cancel()
         scheduler.shutdown()
 
 

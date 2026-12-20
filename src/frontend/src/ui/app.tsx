@@ -12,7 +12,7 @@ import {
   watchSession,
 } from './markets'
 import { alerts } from './views'
-import { inv, A, num, round, ago, totalAt, cash, book, live, priceAt, db, fmt, TODAY } from '../core/model'
+import { historicalBalance, inv, A, num, round, ago, totalAt, cash, live, priceAt, db, fmt, TODAY } from '../core/model'
 import { resetHistory } from './history'
 import { setupRail } from './accounts'
 import { Constellations } from './constellations'
@@ -442,7 +442,7 @@ const palette = [...tones, '#e78dff', '#79cfc8', '#eca97b'],
   tone = (j) => palette[j % palette.length]
 function balance(t, j) {
   let d = Math.round((1 - t) * days[period])
-  return j < 0 ? totalAt(d) : book(A[j], d).value
+  return j < 0 ? totalAt(d) : historicalBalance(A[j],d)
 }
 const investList = () => live().filter(inv)
 function seriesAt(t) {

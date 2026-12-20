@@ -90,7 +90,7 @@ class YahooLocal:
                     dt = dt.replace(tzinfo=EASTERN)
                 day = (
                     dt.date()
-                    if start is not None
+                    if interval == "1d"
                     else dt.astimezone(UTC if crypto else EASTERN).date()
                 )
                 quotes.append(
