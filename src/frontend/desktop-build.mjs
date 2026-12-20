@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, mkdtempSync, readdirSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { verifyLedger } from './verify-local.mjs'
@@ -63,5 +64,7 @@ try {
     console.log('Verified desktop launch, local ledger connection and rendered overview.')
   }
 } finally {
-  rmSync(scratch, { recursive: true, force: true, maxRetries: 3 })
+  // Windows can keep the extracted EXE or the test profile locked while
+  // the sidecar and WebView2 finish shutting down. Retry transient locks.
+  await rm(scratch, { recursive: true, force: true, maxRetries: 15, retryDelay: 250 })
 }
