@@ -48,7 +48,7 @@ Widgets in `src/frontend/src/ui` return JSX and pass callbacks to controls. Reac
 ## Remaining migration work
 
 - Extend strict null and implicit parameter checks from the core, icons and rendering helpers to the remaining UI modules. Move remaining direct DOM event bindings into component lifecycles as the controllers evolve.
-- Validate the Tauri shell on each desktop target. Mobile needs its own local storage and runtime strategy. The Python executable is desktop-only.
+- Test interactive workflows beyond the automated desktop launch checks. Mobile needs its own local storage and runtime strategy. The Python executable is desktop-only.
 - Keep a backup of private data. Test a copy against historical balances before adopting an alpha build.
 
 ## Local storage relationships

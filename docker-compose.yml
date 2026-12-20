@@ -10,7 +10,7 @@ services:
     environment:
       - PYTHONDONTWRITEBYTECODE=1
       - PYTHONUNBUFFERED=1
-    command: uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
 
   frontend:
     environment:
@@ -21,9 +21,12 @@ services:
     ports:
       - "127.0.0.1:5173:5173"
     volumes:
-      - ./src/frontend:/app
-      - /app/node_modules
-      - ./tests:/tests
+      - ./src/frontend/src:/app/src
+      - ./src/frontend/public:/app/public
+      - ./src/frontend/index.html:/app/index.html
+      - ./src/frontend/vite.config.js:/app/vite.config.js
+      - ./src/frontend/tests:/app/tests
+      - ./tests:/tests:ro
     command: npm run dev -- --host
     depends_on:
       - backend

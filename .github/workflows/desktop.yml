@@ -34,19 +34,49 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth
       - run: rustup default stable
       - run: npm ci
       - run: npm test
       - run: uv run --locked python -m pytest -W error
         working-directory: src/backend
-      - run: npm run desktop:build
-      - uses: actions/upload-artifact@v4
+      - name: Build and launch the packaged application
+        env:
+          LUMEN_VERIFY_DESKTOP: '1'
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a npm run desktop:build' || 'npm run desktop:build' }}
+      - uses: actions/upload-artifact@v7
         with:
-          name: Lumen-${{ matrix.os }}-${{ runner.arch }}
+          archive: false
           if-no-files-found: error
           retention-days: 7
           path: |
             src/frontend/src-tauri/target/release/bundle/deb/*.deb
             src/frontend/src-tauri/target/release/bundle/nsis/*-setup.exe
-            src/frontend/src-tauri/target/release/bundle/*.zip
+            src/frontend/src-tauri/target/release/bundle/dmg/*.dmg
+
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Docker build contexts and the Vite API proxy
+        run: |
+          mkdir -p src/frontend/{node_modules,dist,src-tauri/target} src/backend/{.venv,.ruff_cache,.pytest_cache}
+          touch src/frontend/{node_modules,dist,src-tauri/target}/exclude-test src/backend/{.venv,.ruff_cache,.pytest_cache}/exclude-test
+          docker compose build
+          for service in backend frontend; do
+            image=$(docker compose config --format json | jq -r .name)-$service
+            docker run --rm "$image" sh -ec 'test -z "$(find /app -name exclude-test)"'
+          done
+          docker compose up -d
+          curl --fail --retry 20 --retry-all-errors --retry-delay 2 http://127.0.0.1:5173/api/dashboard |
+            python -c 'import json,sys; assert json.load(sys.stdin)["accounts"] == []'
+          docker compose exec -T frontend npm test
+          docker compose exec -T frontend npm run build
+          test -s src/backend/networth-dev.db
+          docker inspect "$(docker compose ps -q frontend)" --format '{{json .Mounts}}' |
+            python -c 'import json,sys; assert all(m["Type"] != "volume" for m in json.load(sys.stdin))'
+      - if: always()
+        run: docker compose logs --tail 30 && docker compose down

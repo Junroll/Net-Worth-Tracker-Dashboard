@@ -1,19 +1,10 @@
 # syntax=docker/dockerfile:1
-FROM node:20-alpine
-
+FROM node:24-alpine
 WORKDIR /app
 
-# Copy dependency graphs
-COPY package*.json ./
+COPY package.json package-lock.json ./
+RUN --mount=type=tmpfs,target=/root/.npm npm ci --no-audit --no-fund
 
-# Install dependencies cleanly
-RUN npm ci
-
-# Copy source
 COPY . .
-
-# Expose Vite Port
 EXPOSE 5173
-
-# Start development server
 CMD ["npm", "run", "dev", "--", "--host"]

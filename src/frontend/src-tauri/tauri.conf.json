@@ -24,6 +24,7 @@
   },
   "bundle": {
     "active": true,
+    "macOS": { "signingIdentity": "-" },
     "externalBin": [
       "binaries/lumen-local"
     ],

@@ -23,4 +23,8 @@ Verify a fractional purchase funded from checking. Check that cash decreases by 
 
 Run `npm run desktop:build` from `src/frontend` on the target OS. The binary checks send newline-delimited dashboard requests through the same pipes as the Rust shell. They verify an empty ledger, a Unicode savings account, the opening deposit, route restrictions, shutdown and restart in a temporary directory. No portfolio symbols or credentials are needed.
 
+CI sets `LUMEN_VERIFY_DESKTOP=1` to start the packaged shell with a temporary application directory. The test requires a database file and an explicit exit code after the webview receives dashboard data and renders the navigation and overview. On Linux, run the launch test under a display or Xvfb. On macOS, the build verifies the DMG, mounts it read-only, copies the application out, detaches the image and checks both the bundled service and the complete signature. This check cannot simulate Gatekeeper policy on a quarantined download.
+
+The Docker job builds both images with dummy cache files, checks for leaks, starts Compose, requests the dashboard through Vite, runs the web tests and build, and checks the frontend mounts.
+
 For an interactive check, launch the packaged application with Docker stopped in a clean test profile. Add a cash account, restart, confirm its balance and exit. Check that the local service exits with the window. Check both browser and desktop storage independently before distributing a release.

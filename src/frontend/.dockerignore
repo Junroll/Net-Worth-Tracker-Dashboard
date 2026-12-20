@@ -1,0 +1,18 @@
+# Only the browser development server is built in Docker.
+**
+!package.json
+!package-lock.json
+!index.html
+!tsconfig*.json
+!vite.config.js
+!public/
+!public/**
+!src/
+!src/**
+!tests/
+!tests/**
+**/node_modules
+**/.vite
+**/.cache
+**/.DS_Store
+**/.env*

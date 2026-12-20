@@ -40,10 +40,22 @@ async fn dashboard(state: tauri::State<'_, Local>, message: Value) -> Result<Val
     }).await.map_err(|e| e.to_string())?
 }
 
+// The packaging test launches the actual application with an isolated ledger.
+// A normal close (exit 0) must not count as a successful dashboard render.
+#[tauri::command]
+fn dashboard_ready(app: tauri::AppHandle) {
+    if std::env::var_os("LUMEN_LAUNCH_TEST").is_some() {
+        app.exit(42);
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            let data = app.path().app_local_data_dir()?;
+            let data = match std::env::var_os("LUMEN_LAUNCH_TEST") {
+                Some(path) => std::path::PathBuf::from(path),
+                None => app.path().app_local_data_dir()?,
+            };
             std::fs::create_dir_all(&data)?;
             let binary = std::env::current_exe()?.with_file_name(
                 format!("lumen-local{}", std::env::consts::EXE_SUFFIX)
@@ -60,7 +72,7 @@ fn main() {
             app.manage(Arc::new(Mutex::new(Ledger { child, replies })));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![dashboard])
+        .invoke_handler(tauri::generate_handler![dashboard, dashboard_ready])
         .run(tauri::generate_context!())
         .expect("Could not start Lumen");
 }

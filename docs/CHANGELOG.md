@@ -11,6 +11,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **MINOR (Secondary):** Adding new features, distinct components, or major environment additions in a backwards-compatible manner (e.g., adding a new analytics chart, multi-user support, or Dockerization).
 - **PATCH (Tertiary):** Small backwards-compatible bug fixes, minor UI tweaks, refactoring internals, or documentation updates.
 
+## [3.0.0-alpha.6.1] - 2026-12-19
+
+- Package the Apple Silicon build as an ad-hoc signed app in a DMG. Verify the disk image and signatures after copying the bundle out. Upload individual native packages directly.
+- Launch each packaged desktop application in CI and require the React overview to render against an isolated ledger.
+- Limit Docker build contexts, use locked dependencies and remove the anonymous frontend dependency volume. Verify Compose startup and API access through Vite.
+
 ## [3.0.0-alpha.6] - 2026-12-19
 
 - Retire transaction, card, price and account upgrade helpers and automatic migration backups. Refuse incompatible older ledgers before initializing tables. Existing alpha.5 data and private backups remain in place.

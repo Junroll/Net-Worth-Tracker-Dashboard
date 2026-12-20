@@ -1,7 +1,11 @@
-**/*.db
-**/*.db-*
-.env
-.venv
-__pycache__
-
-.lumen-backups/
+# Exclude local data, backups, virtual environments and build tools by default.
+**
+!pyproject.toml
+!uv.lock
+!app/
+!app/**/*.py
+!app/*.py
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.cache
