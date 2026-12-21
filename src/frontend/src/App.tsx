@@ -1,3 +1,4 @@
+import { useActionUpdates } from './ui/actionUpdates'
 import { currencyOf, exchange, requiredCodes, rateOn } from './core/fx'
 import { display } from './core/preferences'
 import { converted, nativeMoney, reporting, TODAY, db } from './core/model'
@@ -10,7 +11,7 @@ import type { CSSProperties } from 'react'
 import { nav, investList, badge, sum, tone } from './ui/app'
 import { Tasks, more, pendingActions } from './ui/tasks'
 import { create, trade } from './ui/forms'
-import { chart, details, security, allocation, wealth, upcoming, stale, directoryActions } from './ui/views'
+import { chart, details, security, allocation, wealth, upcoming, alerts, stale, directoryActions } from './ui/views'
 import { accountRail } from './ui/accounts'
 import { prepareActivity, activityPanel, transactionHistory } from './ui/history'
 import { Goals, goals } from './ui/goals'
@@ -39,7 +40,6 @@ type Navigation = {
   sessionOpen: boolean
   pages: string[]
   icons: string[]
-  alerts: React.ReactNode
 }
 
 function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transition: string }) {
@@ -100,7 +100,8 @@ function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transi
   )
 }
 
-function Header({ alerts }: Navigation) {
+function Header() {
+  useActionUpdates()
   const pending=pendingActions()
   return (
     <>
@@ -120,7 +121,7 @@ function Header({ alerts }: Navigation) {
       </div>
       <div id="notifications" popover="auto" aria-label="Notifications">
         <h2>Notifications</h2>
-        {alerts}
+        {alerts()}
       </div>
       <div id="localProfile" popover="auto" aria-label="Local profile">
         <div><Icon name="user-round"/><span>Local User<small>Stored on this device</small></span></div>
@@ -141,7 +142,7 @@ export function mountNavigation(props: Navigation) {
   navigationVersion++
   flushSync(() => {
     sidebar.render(<Sidebar key={navigationVersion} {...props} transition={transition} />)
-    header.render(<Header key={navigationVersion} {...props} />)
+    header.render(<Header key={navigationVersion} />)
   })
 }
 
@@ -156,6 +157,11 @@ function Stats({ values }: { values: [string, number][] }) {
       ))}
     </div>
   )
+}
+
+function Upcoming() {
+  useActionUpdates()
+  return upcoming()
 }
 
 function Overview() {
@@ -191,12 +197,13 @@ function Overview() {
           {goals(3) || <p className="empty">No active goals.</p>}
         </section>
       </div>
-      {upcoming()}
+      <Upcoming />
     </>
   )
 }
 
 function Accounts() {
+  useActionUpdates()
   return (
     <>
       <div className="heading between">
@@ -390,7 +397,12 @@ function Investments() {
   return investments()
 }
 
-const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap, Tasks, Settings]
+function TasksPage() {
+  useActionUpdates()
+  return <Tasks />
+}
+
+const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap, TasksPage, Settings]
 
 type Route = { page: number; ticker: string; selected: number; accent: string; date: string }
 function RateNotice() {

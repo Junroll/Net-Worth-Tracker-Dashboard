@@ -43,6 +43,7 @@
  aside nav .marketOpen span{font-size:0}aside nav .marketOpen span:after{content:"Investments";font-size:clamp(9px,2.65vw,11px)}aside nav .marketOpen:after{display:none}
  #createMenu{inset:68px 5vw auto auto}
  .taskDialog{max-height:92dvh;height:auto;margin:auto 0 0;width:100%;border-radius:20px 20px 0 0}.taskDialog [data-dialog-body]{padding:20px 20px calc(24px + env(safe-area-inset-bottom))}
+ .taskDialog:has(.moreList){inset:auto 0 0;height:fit-content;overflow-y:auto}
  .tMetrics{grid-template-columns:1fr 1fr;row-gap:12px;padding:10px 0;margin-bottom:8px}.tMetrics button:nth-child(odd){border:none;padding-left:0}.tMetrics button:nth-child(even){padding-left:18px}
  .tasks .gTabs{gap:16px;scrollbar-width:thin}.tasks .gTabs button{font-size:.82rem}
  .tCheck{padding:8px 10px 8px 0;width:35px;min-height:48px}.tBody{padding-inline:0}.tBody b{font-size:.89rem}.tBody small{font-size:.7rem;flex-wrap:wrap;gap:4px}.tPrice{font-size:.83rem}

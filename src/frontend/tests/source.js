@@ -9,6 +9,7 @@ export function markup(value) {
     : value
 }
 export const renderer = {
+  useActionUpdates() {},
   React,
   markup,
   Icon: ({ name }) => React.createElement('i', { 'data-lucide': name }),

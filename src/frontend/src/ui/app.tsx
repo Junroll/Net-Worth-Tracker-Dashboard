@@ -11,7 +11,6 @@ import {
   quoteTime,
   watchSession,
 } from './markets'
-import { alerts } from './views'
 import { historicalBalance, inv, A, num, round, ago, totalAt, cash, live, priceAt, db, fmt, TODAY } from '../core/model'
 import { resetHistory } from './history'
 import { setupRail } from './accounts'
@@ -65,7 +64,6 @@ function shell() {
     sessionOpen,
     pages,
     icons,
-    alerts: alerts(),
   })
 }
 function pathFor(vals, h, w, lo, hi, xs?) {

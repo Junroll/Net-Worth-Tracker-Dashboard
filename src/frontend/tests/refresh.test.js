@@ -111,3 +111,27 @@ test('ledger errors include native rejection text and a fallback', () => {
   assert.match(results[1], /Request failed/)
   assert.match(results[2], /ledger did not respond/)
 })
+
+test('notification completions preserve charts while balance writes refresh them', async () => {
+ const {run}=await dashboard()
+ run(`
+   let updates=0, original=A[0]
+   modal.querySelector=()=>null
+   globalThis.notifyActionUpdates=()=>updates++
+   globalThis.notifySaved=()=>{}
+   globalThis.done=()=>render()
+   failure=err=>{throw err}
+   const getData=request
+   request=async payload=>payload ? {} : {
+     ...await getData(), accounts:[{...original, checked:TODAY}], tasks:[{id:1,done:true}]
+   }
+ `)
+ await run("commit({op:'save_task',draft:{done:true}},'Completed')")
+ assert.equal(run('db.tasks[0].done'),true)
+ await run("commit({op:'confirm',key:'a1'},'Confirmed')")
+ assert.equal(run('original.checked===TODAY && original===A[0]'),true)
+ assert.equal(run('updates'),2)
+ assert.equal(run('renders'),1)
+ await run("commit({op:'transaction',type:'Valuation',amount:85},'Updated')")
+ assert.equal(run('renders'),2)
+})

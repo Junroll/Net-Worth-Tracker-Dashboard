@@ -1,3 +1,4 @@
+import { notifyActionUpdates } from './actionUpdates'
 import { rateOn, requiredCodes, syncRates } from '../core/fx'
 import { display } from '../core/preferences'
 import { localRequest } from '../core/transport.ts'
@@ -119,6 +120,20 @@ async function commit(payload, message, destination?) {
     } catch {
       dismissDialog()
       throw Error('Change saved. Reload to get the updated ledger before continuing.')
+    }
+    // Preserve account references, chart nodes, and in-progress page interactions.
+    // Transactions (including balance adjustments) still use the full refresh below.
+    if (!destination && fresh.today === TODAY && ['save_task', 'delete_task', 'confirm'].includes(payload.op)) {
+      const account = A.find(a => a.key === payload.key)
+      const checked = fresh.accounts.find(a => a.key === payload.key)?.checked
+      if (payload.op !== 'confirm' || (account && checked)) {
+        if (payload.op === 'confirm') account.checked = checked
+        db.tasks = fresh.tasks
+        dismissDialog()
+        notifyActionUpdates()
+        notifySaved(message)
+        return true
+      }
     }
     historyState.picks = null
     install(fresh)

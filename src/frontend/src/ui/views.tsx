@@ -3,6 +3,7 @@ import { currencyOf, exchange } from '../core/fx'
 import { display, currencyText } from '../core/preferences'
 import { decimalText, regionalDate, regionalTime } from '../core/preferences'
 import { taskSummary } from './tasks'
+import { useActionUpdates } from './actionUpdates'
 import { reviewDue } from '../core/tasks'
 import { sequence, mountContent } from './render'
 import {
@@ -186,6 +187,10 @@ function quotesInfo() {
     </>,
   )
 }
+function AccountStatus() {
+  useActionUpdates()
+  return status(A[selected])
+}
 function chart() {
   return (
     <div className="hero">
@@ -196,7 +201,7 @@ function chart() {
             : db.historyCache?.updating && <small role="status">Updating historical balances…</small>}
         </div>
         <div className="timebox">
-          {status(A[selected])}
+          <AccountStatus />
           <div className="row">
             {rangeButtons()}
             {!page
