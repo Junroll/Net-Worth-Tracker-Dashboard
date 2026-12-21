@@ -187,6 +187,13 @@ def transfer(engine, op, exclusive):
         raise archive.BackupError("Unexpected backup step.")
 
 
+def reserve_download(folder):
+    """Atomically reserve a private filename, even on coarse system clocks."""
+    prefix = datetime.now(UTC).strftime("Lumen-%Y%m%d-%H%M%S-")
+    fd, name = tempfile.mkstemp(prefix=prefix, suffix=".lumen", dir=folder)
+    return fd, Path(name)
+
+
 def desktop_save(payload):
     # Only the private native pipe can write to the user's Downloads directory.
     with lock:
@@ -209,14 +216,13 @@ def desktop_save(payload):
                 out.flush()
                 os.fsync(out.fileno())
         if payload["last"]:
-            name = datetime.now(UTC).strftime("Lumen-%Y%m%d-%H%M%S-%f.lumen")
-            target = folder / name
-            target.touch(mode=0o600, exist_ok=False)
+            fd, target = reserve_download(folder)
+            os.close(fd)
             try:
                 os.replace(job.output, target)
             except OSError:
                 target.unlink(missing_ok=True)
                 raise
             job.output = None
-            return {"name": name}
+            return {"name": target.name}
         return {}

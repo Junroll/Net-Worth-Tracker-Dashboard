@@ -18,6 +18,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - Stream standard and complete .lumen v2 backups beyond 256 MiB with optional password protection and authenticated chunks. Continue reading v1 files.
 - Show progress and allow cancellation during export, preview and restore. Check free space and validate incoming records before replacing the ledger.
 - Save a native SQLite recovery copy before restore and make dated copies available from Settings → Data & Storage → Import.
+- Reserve unique desktop export filenames even when two saves share a timestamp.
 - Keep the existing market price retention periods.
 
 ## [3.5.1] - 2026-12-21

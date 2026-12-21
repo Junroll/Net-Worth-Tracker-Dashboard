@@ -45,6 +45,14 @@ export function verifyLedger(binary) {
     assert.equal(snapshot.tasks[0].account, account)
     assert.equal(snapshot.tasks[0].date, '2027-01-31')
     assert.equal(snapshot.tasks[0].title, 'Review ' + name)
+    const [backup] = request({ path: path + '/storage', payload: { action: 'export', complete: true } })
+    assert.equal(backup.status, 200)
+    const file = JSON.parse(backup.body).file
+    assert.equal(Buffer.from(file, 'base64').subarray(0, 8).toString(), 'LUMEN02\n')
+    const [preview] = request({ path: path + '/storage', payload: { action: 'preview', file } })
+    assert.equal(preview.status, 200)
+    assert.equal(JSON.parse(preview.body).scheduled_tasks, 1)
+    console.log('Verified v2 backup and preview in the bundled ledger.')
     console.log('Verified local ledger startup, private pipe, writes, restart and clean exit.')
   } finally {
     rmSync(cwd, { recursive: true, force: true, maxRetries: 3 })

@@ -154,6 +154,13 @@ def test_desktop_save_is_local_and_never_overwrites(tmp_path, monkeypatch):
 
     from desktop import dispatch
 
+    class FrozenClock:
+        @staticmethod
+        def now(tz):
+            return datetime(2026, 12, 21, tzinfo=tz)
+
+    monkeypatch.setattr("app.services.transfers.datetime", FrozenClock)
+
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     request = {
         "path": "/api/dashboard/download",
