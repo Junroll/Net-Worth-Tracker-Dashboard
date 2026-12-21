@@ -1,4 +1,5 @@
 import base64
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -163,7 +164,10 @@ def test_desktop_save_is_local_and_never_overwrites(tmp_path, monkeypatch):
         assert asyncio.run(dispatch(None, request))["status"] == 200
     copies = list((tmp_path / "Downloads").glob("*.lumen"))
     assert len(copies) == 2
-    assert all(f.read_bytes() == b"abc" and f.stat().st_mode & 0o077 == 0 for f in copies)
+    assert all(f.read_bytes() == b"abc" for f in copies)
+    # Windows uses inherited ACLs and does not report Unix group/other permissions.
+    if os.name == "posix":
+        assert all(f.stat().st_mode & 0o077 == 0 for f in copies)
 
 
 def test_restore_api_complete_and_storage_summary(engine):

@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import { version } from '../package.json'
 import "./core/model"
 import './styles/style.css'
 import './styles/round.css'
@@ -33,7 +34,7 @@ async function launch() {
     if (!document.querySelector('dialog[open]')) render()
   })
   if (isTauri() && document.querySelector('aside .logo') && document.querySelector('#app .hero')) {
-    void invoke('dashboard_ready')
+    void invoke('dashboard_ready', { version })
   }
 }
 void launch()

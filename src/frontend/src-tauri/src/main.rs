@@ -49,8 +49,13 @@ async fn dashboard(state: tauri::State<'_, Local>, message: Value) -> Result<Val
 // The packaging test launches the actual application with an isolated ledger.
 // A normal close (exit 0) must not count as a successful dashboard render.
 #[tauri::command]
-fn dashboard_ready(app: tauri::AppHandle) {
+fn dashboard_ready(app: tauri::AppHandle, version: String) {
     if std::env::var_os("LUMEN_LAUNCH_TEST").is_some() {
+        let expected = std::env::var("LUMEN_EXPECTED_VERSION").unwrap_or_default();
+        if version != expected || app.package_info().version.to_string() != expected {
+            app.exit(43);
+            return;
+        }
         app.exit(42);
     }
 }

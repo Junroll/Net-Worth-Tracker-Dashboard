@@ -77,7 +77,7 @@ try {
   console.log('Verified bundled ledger in', artifact)
   if (process.env.LUMEN_VERIFY_DESKTOP === '1') {
     const data = join(scratch, 'test-profile')
-    const env = { ...process.env, LUMEN_LAUNCH_TEST: data }
+    const env = { ...process.env, LUMEN_LAUNCH_TEST: data, LUMEN_EXPECTED_VERSION: version }
     if (target === 'dmg') {
       // Finder launches without the runner's Python environment or build tools.
       env.PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
@@ -90,10 +90,11 @@ try {
       cwd: scratch, stdio: 'inherit', timeout: 90000, killSignal: 'SIGKILL'
     })
     if (result.error) throw result.error
+    if (result.status === 43) throw new Error('Bundled frontend or native version differs from ' + version)
     if (result.status !== 42 || !existsSync(join(data, 'networth-dev.db'))) {
       throw new Error('Desktop failed to render the dashboard. Exit status ' + result.status)
     }
-    console.log('Verified desktop launch, local ledger connection and rendered overview.')
+    console.log('Verified desktop launch, local ledger connection, rendered overview and version', version)
   }
 } finally {
   // Windows can keep the extracted EXE or the test profile locked while

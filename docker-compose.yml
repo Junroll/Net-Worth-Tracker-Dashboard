@@ -27,6 +27,7 @@ services:
     ports:
       - "127.0.0.1:5173:5173"
     volumes:
+      - ./src/frontend/package.json:/app/package.json:ro
       - ./src/frontend/src:/app/src
       - ./src/frontend/public:/app/public
       - ./src/frontend/index.html:/app/index.html
