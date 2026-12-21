@@ -13,6 +13,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.5.1] - 2026-12-21
+
+- Show reminders and balance review tasks in notifications and on the bell indicator only when overdue, due today or due in the next six days.
+- Keep charts in place when completing tasks or confirming unchanged balances. Balance adjustments still refresh the charts.
+- Size the mobile More menu to its contents and slide it up on open and down on close. Respect reduced motion settings.
+
 ## [3.5.0] - 2026-12-21
 
 - Add Data & Storage, Maintenance and Danger Zone to Settings, including storage usage and before/after results.
