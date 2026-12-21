@@ -1030,3 +1030,27 @@ def test_startup_fx_reads_stale_or_empty_cache_without_network(api, monkeypatch)
     old = {"2020-01-02": 71}
     client.post(path, json={**query, "legacy": old, "import_only": True})
     assert client.post(path, json=query).json() == {"rates": old, "ok": True}
+
+
+@pytest.mark.parametrize("kind", ["EQUITY", "CRYPTO"])
+def test_dashboard_quote_time_matches_live_price_not_daily_chart(api, monkeypatch, kind):
+    from app.models.crypto import CryptoHistory
+    from app.models.equity import EquityHistory
+    from app.services.books import today
+
+    client, db = api
+    create_position(client, monkeypatch, kind)
+    model = EquityHistory if kind == "EQUITY" else CryptoHistory
+    assert client.get("/api/dashboard").json()["latest"] is None
+    day = datetime.combine(today(), datetime.min.time())
+    live = day + timedelta(hours=20, minutes=35)
+    db.add_all([
+        model(ticker="TEST", date=live, interval="5m", close_price=105),
+        model(ticker="TEST", date=day + timedelta(hours=5), interval="1d", close_price=102),
+        model(ticker="OTHER", date=live + timedelta(minutes=5), interval="5m", close_price=110),
+    ])
+    db.commit()
+    data = client.get("/api/dashboard").json()
+    assert data["latest"] == live.isoformat() + "Z"
+    assert data["quotes"]["TEST"] == 105
+    assert data["prices"]["TEST"][-1] == [day.date().isoformat(), 102]

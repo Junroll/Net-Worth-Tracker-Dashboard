@@ -13,6 +13,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.5.4] - 2026-12-21
+
+### Fixed
+
+- Overview shows the newest quote time used for live valuation, even when the daily chart has a midnight entry. Historical chart prices and refresh schedules are unchanged.
+
+### Changed
+
+- The macOS disk image opens with a Retina background and a drag-to-Applications layout. Windows setup uses Lumen artwork on the welcome, header and finish panels. Debian packages include financial app metadata and a searchable launcher.
+
 ## [3.5.3] - 2026-12-21
 
 ### Changed

@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, mkdtempSync, readdirSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, mkdtempSync, readdirSync, readlinkSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -14,6 +14,7 @@ const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' })
 // Tauri's recursive signing can give an ad-hoc Python bootloader the
 // hardened runtime without an Apple team to sign its embedded libraries.
 const args = target === 'dmg' ? ['--bundles', 'app', '--no-sign'] : ['--bundles', target]
+run(process.execPath, ['installer/artwork.mjs'])
 run(process.execPath, ['node_modules/@tauri-apps/cli/tauri.js', 'build', ...args])
 const bundle = resolve('src-tauri', 'target', 'release', 'bundle')
 const scratch = mkdtempSync(join(tmpdir(), 'Lumen bundle '))
@@ -31,18 +32,22 @@ try {
     mkdirSync(staging)
     mkdirSync(root, { recursive: true })
     run('ditto', [join(bundle, 'macos', 'Lumen.app'), staged])
-    symlinkSync('/Applications', join(staging, 'Applications'))
     // Sign only the shell. Preserve the independently signed nested code.
     run('codesign', ['--force', '--sign', '-', '--timestamp=none', '--options', 'runtime', staged])
     artifact = join(root, 'Lumen_' + version + '_' + arch + '.dmg')
-    run('hdiutil', ['create', '-ov', '-format', 'UDZO', '-volname', 'Lumen',
-      '-srcfolder', staging, artifact])
+    run('uvx', ['--from', 'dmgbuild==1.6.7', 'dmgbuild', '-s', 'installer/dmg.py',
+      '-D', 'app=' + staged, '-D', 'icon=' + resolve('src-tauri/icons/icon.icns'),
+      '-D', 'background=' + resolve('src-tauri/gen/installer/install.png'), 'Lumen', artifact])
     const mount = join(scratch, 'mounted')
     const app = join(scratch, 'Lumen.app')
     mkdirSync(mount)
     run('hdiutil', ['verify', artifact])
     run('hdiutil', ['attach', '-readonly', '-nobrowse', '-mountpoint', mount, artifact])
     try {
+      if (readlinkSync(join(mount, 'Applications')) !== '/Applications' ||
+          !existsSync(join(mount, '.DS_Store')) || !existsSync(join(mount, '.background.tiff'))) {
+        throw new Error('Incomplete Finder installer layout')
+      }
       run('ditto', [join(mount, 'Lumen.app'), app])
     } finally {
       run('hdiutil', ['detach', mount])
@@ -66,6 +71,10 @@ try {
     if (target === 'deb') {
       run('dpkg-deb', ['--extract', artifact, scratch])
       folder = join(scratch, 'usr', 'bin')
+      const share = join(scratch, 'usr', 'share')
+      const desktop = readdirSync(join(share, 'applications')).find(file => file.endsWith('.desktop'))
+      const meta = readFileSync(join(share, 'metainfo', 'app.lumen.local.metainfo.xml'), 'utf8')
+      if (!desktop || !meta.includes('>' + desktop + '<')) throw new Error('Mismatched Linux launcher')
     } else {
       run('7z', ['x', '-y', '-o' + scratch, artifact])
       const shell = readdirSync(scratch, { recursive: true })

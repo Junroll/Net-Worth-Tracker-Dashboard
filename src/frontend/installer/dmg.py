@@ -1,0 +1,12 @@
+"""Finder layout consumed by dmgbuild. All positions are in points."""
+
+format = "UDZO"
+files = [defines["app"]]  # noqa: F821
+symlinks = {"Applications": "/Applications"}
+icon = defines["icon"]  # noqa: F821
+background = defines["background"]  # noqa: F821
+window_rect = ((140, 140), (660, 420))
+icon_locations = {"Lumen.app": (176, 215), "Applications": (484, 215)}
+icon_size = 100
+text_size = 14
+hide_extensions = ["Lumen.app"]

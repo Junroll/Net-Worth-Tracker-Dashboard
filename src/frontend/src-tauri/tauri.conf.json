@@ -32,6 +32,9 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "category": "Finance",
+    "shortDescription": "Track net worth, investments and financial goals on this device",
+    "longDescription": "Explore your accounts, investments and debts in one place. Track your net worth over time, set savings goals and schedule reminders. Lumen Local keeps your ledger on this device and lets you review saved balances offline."
   }
 }

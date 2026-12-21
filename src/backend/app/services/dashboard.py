@@ -139,7 +139,8 @@ def snapshot(db, *, ledger_only=False):
     ids = {}
     links = defaultdict(list)
     txs = []
-    latest = None
+    # Use the same rows as live valuation. Daily chart bars can be stamped at midnight.
+    latest = max((p.quoted_at for p in pos.values() if p.quoted_at is not None), default=None)
     institutions = {}
     for key, items in groups_by_key.items():
         main = parents[key]
@@ -264,7 +265,6 @@ def snapshot(db, *, ledger_only=False):
         )
         for s, dt, price in quote_series(db, kind, tickers):
             prices[s].append([stamp(dt), price])
-            latest = max(latest or dt, dt)
     goals = goal_tracking.rows(db, CURRENT_USER_ID, groups_by_key)
     tasks = list(task_rows(db, groups_by_key))
     return dict(

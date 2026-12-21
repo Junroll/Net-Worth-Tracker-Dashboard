@@ -1,5 +1,14 @@
 {
   "bundle": {
-    "resources": { "binaries/lumen-local/": "ledger/" }
+    "resources": {
+      "binaries/lumen-local/": "ledger/"
+    },
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "gen/installer/header.bmp",
+        "sidebarImage": "gen/installer/welcome.bmp"
+      }
+    }
   }
 }

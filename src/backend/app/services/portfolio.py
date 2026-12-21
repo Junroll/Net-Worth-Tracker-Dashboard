@@ -1,6 +1,7 @@
 """One bulk valuation path for reads and explicit balance reconciliation."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import String, column, select, values
@@ -22,6 +23,7 @@ class Position:
     value: float
     quantity: float | None = None
     price: float | None = None
+    quoted_at: datetime | None = None
 
     @property
     def attributes(self):
@@ -34,6 +36,10 @@ class Position:
 
 
 def latest_prices(db, model, tickers, before=None):
+    return {s: price for s, (price, _) in latest_quotes(db, model, tickers, before).items()}
+
+
+def latest_quotes(db, model, tickers, before=None):
     if not tickers:
         return {}
     # One indexed seek per symbol, in one SQL statement. A timestamp tie
@@ -46,7 +52,8 @@ def latest_prices(db, model, tickers, before=None):
         latest = latest.where(model.date < before)
     latest = latest.order_by(model.date.desc(), model.id.desc()).limit(1)
     ids = select(latest.scalar_subquery()).select_from(symbols)
-    return dict(db.query(model.ticker, model.close_price).filter(model.id.in_(ids)).all())
+    rows = db.query(model.ticker, model.close_price, model.date).filter(model.id.in_(ids))
+    return {symbol: (price, stamp) for symbol, price, stamp in rows}
 
 
 def positions(db: Session, items: list[LedgerItem], histories=None) -> list[Position]:
@@ -60,14 +67,14 @@ def positions(db: Session, items: list[LedgerItem], histories=None) -> list[Posi
     quotes = {}
     for kind, model in MARKETS.items():
         symbols = {(i.attributes or {}).get("ticker") for i in items if i.category == kind}
-        quotes[kind] = latest_prices(db, model, symbols - {None, ""})
+        quotes[kind] = latest_quotes(db, model, symbols - {None, ""})
 
     result = []
     for item in items:
         attrs = item.attributes or {}
         if item.category in MARKETS:
             quantity = balances.get(item.id, attrs.get("holdings"))
-            price = quotes[item.category].get(attrs.get("ticker"))
+            price, quoted_at = quotes[item.category].get(attrs.get("ticker"), (None, None))
             if price is None:
                 trades = histories.get(item.id)
                 price = float(trades[-1].price) if trades else item.current_price
@@ -75,7 +82,7 @@ def positions(db: Session, items: list[LedgerItem], histories=None) -> list[Posi
                     price = attrs["purchase_price"]
             if quantity is not None and price is not None:
                 value = trade_amount(quantity, price)
-                result.append(Position(item, float(value), float(quantity), price))
+                result.append(Position(item, float(value), float(quantity), price, quoted_at))
                 continue
         elif item.category in CASH and item.id in balances:
             result.append(Position(item, float(money(balances[item.id]))))

@@ -1,7 +1,13 @@
 {
   "bundle": {
     "linux": {
-      "deb": { "files": { "/usr/lib/lumen/ledger": "binaries/lumen-local" } }
+      "deb": {
+        "files": {
+          "/usr/lib/lumen/ledger": "binaries/lumen-local",
+          "/usr/share/metainfo/app.lumen.local.metainfo.xml": "app.lumen.local.metainfo.xml"
+        },
+        "desktopTemplate": "lumen.desktop.hbs"
+      }
     }
   }
 }

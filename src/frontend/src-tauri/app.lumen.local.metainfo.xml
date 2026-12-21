@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.lumen.local</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>Lumen</name>
+  <summary>Track net worth, investments and financial goals on this device</summary>
+  <description>
+    <p>Lumen Local brings your accounts, investments, and debts into one view.
+    Explore how your net worth has changed, set savings goals, and schedule reminders.</p>
+    <p>Your ledger stays on your device. Review saved balances offline or connect
+    to refresh market prices and exchange rates.</p>
+  </description>
+  <launchable type="desktop-id">Lumen.desktop</launchable>
+  <categories><category>Office</category><category>Finance</category></categories>
+</component>
