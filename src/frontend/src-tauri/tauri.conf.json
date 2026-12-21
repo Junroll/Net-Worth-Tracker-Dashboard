@@ -11,6 +11,8 @@
   "app": {
     "windows": [
       {
+        "create": false,
+        "backgroundColor": "#101016",
         "title": "Lumen",
         "width": 1280,
         "height": 840,

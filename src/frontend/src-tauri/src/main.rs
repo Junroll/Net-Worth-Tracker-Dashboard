@@ -49,7 +49,7 @@ async fn dashboard(state: tauri::State<'_, Local>, message: Value) -> Result<Val
 // The packaging test launches the actual application with an isolated ledger.
 // A normal close (exit 0) must not count as a successful dashboard render.
 #[tauri::command]
-fn dashboard_ready(app: tauri::AppHandle, version: String) {
+fn dashboard_ready(app: tauri::AppHandle, version: String, view_ms: f64) {
     if std::env::var_os("LUMEN_LAUNCH_TEST").is_some() {
         let expected = std::env::var("LUMEN_EXPECTED_VERSION").unwrap_or_default();
         if version != expected || app.package_info().version.to_string() != expected {
@@ -58,10 +58,17 @@ fn dashboard_ready(app: tauri::AppHandle, version: String) {
         }
         let elapsed = app.state::<std::time::Instant>().elapsed().as_millis();
         let profile = std::path::PathBuf::from(std::env::var_os("LUMEN_LAUNCH_TEST").unwrap());
-        std::fs::write(profile.join("dashboard-ready-ms"), elapsed.to_string()).unwrap();
+        let stages = serde_json::json!({
+            "overviewMs": elapsed,
+            "requestToFrameMs": view_ms.round(),
+            "windowBuildStartMs": app.state::<WindowStart>().inner().0,
+        });
+        std::fs::write(profile.join("dashboard-ready-ms"), stages.to_string()).unwrap();
         app.exit(42);
     }
 }
+
+struct WindowStart(u128);
 
 fn main() {
     let started = std::time::Instant::now();
@@ -97,6 +104,10 @@ fn main() {
                 .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
             let replies = BufReader::new(child.stdout.take().expect("piped output"));
             app.manage(Arc::new(Mutex::new(Ledger { child, replies })));
+            // Overlap ledger initialization with native WebView startup.
+            app.manage(WindowStart(app.state::<std::time::Instant>().elapsed().as_millis()));
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
+                .build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![dashboard, dashboard_ready])

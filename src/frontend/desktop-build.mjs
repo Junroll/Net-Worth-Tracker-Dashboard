@@ -90,16 +90,18 @@ try {
         if (/^(PYTHON|VIRTUAL_ENV|DYLD_|UV_)/.test(key)) delete env[key]
       }
     }
-    const result = spawnSync(join(folder, 'lumen' + ext), [], {
-      env,
-      cwd: scratch, stdio: 'inherit', timeout: 90000, killSignal: 'SIGKILL'
-    })
-    if (result.error) throw result.error
-    if (result.status === 43) throw new Error('Bundled frontend or native version differs from ' + version)
-    if (result.status !== 42 || !existsSync(join(data, 'networth-dev.db'))) {
-      throw new Error('Desktop failed to render the dashboard. Exit status ' + result.status)
+    for (const launch of ['first', 'reopen']) {
+      const result = spawnSync(join(folder, 'lumen' + ext), [], {
+        env,
+        cwd: scratch, stdio: 'inherit', timeout: 90000, killSignal: 'SIGKILL'
+      })
+      if (result.error) throw result.error
+      if (result.status === 43) throw new Error('Bundled frontend or native version differs from ' + version)
+      if (result.status !== 42 || !existsSync(join(data, 'networth-dev.db'))) {
+        throw new Error('Desktop failed to render the dashboard. Exit status ' + result.status)
+      }
+      console.log('Desktop startup', launch, readFileSync(join(data, 'dashboard-ready-ms'), 'utf8'))
     }
-    console.log('Native main to overview frame (ms)', readFileSync(join(data, 'dashboard-ready-ms'), 'utf8'))
     console.log('Verified desktop launch, local ledger connection, rendered overview and version', version)
   }
 } finally {

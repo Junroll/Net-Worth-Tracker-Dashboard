@@ -17,9 +17,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 
-- Desktop installs the local ledger runtime once and loads market libraries only when quotes are needed.
+- Desktop starts the ledger alongside the window, installs the runtime once and loads market libraries only when quotes are needed.
 - Desktop opens from SQLite, including saved exchange rates. Market updates and history maintenance run in the background after the first dashboard response.
-- A Lumen launch screen covers startup until the selected page, privacy prompt or error is ready. Installer checks report startup timings.
+- A Lumen launch screen covers startup until the selected page, privacy prompt or error is ready. Installer checks report first launch and reopening times.
 
 ## [3.5.2] - 2026-12-21
 

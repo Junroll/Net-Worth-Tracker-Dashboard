@@ -44,8 +44,8 @@ async function launch() {
   })
   if (isTauri() && document.querySelector('aside .logo') && document.querySelector('#app .hero')) {
     requestAnimationFrame(() => {
-      performance.measure('ledger-to-frame', 'ledger-request')
-      void invoke('dashboard_ready', { version })
+      const frame = performance.measure('ledger-to-frame', 'ledger-request')
+      void invoke('dashboard_ready', { version, viewMs: frame.duration })
     })
   }
 }
