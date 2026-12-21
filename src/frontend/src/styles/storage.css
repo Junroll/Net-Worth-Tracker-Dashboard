@@ -1,0 +1,32 @@
+.storageStack{display:grid;gap:16px;min-width:0}
+.storageStack strong,.diskLegend b{font-variant-numeric:tabular-nums;font-weight:500}
+.settingsPage .diskCard{padding-block:22px;background:linear-gradient(125deg,#211f2e,#191920)}
+.diskTitle,.storageButtons,.protectToggle{display:flex;align-items:center;gap:12px}
+.diskTitle{justify-content:space-between}
+.diskTitle strong{font-size:1.56rem;letter-spacing:-.04em}
+.diskBar{display:flex;height:12px;overflow:hidden;border-radius:8px;margin:18px 0 20px}
+.diskBar span{flex-basis:0}
+.diskLegend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 26px;margin:0 0 19px}
+.diskLegend div{display:flex;align-items:center;gap:8px;font-size:.88rem;color:#c9c6d8}
+.diskLegend b{margin-left:auto;white-space:nowrap;color:#faf9ff}
+.diskLegend i{width:9px;height:9px;flex:none;border-radius:50%}
+.storageButton{border:1px solid #b29bff36;background:#b29bff0d;padding:10px 14px;flex:none;border-radius:12px;color:#cfbfff;font-size:.9rem}
+.storageButton:hover{background:#b29bff1e}
+.storageButton:disabled,.storageDialog button:disabled{opacity:.45;cursor:default}
+.dangerZone h2,.storageDialog [role=alert]{color:#ffa5b3}
+.dangerZone .prefCard{border-color:#ff87932b}
+.dangerZone .prefRow:last-child button,.storageDialog .eraseButton{background:#fa728417;color:#ffa5b3;border:1px solid #fa728439}
+.storageNotice{overflow-wrap:anywhere;color:#d5c8ff;font-size:.94rem;line-height:1.55}
+.storageNotice progress{display:block;width:100%;height:7px;accent-color:#b29bff;margin-top:8px}
+dialog.storageDialog{width:min(92vw,480px);max-width:92vw;max-height:88dvh;overflow:auto;color:inherit;background:#191920;padding:26px;border:1px solid #ffffff20;border-radius:24px;box-shadow:0 22px 100px #000a}
+.storageDialog::backdrop{background:#08080dbb;backdrop-filter:blur(5px)}
+.storageDialog p{color:#cecbd9;font-size:.97rem;line-height:1.6}
+.storageDialog label{display:block;font-size:.94rem;margin:20px 0 10px;color:#e5e1f2;overflow-wrap:anywhere}
+.storageDialog input:not([type=checkbox]),.storageDialog select{display:block;width:100%;min-width:0;margin:8px 0;padding:12px 14px;border-radius:12px;border:1px solid #ffffff24;background-color:#101016;color:inherit}
+.storageDialog input::file-selector-button{border:none;background:#292534;color:#d9cbff;border-radius:9px;padding:9px 13px;margin-right:12px}
+.storageDialog label.protectToggle{display:flex}
+.protectToggle input{width:18px;height:18px;accent-color:#b29bff;margin:0}
+.storageButtons{justify-content:flex-end;margin-top:26px}
+.storageButtons button{border-radius:14px;padding:11px 14px}
+@media(max-width:1150px){.diskLegend{grid-template-columns:1fr}}
+@media(max-width:490px){dialog.storageDialog{padding:20px}.storageButtons button,.storageButton{font-size:.85rem;padding:10px}.dangerZone .prefRow:last-child{align-items:start;flex-direction:column}.dangerZone .prefRow:last-child button{width:100%}}

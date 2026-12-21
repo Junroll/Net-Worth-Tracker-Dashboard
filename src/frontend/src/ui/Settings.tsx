@@ -1,3 +1,4 @@
+import { Storage } from './Storage'
 import { currencyName, requiredCodes, rateOn, syncRates } from '../core/fx'
 import { A, TODAY, db } from '../core/model'
 import { currencyText } from '../core/preferences'
@@ -8,7 +9,7 @@ import { Icon } from './Icon'
 import { applyMotion } from './app'
 import '../styles/settings.css'
 
-const sections = ['General', 'Currency', 'Appearance', 'About']
+const sections = ['General', 'Currency', 'Appearance', 'Data & Storage', 'Maintenance', 'About', 'Danger Zone']
 function JumpBar() {
   const [active, setActive] = useState(0)
   useEffect(() => {
@@ -142,15 +143,13 @@ export function Settings() {
         {toggle('privateStart','Hide balances on startup','Show a privacy screen until you choose to reveal your dashboard.')}
       </div>
     </section>
+    <Storage dirty={dirty}>
     <section tabIndex={-1} id="aboutLumen"><div><h2>About</h2></div>
       <div className="prefCard"><div className="prefRow"><span>Lumen Local<small>Your ledger is stored on this device.</small></span>
         <span>v{version}</span></div>
-        {db.historyCache?.last && <div className="prefRow"><span>Historical balance check
-          <small>Last checked {db.historyCache.last} · Next check {db.historyCache.next}</small></span>
-          <span>{db.historyCache.discrepancies ? db.historyCache.discrepancies + ' rows corrected' : 'No discrepancies'}</span>
-        </div>}
       </div>
     </section>
+    </Storage>
     <div className={dirty ? 'prefActions pending' : 'prefActions'}>
       <span role="status">{feedback || (dirty ? 'Unsaved changes' : '')}</span>
       {dirty && <><button type="button" onClick={() => { setDraft(display); setFeedback('') }}>Discard changes</button>

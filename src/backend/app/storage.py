@@ -70,3 +70,5 @@ def initialize(engine):
         from .services.invalidation import install
 
         install(connection.exec_driver_sql)
+        connection.exec_driver_sql("""CREATE TABLE IF NOT EXISTS maintenance_log(
+            id INTEGER PRIMARY KEY CHECK(id=1), result TEXT NOT NULL)""")

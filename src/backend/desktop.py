@@ -11,6 +11,25 @@ import httpx
 async def dispatch(client, message):
     target = message["path"]
     url = urlsplit(target)
+    if target == "/api/dashboard/download":
+        # Native WebViews have inconsistent blob download support. Use a fixed destination.
+        import base64
+        import os
+        from datetime import UTC, datetime
+        from pathlib import Path
+
+        try:
+            folder = Path.home() / "Downloads"
+            folder.mkdir(exist_ok=True)
+            file = folder / datetime.now(UTC).strftime("Lumen-%Y%m%d-%H%M%S-%f.lumen")
+            data = base64.b64decode(message["payload"]["file"], validate=True)
+            with os.fdopen(
+                os.open(file, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "wb"
+            ) as handle:
+                handle.write(data)
+            return {"status": 200, "body": json.dumps({"name": file.name})}
+        except (OSError, ValueError, KeyError):
+            return {"status": 400, "body": '{"detail":"Could not save to Downloads."}'}
     if (
         url.scheme
         or url.netloc
@@ -19,6 +38,7 @@ async def dispatch(client, message):
             "/api/dashboard",
             "/api/dashboard/goals",
             "/api/dashboard/rates",
+            "/api/dashboard/storage",
             "/api/dashboard/constellations",
         }
     ):

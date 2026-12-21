@@ -11,6 +11,7 @@ from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as Kind
 from app.services.books import EASTERN
 from app.services.intervals import hour_bounds, hourly
+from app.services.maintenance import coordinated
 from app.services.market_provider import MarketProvider, Quote, YahooLocal
 from app.services.portfolio import MARKETS, reconcile
 
@@ -108,6 +109,7 @@ def refresh_quotes(
             fetch(batch, "1d", start=start, end=today + timedelta(days=1))
 
 
+@coordinated
 def backfill_symbol(kind: Kind, ticker: str):
     """Background tasks must not reuse the request's database session."""
     with SessionLocal() as db:

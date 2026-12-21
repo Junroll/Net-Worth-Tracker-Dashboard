@@ -53,6 +53,17 @@ The 1D chart uses five-minute prices, and 1W uses hourly closes with daily fallb
 
 On first launch, Lumen infers missing account classifications from holdings and recognizable portfolio names. Review unusual names, especially for retirement or education portfolios. The migration preserves existing names and transaction records.
 
+### Data & Storage in 3.5.0
+
+Open Profile → Settings → Data & Storage. The size breakdown uses SQLite pages, including indexes. SQLite builds without dbstat show totals and row counts only. Export a complete backup before maintenance if you want a copy of every price.
+
+- Standard exports include the portable ledger, goals, tasks, constellations, saved display preferences and dated currency rates. Restore downloads market history in the background.
+- Complete backups also include stored prices, alerts and historical projections. These support offline use. Both modes exclude login credentials. Files end in `.lumen`. The uncompressed archive limit is 256 MiB.
+- Optional password protection uses Web Crypto AES-256-GCM and a fresh salt and IV per file. The key is derived using PBKDF2-HMAC-SHA256 with 600,000 iterations. Save the password separately. There is no password recovery.
+- Import only your own trusted backups. Preview the record counts, then type RESTORE to replace the ledger. An unencrypted recovery file is saved in `.lumen-recovery` beside the database before replacement. Import that file to revert. Keep enough disk space for staging and recovery. Desktop exports go to Downloads.
+- Optimize runs locally. It removes duplicate legacy prices, removes expired observations with matching daily coverage and compacts SQLite. Rebuild checks batches of up to eight symbols per interval, updates validated quotes, retains older history and runs a full balance check. Market refreshes wait during maintenance. Keep the app open until the job finishes.
+- Danger Zone can reset preferences or erase local records after typing DELETE. Erasure does not remove previously saved exports or recovery files. Manage those separately.
+
 ## Further reading
 
 - [Architecture and roadmap](ARCHITECTURE.md)

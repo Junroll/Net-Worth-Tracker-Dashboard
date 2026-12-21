@@ -1,0 +1,232 @@
+"""Serialize cache maintenance with scheduled refreshes. Keep downloads off the UI thread."""
+
+import json
+import logging
+import math
+import threading
+from datetime import UTC, datetime, timedelta
+from functools import wraps
+
+from sqlalchemy import text, update
+from sqlalchemy.orm import Session
+
+from app.models.ledger import LedgerItem
+from app.models.snapshots import Maintenance
+from app.services import snapshots
+from app.services.books import today
+from app.services.intervals import hour_bounds, prune
+from app.services.portfolio import MARKETS
+
+gate = threading.RLock()
+busy = threading.Lock()
+status = {"running": False}
+
+
+def coordinated(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        with gate:
+            return fn(*args, **kwargs)
+
+    return wrapped
+
+
+def usage(engine):
+    with engine.connect() as conn:
+        size = conn.exec_driver_sql("PRAGMA page_size").scalar()
+        total = conn.exec_driver_sql("PRAGMA page_count").scalar() * size
+        free = conn.exec_driver_sql("PRAGMA freelist_count").scalar() * size
+        groups = {
+            "Equities": ["equity_history"],
+            "Crypto": ["crypto_history"],
+            "Exchange rates": ["exchange_rate_history"],
+            "Balance history": ["account_balance_history", "net_worth_history"],
+        }
+        values = {}
+        try:
+            pages = dict(
+                conn.exec_driver_sql("""SELECT m.tbl_name,sum(d.pgsize)
+                FROM dbstat d JOIN sqlite_master m ON d.name=m.name GROUP BY m.tbl_name""").all()
+            )
+            values = {name: sum(pages.get(t, 0) for t in tables) for name, tables in groups.items()}
+        except Exception:
+            # Some SQLite builds omit dbstat. Never present estimates as measured sizes.
+            pass
+        if values:
+            values["Ledger & system"] = max(0, total - free - sum(values.values()))
+            values["Unused space"] = free
+        counts = {
+            table: conn.exec_driver_sql(f"SELECT count(*) FROM {table}").scalar()
+            for table in ("equity_history", "crypto_history", "accounts", "transactions")
+        }
+        state = conn.exec_driver_sql("SELECT * FROM maintenance_state WHERE id=1").mappings().one()
+        job = status
+        if not job.get("message"):
+            saved = conn.exec_driver_sql("SELECT result FROM maintenance_log WHERE id=1").scalar()
+            if saved:
+                job = json.loads(saved)
+        return dict(
+            total=total, free=free, groups=values, counts=counts, check=dict(state), job=job
+        )
+
+
+def compact(engine):
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        conn.exec_driver_sql("VACUUM")
+
+
+def clean(db, now):
+    prune(db, now)
+    for model in MARKETS.values():
+        name = model.__tablename__
+        # Unknown legacy intervals may be the only evidence for a date.
+        # Drop identical duplicates, then expired rows covered by a verified daily close.
+        db.execute(
+            text(f"""DELETE FROM {name} WHERE id IN (
+          SELECT id FROM (SELECT id,row_number() OVER (
+            PARTITION BY ticker,date,close_price,provider,adjustment,currency,trading_date
+            ORDER BY id DESC) AS n FROM {name} WHERE interval IS NULL) WHERE n>1)""")
+        )
+        db.execute(
+            text(f"""DELETE FROM {name} AS old WHERE old.interval IS NULL
+          AND old.provider IS NULL AND old.adjustment IS NULL AND old.currency IS NULL
+          AND old.date<:cutoff AND EXISTS(SELECT 1 FROM {name} d
+          WHERE d.ticker=old.ticker AND d.interval='1d' AND d.provider='yahoo'
+          AND d.currency='USD' AND d.adjustment='auto_adjust' AND d.close_price>0
+          AND d.trading_date=date(old.date))"""),
+            {"cutoff": str((now - timedelta(days=30)).date())},
+        )
+    db.execute(
+        update(Maintenance).values(
+            last_cleanup_date=today(), publication=Maintenance.publication + 1
+        )
+    )
+
+
+def rebuild(db, provider, report):
+    from app.services.market_data import store_quotes
+
+    now = datetime.now(UTC)
+    day = today()
+    batches = []
+    for kind in MARKETS:
+        names = sorted(
+            {
+                a["ticker"].upper()
+                for (a,) in db.query(LedgerItem.attributes).filter_by(category=kind)
+                if a and a.get("ticker")
+            }
+        )
+        for offset in range(0, len(names), 8):
+            for interval, days in (("1d", 365 * 15), ("1h", 30), ("5m", 5)):
+                batches.append(
+                    (kind, names[offset : offset + 8], interval, day - timedelta(days=days))
+                )
+    db.rollback()
+    staged = []
+    for index, (kind, names, interval, start) in enumerate(batches):
+        report(f"Downloading {interval} prices · batch {index + 1} of {len(batches)}")
+        rows = provider.history(kind, names, interval, start=start, end=day + timedelta(days=1))
+        valid = [
+            q
+            for q in rows
+            if q.ticker in names
+            and q.interval == interval
+            and q.currency == "USD"
+            and q.provider == "yahoo"
+            and q.adjustment == "auto_adjust"
+            and math.isfinite(q.close)
+            and q.close > 0
+            and start <= q.trading_date <= day
+            and (interval != "1h" or hour_bounds(kind, q.timestamp)[1] <= now)
+        ]
+        for symbol in names:
+            times = [q.trading_date for q in valid if q.ticker == symbol]
+            if not times or max(times) < day - timedelta(days=5):
+                raise ValueError(
+                    f"Incomplete {interval} prices for {symbol}. Existing cache retained."
+                )
+        staged.append((kind, valid))
+    report("Saving validated prices")
+    # Upsert instead of dropping the tables. Older dates or provider gaps survive.
+    for kind, rows in staged:
+        store_quotes(db, kind, rows)
+    clean(db, now)
+    db.commit()
+
+
+def run(engine, action):
+    from app.services.market_data import local_provider
+
+    global status
+
+    def report(message):
+        global status
+        status = {"running": True, "message": message}
+
+    try:
+        with gate:
+            before = usage(engine)
+            with Session(engine, autoflush=False) as db:
+                if action == "optimize":
+                    report("Removing redundant prices")
+                    clean(db, datetime.now(UTC))
+                    db.commit()
+                if action == "rebuild":
+                    rebuild(db, local_provider, report)
+                if action == "backfill":
+                    from app.main import startup_refresh
+
+                    startup_refresh()
+                if action != "optimize":
+                    report("Checking historical balances")
+                    with snapshots.lock:
+                        ok = snapshots.refresh(db, force=True)
+                else:
+                    ok = True
+                    snapshots.pending.schedule()
+            if action in ("optimize", "rebuild"):
+                report("Reclaiming unused space")
+                compact(engine)
+            after = usage(engine)
+            status = dict(
+                running=False,
+                finished=datetime.now(UTC).isoformat(),
+                before=before["total"],
+                after=after["total"],
+                removed=max(
+                    0,
+                    sum(
+                        before["counts"][k] - after["counts"][k]
+                        for k in ("equity_history", "crypto_history")
+                    ),
+                ),
+                message=(
+                    "Maintenance complete"
+                    if ok
+                    else "Balance check pending. Missing prices or new edits will be retried."
+                ),
+            )
+            with engine.begin() as conn:
+                conn.exec_driver_sql(
+                    "INSERT OR REPLACE INTO maintenance_log VALUES(1,?)", (json.dumps(status),)
+                )
+    except Exception as exc:
+        logging.exception("Local maintenance interrupted")
+        status = dict(
+            running=False,
+            message=str(exc)
+            if isinstance(exc, ValueError)
+            else "Maintenance interrupted. Check your connection and free disk space, then retry.",
+        )
+    finally:
+        busy.release()
+
+
+def start(engine, action):
+    global status
+    if not busy.acquire(blocking=False):
+        raise ValueError("Maintenance is already running.")
+    status = {"running": True, "message": "Waiting for the current refresh"}
+    threading.Thread(target=run, args=(engine, action), daemon=True).start()
+    return status

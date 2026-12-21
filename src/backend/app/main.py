@@ -15,14 +15,17 @@ from .routes import (
     ledger,
     market,
     settings,
+    storage,
     tasks,
     transactions,
 )
 from .services import snapshots
+from .services.maintenance import coordinated
 from .services.market_data import refresh_markets
 from .storage import initialize
 
 
+@coordinated
 def run_all_heartbeats():
     try:
         refresh_markets(heartbeat=True)
@@ -37,6 +40,7 @@ def run_all_heartbeats():
         advance_completed_tasks(db)
 
 
+@coordinated
 def startup_refresh():
     from .database import SessionLocal
     from .services.fx import refresh_fx
@@ -92,6 +96,7 @@ app.add_middleware(
 )
 
 app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"])
+app.include_router(storage.router, prefix="/api/dashboard", tags=["storage"])
 
 app.include_router(market.router, prefix="/api/market", tags=["market"])
 app.include_router(crypto.router, prefix="/api/market/crypto", tags=["crypto"])

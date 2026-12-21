@@ -13,6 +13,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.5.0] - 2026-12-21
+
+- Add Data & Storage, Maintenance and Danger Zone to Settings, including storage usage and before/after results.
+- Export a standard ledger or a complete offline backup with optional password protection. Preview imports, save a recovery copy and replace records atomically.
+- Optimize covered price history offline, rebuild market caches in batches and run a full balance check on demand.
+- Reset display preferences separately from typed confirmation to erase the local ledger.
+
 ## [3.4.4] - 2026-12-20
 
 - Show actual opening quotes and compress overnight, holiday and weekend gaps on weekly stock charts. Keep crypto continuous.
