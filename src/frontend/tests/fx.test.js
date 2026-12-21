@@ -60,3 +60,12 @@ test('daily cache supports native balances and dated conversion, leaving today l
   assert.equal(run("historicalBalance({key:'example'},1)"),9)
   assert.equal(run("totalAt(0,'Net worth','USD')"),211.11)
 })
+
+test('startup cache read does not suppress the next online rate check', async () => {
+  const {run} = fixture()
+  run('var flags=[]; localRequest=async (_, q)=>{flags.push(q.cached_only);return {ok:true,json:async()=>({ok:true,rates:{"2026-12-02":90}})}}')
+  await run("syncRates(A,'USD',TODAY,false,false,true)")
+  assert.equal(run("rateOn('INR',TODAY).rate"),90)
+  await run("syncRates(A,'USD',TODAY)")
+  assert.deepEqual([...run('flags')],[true,false])
+})

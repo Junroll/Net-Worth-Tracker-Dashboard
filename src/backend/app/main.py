@@ -41,12 +41,12 @@ def run_all_heartbeats():
 
 
 @coordinated
-def startup_refresh():
+def startup_refresh(currency="USD"):
     from .database import SessionLocal
     from .services.fx import refresh_fx
 
     with SessionLocal() as db:
-        refresh_fx(db)
+        refresh_fx(db, currency)
     refresh_markets(heartbeat=False)
     from datetime import UTC, datetime
 
@@ -67,8 +67,9 @@ async def lifespan(app: FastAPI):
     initialize(engine)
     snapshots.pending.enabled = True
 
-    # Run gap fill in background thread so it doesn't block startup
-    threading.Thread(target=startup_refresh, daemon=True).start()
+    # The desktop transport starts maintenance after flushing its first snapshot.
+    if not getattr(app.state, "desktop", False):
+        threading.Thread(target=startup_refresh, daemon=True).start()
 
     # Start scheduler
     scheduler = BackgroundScheduler()

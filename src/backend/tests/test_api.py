@@ -1014,3 +1014,19 @@ def test_fx_import_never_overwrites_existing_rates(api):
             "/api/dashboard/rates", json={"code": "INR", "start": d, "legacy": {d: value}}
         )
         assert response.json() == {"rates": {d: 90}, "ok": True}
+
+
+def test_startup_fx_reads_stale_or_empty_cache_without_network(api, monkeypatch):
+    import httpx
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("startup must not contact the rate provider")
+
+    client, _ = api
+    monkeypatch.setattr(httpx, "get", unexpected)
+    path = "/api/dashboard/rates"
+    query = {"code": "INR", "start": "2020-01-01", "cached_only": True}
+    assert client.post(path, json=query).json() == {"rates": {}, "ok": False}
+    old = {"2020-01-02": 71}
+    client.post(path, json={**query, "legacy": old, "import_only": True})
+    assert client.post(path, json=query).json() == {"rates": old, "ok": True}

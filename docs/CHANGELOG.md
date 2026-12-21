@@ -13,6 +13,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.5.3] - 2026-12-21
+
+### Changed
+
+- Desktop installs the local ledger runtime once and loads market libraries only when quotes are needed.
+- Desktop opens from SQLite, including saved exchange rates. Market updates and history maintenance run in the background after the first dashboard response.
+- A Lumen launch screen covers startup until the selected page, privacy prompt or error is ready. Installer checks report startup timings.
+
 ## [3.5.2] - 2026-12-21
 
 - Stream standard and complete .lumen v2 backups beyond 256 MiB with optional password protection and authenticated chunks. Continue reading v1 files.

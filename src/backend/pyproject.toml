@@ -1,6 +1,6 @@
 [project]
 name = "net-worth-tracker-backend"
-version = "3.5.2"
+version = "3.5.3"
 description = "FastAPI backend for Net Worth Tracking"
 readme = "README.md"
 requires-python = ">=3.12"

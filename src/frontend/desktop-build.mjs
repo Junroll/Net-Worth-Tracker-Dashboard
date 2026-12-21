@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { verifyLedger } from './verify-local.mjs'
 
 // Build native installers only. Check the binary shipped inside the package,
-// including the filename that the Rust shell resolves next to its executable.
+// including the installed runtime layout resolved by the Rust shell.
 const target = { darwin: 'dmg', win32: 'nsis', linux: 'deb' }[process.platform]
 if (!target) throw new Error('Unsupported desktop build host')
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version
@@ -22,7 +22,10 @@ try {
   const root = join(bundle, target)
   if (target === 'dmg') {
     const arch = process.arch === 'arm64' ? 'aarch64' : 'x86_64'
-    const frozen = resolve('src-tauri', 'binaries', 'lumen-local-' + arch + '-apple-darwin')
+    const runtime = resolve('src-tauri', 'binaries', 'lumen-local')
+    const frozen = join(runtime, 'lumen-local')
+    // Preserve the framework links made by PyInstaller before signing the app.
+    run('ditto', [runtime, join(bundle, 'macos', 'Lumen.app', 'Contents', 'Resources', 'ledger')])
     const staging = join(scratch, 'image')
     const staged = join(staging, 'Lumen.app')
     mkdirSync(staging)
@@ -45,7 +48,7 @@ try {
       run('hdiutil', ['detach', mount])
     }
     folder = join(app, 'Contents', 'MacOS')
-    const ledger = join(folder, 'lumen-local')
+    const ledger = join(folder, '..', 'Resources', 'ledger', 'lumen-local')
     run('cmp', [frozen, ledger])
     const signature = spawnSync('codesign', ['-dv', '--verbose=4', ledger], { encoding: 'utf8' })
     if (signature.status !== 0 || !signature.stderr.includes('Signature=adhoc') ||
@@ -73,7 +76,9 @@ try {
   }
   const ext = target === 'nsis' ? '.exe' : ''
   if (!existsSync(join(folder, 'lumen' + ext))) throw new Error('Missing Lumen shell in ' + folder)
-  verifyLedger(join(folder, 'lumen-local' + ext))
+  const runtime = target === 'dmg' ? join(folder, '..', 'Resources', 'ledger')
+    : target === 'deb' ? join(folder, '..', 'lib', 'lumen', 'ledger') : join(folder, 'ledger')
+  verifyLedger(join(runtime, 'lumen-local' + ext))
   console.log('Verified bundled ledger in', artifact)
   if (process.env.LUMEN_VERIFY_DESKTOP === '1') {
     const data = join(scratch, 'test-profile')
@@ -94,6 +99,7 @@ try {
     if (result.status !== 42 || !existsSync(join(data, 'networth-dev.db'))) {
       throw new Error('Desktop failed to render the dashboard. Exit status ' + result.status)
     }
+    console.log('Native main to overview frame (ms)', readFileSync(join(data, 'dashboard-ready-ms'), 'utf8'))
     console.log('Verified desktop launch, local ledger connection, rendered overview and version', version)
   }
 } finally {

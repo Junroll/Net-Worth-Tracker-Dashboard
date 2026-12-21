@@ -27,6 +27,8 @@ The build freezes the Python service, verifies it with an isolated temporary led
 
 On macOS, open the DMG and drag Lumen to Applications. These development builds use an ad-hoc signature. They have no Apple Developer ID signature or notarization, so Gatekeeper may block downloaded builds. If macOS says the app is damaged, discard the download and build locally from a trusted checkout. Keep Gatekeeper enabled. Use `npm run tauri dev` for local development.
 
+As of 3.5.3 the installed ledger directory includes the Python runtime. Keep the executable and its dependencies together. The first desktop view reads saved quotes and exchange rates from SQLite. Market libraries load on demand. Set `LUMEN_TIMINGS=1` to log cumulative backend import, database and first snapshot timings to stderr. The package launch test separately measures native startup through the first Overview animation frame on a temporary profile.
+
 The desktop service uses a private pipe and stores `networth-dev.db` in the local application data directory for `app.lumen.local`. It starts with a separate ledger from Docker. No user database is included in the installer. The desktop workflow builds test packages for changes to the native shell, version manifest or packaging scripts on `lumen-dev`. A passing package check still needs an interactive launch test on the target OS.
 
 ## Local data

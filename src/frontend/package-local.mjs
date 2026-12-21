@@ -13,21 +13,21 @@ const host = arch + '-' + os
 if (process.env.TAURI_ENV_TARGET_TRIPLE && process.env.TAURI_ENV_TARGET_TRIPLE !== host) {
   throw new Error('Use Node and Python for the native Tauri target ' + process.env.TAURI_ENV_TARGET_TRIPLE)
 }
-const name = 'lumen-local-' + host
+const name = 'lumen-local'
 const dist = fileURLToPath(new URL('./src-tauri/binaries', import.meta.url))
 const temp = mkdtempSync(join(tmpdir(), 'lumen-'))
 try {
   mkdirSync(dist, { recursive: true })
   execFileSync('uv', [
     'run', '--locked', '--with', 'pyinstaller==6.22.3', 'python', '-m', 'PyInstaller',
-    '--noconfirm', '--onefile', '--name', name, '--collect-all', 'curl_cffi',
+    '--noconfirm', '--onedir', '--exclude-module', 'pytest', '--name', name, '--collect-all', 'curl_cffi',
     '--collect-data', 'yfinance', '--copy-metadata', 'yfinance', '--collect-data', 'pytz',
     '--copy-metadata', 'apscheduler',
     ...(process.platform === 'win32' ? ['--collect-data', 'tzdata'] : []),
     '--workpath', join(temp, 'work'), '--specpath', join(temp, 'spec'),
     '--distpath', dist, 'desktop.py'
   ], { cwd: new URL('../backend/', import.meta.url), stdio: 'inherit' })
-  verifyLedger(join(dist, name + (process.platform === 'win32' ? '.exe' : '')))
+  verifyLedger(join(dist, name, name + (process.platform === 'win32' ? '.exe' : '')))
 } finally {
   rmSync(temp, { recursive: true, force: true })
 }

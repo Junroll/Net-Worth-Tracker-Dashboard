@@ -17,6 +17,7 @@ class RateQuery(BaseModel):
     code: str = Field(pattern="^[A-Z]{3}$")
     start: date = Field(ge=date(1900, 1, 1))
     legacy: dict[date, PositiveFloat] = Field(default_factory=dict, max_length=50000)
+    cached_only: bool = False
     force: bool = False
     import_only: bool = False
 
@@ -46,6 +47,8 @@ def rates(db, q):
     if q.import_only or q.code == "USD":
         return {"rates": {}, "ok": True}
     rows = dict(db.query(Rate.date, Rate.rate).filter_by(currency=q.code).all())
+    if q.cached_only:
+        return {"rates": rows, "ok": bool(rows)}
     start = min(q.start, end)
     cursor = start - timedelta(days=7)
     if rows and min(rows) <= start and not q.force:
@@ -82,12 +85,15 @@ def rates(db, q):
     return {"rates": rows, "ok": bool(rows)}
 
 
-def refresh_fx(db):
+def refresh_fx(db, currency="USD"):
     from app.services.dashboard import snapshot
 
     state = db.get(Maintenance, 1)
     starts = {}
-    for a in snapshot(db, ledger_only=True)["accounts"]:
+    accounts = snapshot(db, ledger_only=True)["accounts"]
+    if currency != "USD" and accounts:
+        starts[currency] = min(date.fromisoformat(a["start"]) for a in accounts)
+    for a in accounts:
         code = a["currency"]
         if code != "USD":
             starts[code] = min(starts.get(code, today()), date.fromisoformat(a["start"]))

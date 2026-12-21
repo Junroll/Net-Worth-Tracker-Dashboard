@@ -56,21 +56,37 @@ fn dashboard_ready(app: tauri::AppHandle, version: String) {
             app.exit(43);
             return;
         }
+        let elapsed = app.state::<std::time::Instant>().elapsed().as_millis();
+        let profile = std::path::PathBuf::from(std::env::var_os("LUMEN_LAUNCH_TEST").unwrap());
+        std::fs::write(profile.join("dashboard-ready-ms"), elapsed.to_string()).unwrap();
         app.exit(42);
     }
 }
 
 fn main() {
+    let started = std::time::Instant::now();
     tauri::Builder::default()
+        .manage(started)
         .setup(|app| {
             let data = match std::env::var_os("LUMEN_LAUNCH_TEST") {
                 Some(path) => std::path::PathBuf::from(path),
                 None => app.path().app_local_data_dir()?,
             };
             std::fs::create_dir_all(&data)?;
-            let binary = std::env::current_exe()?.with_file_name(
-                format!("lumen-local{}", std::env::consts::EXE_SUFFIX)
-            );
+            let runtime = if cfg!(debug_assertions) {
+                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("binaries/lumen-local")
+            } else {
+                let shell = std::env::current_exe()?;
+                let relative = if cfg!(target_os = "macos") {
+                    "../Resources/ledger"
+                } else if cfg!(target_os = "linux") {
+                    "../lib/lumen/ledger"
+                } else {
+                    "ledger"
+                };
+                shell.with_file_name(relative)
+            };
+            let binary = runtime.join(format!("lumen-local{}", std::env::consts::EXE_SUFFIX));
             let mut command = Command::new(binary);
             #[cfg(windows)]
             {

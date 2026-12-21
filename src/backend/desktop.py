@@ -2,7 +2,11 @@
 
 import asyncio
 import json
+import os
+import re
 import sys
+import threading
+import time
 from urllib.parse import urlsplit
 
 import httpx
@@ -58,9 +62,22 @@ async def dispatch(client, message):
 async def main():
     # Libraries can print status messages. Keep them out of the JSON protocol.
     output, sys.stdout = sys.stdout, sys.stderr
-    from app.main import app
+    before = time.perf_counter()
+
+    def mark(stage):
+        if os.environ.get("LUMEN_TIMINGS"):
+            print(
+                f"Ledger {stage}: {(time.perf_counter() - before) * 1000:.0f} ms", file=sys.stderr
+            )
+
+    from app.main import app, startup_refresh
+
+    mark("imports")
+    app.state.desktop = True
+    refresh = None
 
     async with app.router.lifespan_context(app):
+        mark("database ready")
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
             base_url="http://local",
@@ -68,10 +85,26 @@ async def main():
         ) as client:
             while line := await asyncio.to_thread(sys.stdin.buffer.readline):
                 try:
-                    reply = await dispatch(client, json.loads(line))
+                    message = json.loads(line)
+                    reply = await dispatch(client, message)
                 except Exception:
                     reply = {"status": 500, "body": ""}
                 print(json.dumps(reply), file=output, flush=True)
+                if (
+                    refresh is None
+                    and reply["status"] == 200
+                    and message.get("path") == "/api/dashboard"
+                    and message.get("payload") is None
+                ):
+                    mark("first dashboard")
+                    currency = str(message.get("startupCurrency", "USD"))
+                    if not re.fullmatch("[A-Z]{3}", currency):
+                        currency = "USD"
+                    refresh = threading.Timer(0.3, startup_refresh, args=(currency,))
+                    refresh.daemon = True
+                    refresh.start()
+            if refresh:
+                refresh.cancel()
 
 
 if __name__ == "__main__":

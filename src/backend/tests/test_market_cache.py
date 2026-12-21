@@ -73,7 +73,7 @@ def test_local_crypto_maps_provider_symbol_and_skips_missing_columns(monkeypatch
             index=pd.date_range("2026-05-01", periods=2, freq="min", tz="UTC"),
         )
 
-    monkeypatch.setattr("app.services.market_provider.yf.download", download)
+    monkeypatch.setattr("yfinance.download", download)
     rows = YahooLocal().history(Kind.CRYPTO, ["BTC", "ETH"], "5m")
     assert len(rows) == 2
     assert (rows[-1].ticker, rows[-1].close, rows[-1].timestamp.minute) == ("BTC", 11, 1)
@@ -152,7 +152,7 @@ def test_week_uses_actual_open_and_keeps_hourly_close(monkeypatch):
             index=pd.date_range("2026-05-01 09:30", periods=2, freq="h", tz="America/New_York"),
         )
 
-    monkeypatch.setattr("app.services.market_provider.yf.download", download)
+    monkeypatch.setattr("yfinance.download", download)
     engine = create_engine("sqlite://")
     EquityHistory.__table__.create(engine)
     with Session(engine) as db:

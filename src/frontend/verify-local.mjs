@@ -11,7 +11,7 @@ export function verifyLedger(binary) {
   function request(...messages) {
     const input = messages.map(m => JSON.stringify(m)).join('\n') + '\n'
     const output = execFileSync(binary, [], {
-      cwd, input, encoding: 'utf8', timeout: 90000, windowsHide: true,
+      cwd, input, env: { ...process.env, LUMEN_TIMINGS: '1' }, encoding: 'utf8', timeout: 90000, windowsHide: true,
       stdio: ['pipe', 'pipe', 'inherit']
     })
     const replies = output.trim().split('\n').map(line => JSON.parse(line))

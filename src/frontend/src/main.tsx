@@ -15,26 +15,38 @@ import { display } from './core/preferences'
 import { applyMotion, render } from './ui/app'
 
 async function launch() {
+  const screen = document.getElementById('launchScreen')
   if (display.privateStart) {
     const cover = document.createElement('div')
     cover.id = 'startupCover'
     cover.innerHTML = '<h1>Lumen</h1><p>Your balances are hidden.</p><button class="primary">Reveal dashboard</button>'
     document.body.append(cover)
     const reveal = cover.querySelector('button')!
+    if (screen) screen.style.display = 'none'
     reveal.focus()
     await new Promise<void>(resolve => reveal.onclick = () => resolve())
     cover.remove()
+    if (screen) screen.style.display = 'grid'
   }
   if (!location.hash && display.landing !== 'Overview')
     history.replaceState(null, '', '#' + display.landing)
   setupQuickMenu()
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', applyMotion)
-  await start()
+  performance.mark('ledger-request')
+  try {
+    await start(isTauri())
+  } finally {
+    screen?.remove()
+  }
+  performance.measure('ledger-to-view', 'ledger-request')
   window.addEventListener('lumen-rates', () => {
     if (!document.querySelector('dialog[open]')) render()
   })
   if (isTauri() && document.querySelector('aside .logo') && document.querySelector('#app .hero')) {
-    void invoke('dashboard_ready', { version })
+    requestAnimationFrame(() => {
+      performance.measure('ledger-to-frame', 'ledger-request')
+      void invoke('dashboard_ready', { version })
+    })
   }
 }
 void launch()

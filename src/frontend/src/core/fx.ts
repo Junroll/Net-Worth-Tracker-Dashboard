@@ -45,19 +45,19 @@ export function exchange(value: number, source: string, target: string, date: st
   const from = rateOn(source, date), to = rateOn(target, date)
   return from && to ? value * to.rate / from.rate : NaN
 }
-async function updateSeries(code: string, start: string, today: string, force: boolean) {
+async function updateSeries(code: string, start: string, today: string, force: boolean, cachedOnly: boolean) {
   if (code === 'USD' || !currencyCodes.includes(code)) return
   const pending = busyRates.get(code)
   if (pending) return pending
   const key = [code, start, today].join('/')
-  if (!force && Date.now() - (checkedRates.get(key) || 0) < 3600000) return
+  if (!cachedOnly && !force && Date.now() - (checkedRates.get(key) || 0) < 3600000) return
   const run = async () => {
-    const response = await localRequest('/api/dashboard/rates', {code,start,force})
+    const response = await localRequest('/api/dashboard/rates', {code,start,force,cached_only:cachedOnly})
     if (!response.ok) throw Error('Exchange rates unavailable')
     const result = await response.json()
     Object.assign(seriesFor(code),result.rates)
     if (!result.ok) throw Error('Using cached exchange rates')
-    checkedRates.set(key, Date.now())
+    if (!cachedOnly) checkedRates.set(key, Date.now())
   }
   const job = run().finally(() => busyRates.delete(code))
   busyRates.set(code, job)
@@ -71,10 +71,10 @@ export function requiredCodes(accounts: CurrencyAccount[], target: string, goals
   codes.delete('USD')
   return [...codes].sort()
 }
-export async function syncRates(accounts: CurrencyAccount[], target: string, today: string, goals = false, force = false) {
+export async function syncRates(accounts: CurrencyAccount[], target: string, today: string, goals = false, force = false, cachedOnly = false) {
   await (migration ??= importLegacy(today))
   const start = accounts.map(a => a.start).filter(Boolean).sort()[0] || today
   const codes = requiredCodes(accounts, target, goals)
-  const results = await Promise.allSettled(codes.map(code => updateSeries(code, start, today, force)))
+  const results = await Promise.allSettled(codes.map(code => updateSeries(code, start, today, force, cachedOnly)))
   return results.every(r => r.status === 'fulfilled')
 }

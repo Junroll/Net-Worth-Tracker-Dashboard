@@ -7,9 +7,6 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Literal, Protocol
 
-import pandas as pd
-import yfinance as yf
-
 from app.models.ledger import LedgerItemType as Kind
 from app.services.books import EASTERN
 
@@ -47,6 +44,9 @@ class YahooLocal:
     def history(self, kind, symbols, interval, *, start=None, end=None):
         if not symbols:
             return []
+        import pandas as pd
+        import yfinance as yf
+
         crypto = kind == Kind.CRYPTO
         names = {s.upper() + ("-USD" if crypto else ""): s for s in symbols}
         window = (

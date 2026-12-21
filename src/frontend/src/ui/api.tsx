@@ -27,14 +27,14 @@ import { notifySaved, done } from './forms'
 import { Buckets } from './buckets'
 let writing = false,
   revision = 0
-async function request(payload?, since?, path = '') {
+async function request(payload?, since?, path = '', desktopStartup = false) {
   if ((path === '/goals' && payload) || payload?.create?.action === 'save') {
     await syncRates(A, 'USD', TODAY)
     const rates = Object.fromEntries(requiredCodes(A,'USD').map(code => [code,rateOn(code,TODAY)?.rate]))
     payload = path === '/goals' ? {...payload,rates} : {...payload,create:{...payload.create,rates}}
   }
   const query = since ? '?since_quotes=' + encodeURIComponent(since) : ''
-  const res = await localRequest('/api/dashboard' + path + query, payload)
+  const res = await localRequest('/api/dashboard' + path + query, payload, desktopStartup ? display.currency : undefined)
   if (res.status === 204) return null
   if (!res.ok) {
     const detail = (await res.json().catch(() => ({}))).detail
@@ -46,7 +46,7 @@ async function request(payload?, since?, path = '') {
   }
   const data = await res.json()
   if (data.accounts && data.today) {
-    await syncRates(data.accounts, display.currency, data.today, !!data.goals?.length)
+    await syncRates(data.accounts, display.currency, data.today, !!data.goals?.length, false, desktopStartup || !!since)
   }
   return data
 }
@@ -179,9 +179,9 @@ function transact(e) {
       : null,
   )
 }
-async function start() {
+async function start(desktop = false) {
   try {
-    install(await request())
+    install(await request(null, null, '', desktop))
     route()
   } catch (err) {
     failure(err)
