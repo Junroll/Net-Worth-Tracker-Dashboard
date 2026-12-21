@@ -142,3 +142,11 @@
 .taskForm #dateTrigger svg{flex:none}
 .taskForm #monthPane{grid-column:1/-1;margin:4px 0 0}
 @media(max-width:360px){.taskForm .pair:has(.dateControl){grid-template-columns:1fr}.taskForm .pair:has(.dateControl)>label{grid-column:auto;grid-row:auto}}
+
+@media (prefers-reduced-motion:no-preference) {
+  body:not(.paused) .taskDialog:has(.moreList)::backdrop{transition:opacity 220ms ease}
+  .taskDialog.sheetClosing::backdrop{opacity:0}
+  @starting-style {
+    .taskDialog:has(.moreList)[open]::backdrop{opacity:0}
+  }
+}

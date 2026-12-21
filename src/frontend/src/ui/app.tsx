@@ -774,15 +774,35 @@ function show(title, b, tools: React.ReactNode = '') {
   if (!modal.open) modal.showModal()
   modal.scrollTop = 0
 }
-let exitMotion
+let exitMotion: Animation | null
+let sheetMotion: Animation | null
+export function slideInSheet() {
+  if (paused || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  sheetMotion = modal.animate(
+    [{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }],
+    { duration: 240, easing: 'ease-out', fill: 'both' },
+  )
+}
 function resetExit() {
+  sheetMotion?.cancel()
+  sheetMotion = null
   exitMotion?.cancel()
   exitMotion = null
 }
-function dismissDialog() {
+function dismissDialog(afterClose?: () => void) {
   if (!modal.open || exitMotion) return
-  if (paused || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const finish = () => {
     modal.close()
+    resetExit()
+    afterClose?.()
+  }
+  if (paused || matchMedia('(prefers-reduced-motion: reduce)').matches) return finish()
+  if (sheetMotion) {
+    // Reverse from the current position even when dismissed mid-entrance.
+    modal.classList.add('sheetClosing')
+    exitMotion = sheetMotion
+    exitMotion.onfinish = finish
+    exitMotion.reverse()
     return
   }
   const drawer = modal.classList.contains('drawer')
@@ -804,10 +824,7 @@ function dismissDialog() {
       fill: 'forwards',
     },
   )
-  exitMotion.onfinish = () => {
-    modal.close()
-    resetExit()
-  }
+  exitMotion.onfinish = finish
 }
 modal?.addEventListener?.('cancel', (e) => {
   e.preventDefault()

@@ -8,7 +8,7 @@ import { A, db, TODAY, age, ago, fmt, live, cash, inv, openStatements, book } fr
 import { nextDate, upcomingPayments, type TaskRecord } from '../core/tasks';
 import type { Account } from '../core/ledger';
 import { commit } from './api';
-import { show, modal, cardActions, render, nav, page, pages, tile } from './app';
+import { show, modal, dismissDialog, slideInSheet, cardActions, render, nav, page, pages, tile } from './app';
 import { quick, trade, types } from './forms';
 import { confirmCurrent, reminders, empty } from './views';
 type Task = Omit<TaskRecord, 'account' | 'other'> & {
@@ -679,9 +679,7 @@ export function more() {
       {pages[i]}
       <I n="chevron-right" />
     </button>)}
-    <button onClick={() => {
-      modal.close();
-      quick();
-    }}><I n="plus" />Quick add</button>
+    <button onClick={() => dismissDialog(quick)}><I n="plus" />Quick add</button>
   </div>);
+  slideInSheet();
 }
