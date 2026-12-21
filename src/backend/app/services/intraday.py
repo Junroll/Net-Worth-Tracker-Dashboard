@@ -73,6 +73,8 @@ def weekly(db, kind, symbols, now):
     from app.services.intervals import hour_bounds
 
     model = MARKETS[kind]
+    if kind == Kind.EQUITY:
+        return equity_week(db, model, symbols, now)
     start = now - timedelta(days=7)
     rows = (
         db.query(model.ticker, model.date, model.close_price)
@@ -89,4 +91,45 @@ def weekly(db, kind, symbols, now):
         end = hour_bounds(kind, stamp.replace(tzinfo=UTC))[1]
         if start <= end <= now:
             prices.setdefault(ticker, []).append([millis(end), price])
+    return dict(start=millis(start), end=millis(now), prices=prices)
+
+
+def equity_week(db, model, symbols, now):
+    """Last seven New York dates. Use session opens, completed closes and today's live bar."""
+    from app.services.intervals import hour_bounds
+
+    local_now = now.astimezone(EASTERN)
+    start = datetime.combine(local_now.date() - timedelta(days=6), time(9, 30), EASTERN)
+    rows = (
+        db.query(model.ticker, model.date, model.interval, model.open_price, model.close_price)
+        .filter(
+            model.ticker.in_(symbols),
+            model.interval.in_(("1h", "5m")),
+            model.date >= start.astimezone(UTC),
+            model.date <= now,
+        )
+        .order_by(model.date, model.id)
+    )
+    series = {}
+    latest = {}
+    for ticker, stamp, interval, opening, price in rows:
+        local = stamp.replace(tzinfo=UTC).astimezone(EASTERN)
+        close = market_close(local.date())
+        if local.weekday() >= 5 or not time(9, 30) <= local.time() < close:
+            continue
+        points = series.setdefault(ticker, {})
+        if local.time() == time(9, 30) and opening is not None and opening > 0:
+            points[millis(local)] = opening
+        if interval == "1h":
+            end = hour_bounds(Kind.EQUITY, local)[1]
+            if end <= local_now:
+                points[millis(end)] = price
+        elif local.date() == local_now.date():
+            end = min(local + timedelta(minutes=5), local_now)
+            if end > local:
+                latest[ticker] = (millis(end), price)
+    for ticker, (ts, price) in latest.items():
+        if ts > max(series[ticker], default=0):
+            series[ticker][ts] = price
+    prices = {s: sorted(points.items()) for s, points in series.items() if points}
     return dict(start=millis(start), end=millis(now), prices=prices)

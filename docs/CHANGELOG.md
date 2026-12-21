@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.4.4] - 2026-12-20
+
+- Show actual opening quotes and compress overnight, holiday and weekend gaps on weekly stock charts. Keep crypto continuous.
+- Preserve small negative values with a compact margin below the zero tick.
+
 ## [3.4.3] - 2026-12-20
 
 - Cache completed daily balances and net worth, replay edits and reconcile all history every six months.

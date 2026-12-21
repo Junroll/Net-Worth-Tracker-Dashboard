@@ -37,3 +37,16 @@ test('one week shows hourly prices and live endpoint',()=>{
   vm.runInContext(source,ctx)
   assert.deepEqual([...ctx.weekSeries('crypto',[],'BTC').values],[50,51,54])
 })
+
+test('equity week compresses closures and stops at the final real quote',()=>{
+  const times=['2026-12-11T14:30','2026-12-11T15:30','2026-12-11T21:00',
+    '2026-12-14T14:30','2026-12-14T15:30'].map(t=>Date.parse(t+'Z'))
+  const ctx=vm.createContext({db:{windows:{investmentsWeek:{start:times[0],end:times.at(-1)+86400000,
+    prices:{ABC:times.map((t,i)=>[t,100+i])}}}}, age:()=>1,round:x=>x,sum:a=>a.reduce((x,y)=>x+y,0)})
+  vm.runInContext(source,ctx)
+  const series=ctx.weekSeries('investments',[],'ABC')
+  assert.deepEqual([...series.times],times)
+  assert.deepEqual(series.sessions.map(s=>s.day).join(','),'2026-12-11,2026-12-14')
+  assert.ok(series.x[3]-series.x[2] < series.x[1]-series.x[0])
+  assert.equal(series.x.at(-1),1)
+})

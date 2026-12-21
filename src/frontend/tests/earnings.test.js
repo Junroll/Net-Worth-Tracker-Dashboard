@@ -334,3 +334,13 @@ test('goal cards show dates alongside priority without losing the monthly amount
  assert.match(run("db.goals[0].due='2035-10-01';Goals.presentation().cards"),/Important · Target Oct 1, 2035<\/small><small>.*?\/ mo needed/)
  assert.match(run("db.goals[0].annual=true;Goals.presentation().cards"),/Target Dec 31, 2026/)
 })
+
+test('small negative amounts remain plotted below the zero tick',()=>{
+ const run=dashboard()
+ const scale=run('chartScale(-298,29500)')
+ assert.equal(scale.firstTick,0)
+ assert.equal(scale.hi,30000)
+ assert.ok(scale.lo < -298 && scale.lo > -1500)
+ assert.ok(run('chartScale(-8500,29500).firstTick')<=-8500)
+ assert.equal(run('chartScale(0,29500).lo'),0)
+})

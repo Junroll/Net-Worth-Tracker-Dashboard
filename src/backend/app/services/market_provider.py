@@ -26,6 +26,7 @@ class Quote:
     provider: str
     adjustment: str
     currency: str
+    opening: float | None = None
 
 
 class MarketProvider(Protocol):
@@ -70,6 +71,7 @@ class YahooLocal:
             return []
 
         prices = frame["Close"]
+        opens = frame.get("Open") if not crypto and interval in ("5m", "1h") else None
         quotes = []
         for name, ticker in names.items():
             if isinstance(prices, pd.DataFrame):
@@ -80,6 +82,7 @@ class YahooLocal:
                 series = prices
             else:
                 raise ValueError("Ambiguous batch without ticker columns")
+            opening = opens.get(name) if isinstance(opens, pd.DataFrame) else opens
             series = series.dropna().sort_index()
             for stamp, value in series.items():
                 if not math.isfinite(value) or value <= 0:
@@ -93,6 +96,15 @@ class YahooLocal:
                     if interval == "1d"
                     else dt.astimezone(UTC if crypto else EASTERN).date()
                 )
+                first = None
+                if opening is not None and dt.astimezone(EASTERN).strftime("%H:%M") == "09:30":
+                    value_at_open = opening.get(stamp)
+                    if (
+                        pd.notna(value_at_open)
+                        and math.isfinite(value_at_open)
+                        and value_at_open > 0
+                    ):
+                        first = float(value_at_open)
                 quotes.append(
                     Quote(
                         ticker,
@@ -103,6 +115,7 @@ class YahooLocal:
                         "yahoo",
                         "auto_adjust",
                         "USD",
+                        first,
                     )
                 )
         return quotes

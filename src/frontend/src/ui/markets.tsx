@@ -254,22 +254,40 @@ function weekSeries(kind, list, symbol = '') {
   const stamps = [...new Set<number>(streams.flatMap(s => prices[s].map(p => p[0])))].sort((a,b)=>a-b)
   const last = new Map(), cursor = new Map()
   const times = [], values = [], x = []
+  const sessions = []
+  let previousDay = ''
   for (const time of stamps) {
+    const parts = Object.fromEntries(sessionClock.formatToParts(time).map(p=>[p.type,p.value]))
+    const day = [parts.year,parts.month.padStart(2,'0'),parts.day.padStart(2,'0')].join('-')
+    if (kind === 'investments' && previousDay !== day) last.clear()
+    previousDay = day
     for (const s of streams) {
       let i = cursor.get(s) ?? 0
       while (prices[s][i]?.[0] <= time) last.set(s,prices[s][i++][1])
       cursor.set(s,i)
     }
-    const parts = Object.fromEntries(sessionClock.formatToParts(time - 1).map(p=>[p.type,p.value]))
-    const d = Math.max(0,age([parts.year,parts.month,parts.day].join('-')))
+    const d = Math.max(0,age(day))
     const rows = symbol ? [{s:symbol,units:1}] : combined(list,d)
     if (rows.some(h=>!last.has(h.s))) continue
     const cash = symbol ? 0 : sum(list.map(a=>book(a,d).funds))
     values.push(round(cash + sum(rows.map(h=>round(last.get(h.s)*h.units)))))
+    if (kind === 'investments') {
+      // Preserve elapsed time within a session. A narrow separator represents the overnight jump.
+      const session = sessions.at(-1)
+      const newDay = session?.day !== day
+      const minutes = newDay ? 20 : (time - times.at(-1)) / 60000
+      x.push(times.length ? x.at(-1) + minutes : 0)
+      if (newDay) sessions.push({day, first: times.length, last: times.length})
+      else session.last = times.length
+    } else x.push((time-start)/(end-start))
     times.push(time)
-    x.push((time-start)/(end-start))
   }
   if (!times.length) return null
+  if (kind === 'investments') {
+    if (times.length < 2) return null
+    const span = x.at(-1)
+    return {values, times, sessions, x:x.map(v=>v/span), start:times[0], end:times.at(-1)}
+  }
   const current = symbol ? priceAt(symbol,0) : marketValue(list,0)
   if (times.at(-1) !== end) {
     values.push(current)

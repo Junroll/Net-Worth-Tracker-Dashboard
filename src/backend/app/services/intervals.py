@@ -26,11 +26,20 @@ def hour_bounds(kind, stamp):
 
 
 def hourly(kind, quotes, now):
+    openings = {(q.ticker, q.timestamp): q.opening for q in quotes if q.opening is not None}
     for q in quotes:
         start, end = hour_bounds(kind, q.timestamp)
         if q.timestamp + timedelta(minutes=5) == end and end <= now:
             yield Quote(
-                q.ticker, start, q.trading_date, q.close, "1h", q.provider, q.adjustment, q.currency
+                q.ticker,
+                start,
+                q.trading_date,
+                q.close,
+                "1h",
+                q.provider,
+                q.adjustment,
+                q.currency,
+                openings.get((q.ticker, start)),
             )
 
 

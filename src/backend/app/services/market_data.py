@@ -24,10 +24,16 @@ def store_quotes(db, kind, quotes: list[Quote]):
         return
     model = MARKETS[kind]
     stmt = insert(model)
+    changes = {"close_price": stmt.excluded.close_price, "trading_date": stmt.excluded.trading_date}
+    changed = model.close_price != stmt.excluded.close_price
+    if kind == Kind.EQUITY:
+        # Locally aggregated bars may carry only a close. Preserve the provider's open.
+        changes["open_price"] = func.coalesce(stmt.excluded.open_price, model.open_price)
+        changed |= model.open_price.is_distinct_from(changes["open_price"])
     stmt = stmt.on_conflict_do_update(
         index_elements=["ticker", "date", "interval", "provider", "adjustment", "currency"],
-        where=(model.close_price != stmt.excluded.close_price),
-        set_={"close_price": stmt.excluded.close_price, "trading_date": stmt.excluded.trading_date},
+        where=changed,
+        set_=changes,
     )
     db.execute(
         stmt,
@@ -41,6 +47,7 @@ def store_quotes(db, kind, quotes: list[Quote]):
                 provider=q.provider,
                 adjustment=q.adjustment,
                 currency=q.currency,
+                **({"open_price": q.opening} if kind == Kind.EQUITY else {}),
             )
             for q in quotes
         ],

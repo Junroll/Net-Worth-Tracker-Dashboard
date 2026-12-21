@@ -164,6 +164,24 @@ function chartBounds(low, high, bank) {
   }
   return [low, high]
 }
+function chartScale(low, high) {
+  const unit = (high - low) / 4
+  let step =
+    [
+      0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 1500, 2000, 2500, 3000,
+      4000, 5000, 7500, 10000, 12500, 15000,
+    ].find((v) => v >= unit) || Math.ceil(unit / 10000) * 10000
+  let lo = Math.floor(low / step) * step,
+    hi = Math.ceil(high / step) * step
+  if (hi === lo) {
+    hi += step
+    lo -= step
+  }
+  // A small dip below zero needs room for the trace, not a whole negative tick.
+  const shallow = low < 0 && high > 0 && -low <= (high - low) * 0.05
+  if (shallow) lo = low - (high - low) * 0.025
+  return {lo, hi, step, firstTick: shallow ? 0 : lo}
+}
 // Keep exact calendar boundaries, the opening point and the live endpoint.
 function chartFractions(range, span) {
   const points = [0]
@@ -215,25 +233,14 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
       high = Math.max(high, ...values)
     }
   ;[low, high] = chartBounds(low, high, selected >= 0 && cash(A[selected]))
-  const unit = (high - low) / 4
-  let step =
-    [
-      0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 1500, 2000, 2500, 3000,
-      4000, 5000, 7500, 10000, 12500, 15000,
-    ].find((v) => v >= unit) || Math.ceil(unit / 10000) * 10000
-  let lo = Math.floor(low / step) * step,
-    hi = Math.ceil(high / step) * step
-  if (hi === lo) {
-    hi += step
-    lo -= step
-  }
-  const width = Math.max(axisLabel(lo, step).length, axisLabel(hi, step).length)
+  const {lo,hi,step,firstTick} = chartScale(low,high)
+  const width = Math.max(axisLabel(firstTick, step).length, axisLabel(hi, step).length)
   p.style.setProperty('--axis-space', Math.max(60, width * 8 + 16) + 'px')
   let line = pathFor(a, 300, 1100, lo, hi, xs),
     axes: React.ReactNode = '',
     grid: React.ReactNode = ''
-  for (let tick = 0; tick <= Math.round((hi - lo) / step); tick++) {
-    let v = round(lo + tick * step)
+  for (let tick = 0; tick <= Math.round((hi - firstTick) / step); tick++) {
+    let v = round(firstTick + tick * step)
     let y = (100 * (hi - v)) / (hi - lo)
     axes = (
       <>
@@ -290,6 +297,11 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
           </linearGradient>
         </defs>
         {grid}
+        {series?.sessions?.slice(1).map(({first}) => {
+          const boundary = 550 * (xs[first - 1] + xs[first])
+          return <path key={first} d={`M${boundary} 0V300`} stroke="#bebce52b"
+            strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />
+        })}
         {sequence(
           overlays.map(([kind, v]) => (
             <path
@@ -315,7 +327,12 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
       <div className="point"></div>
       <div className="tip"></div>
       <div className="dates">
-        {series && kRange === 0
+        {series?.sessions ? series.sessions.map(({day, first, last}) => {
+          const center = (xs[first] + xs[last]) / 2
+          return <span key={day} style={{display:'inline', position:'absolute',
+            left:`clamp(21px, ${center * 100}%, 100% - 21px)`, transform:'translateX(-50%)',
+            whiteSpace:'nowrap'}}>{easternDay.format(series.times[first])}</span>
+        }) : series && kRange === 0
           ? intradayLabels(series, kind)
           : sequence(
               Array.from(
@@ -389,7 +406,7 @@ function draw(root = document, kRange = period, at = seriesAt, series = null, ki
                     'past 5 years',
                     'past 15 years',
                   ][kRange]
-                : 'since ' + dateLabel(0)}
+                : 'since ' + (series?.sessions ? quoteTime(series.start) : dateLabel(0))}
           </span>
         </>
       ),

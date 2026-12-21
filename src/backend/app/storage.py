@@ -29,7 +29,7 @@ def initialize(engine):
     # table beside the old ledger, even on a partially upgraded database.
     schema = inspect(engine)
     names = set(schema.get_table_names())
-    upgrades = {"scheduled_tasks": {"details"}}
+    upgrades = {"scheduled_tasks": {"details"}, "equity_history": {"open_price"}}
     if names & {"ledger_items", "goal_tracking"} or any(
         set(table.columns.keys())
         - upgrades.get(table.name, set())
@@ -46,6 +46,11 @@ def initialize(engine):
     }:
         with engine.begin() as connection:
             connection.exec_driver_sql("ALTER TABLE scheduled_tasks ADD COLUMN details JSON")
+    if "equity_history" in names and "open_price" not in {
+        c["name"] for c in schema.get_columns("equity_history")
+    }:
+        with engine.begin() as connection:
+            connection.exec_driver_sql("ALTER TABLE equity_history ADD COLUMN open_price FLOAT")
     Base.metadata.create_all(bind=engine)
     install_change_tracking(engine)
     # Preserve updated_at (also used for review reminders) and all account links.

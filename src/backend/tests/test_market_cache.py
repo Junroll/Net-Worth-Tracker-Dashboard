@@ -139,3 +139,60 @@ def test_hourly_alignment_and_retention():
         assert {r.interval for r in db.query(EquityHistory)} == {"1d", "1h"}
         prune(db, end + timedelta(days=31))
         assert db.query(EquityHistory).one().interval == "1d"
+
+
+def test_week_uses_actual_open_and_keeps_hourly_close(monkeypatch):
+    from dataclasses import replace
+
+    from app.services.intraday import millis, weekly
+
+    def download(symbols, **options):
+        return pd.DataFrame(
+            {("Open", "ABC"): [91, 103], ("Close", "ABC"): [100, 105]},
+            index=pd.date_range("2026-05-01 09:30", periods=2, freq="h", tz="America/New_York"),
+        )
+
+    monkeypatch.setattr("app.services.market_provider.yf.download", download)
+    engine = create_engine("sqlite://")
+    EquityHistory.__table__.create(engine)
+    with Session(engine) as db:
+        bars = YahooLocal().history(Kind.EQUITY, ["ABC"], "1h")
+        store_quotes(db, Kind.EQUITY, bars)
+        store_quotes(db, Kind.EQUITY, [replace(bars[0], opening=None, close=101)])
+        now = datetime(2026, 5, 3, 18, tzinfo=UTC)
+        series = weekly(db, Kind.EQUITY, ["ABC"], now)
+        t = millis(datetime(2026, 5, 1, 13, 30, tzinfo=UTC))
+        assert series["prices"]["ABC"] == [(t, 91), (t + 3600000, 101), (t + 7200000, 105)]
+
+
+def test_upgrade_keeps_existing_closes_and_never_fakes_an_open():
+    from app.services.intraday import millis, weekly
+    from app.storage import initialize
+
+    engine = create_engine("sqlite://")
+    initialize(engine)
+    with engine.begin() as conn:
+        conn.exec_driver_sql("ALTER TABLE equity_history DROP COLUMN open_price")
+        conn.exec_driver_sql("""INSERT INTO equity_history(ticker,date,interval,close_price)
+            VALUES ('ABC','2026-05-01 13:30:00','1h',101)""")
+    initialize(engine)
+    initialize(engine)
+    with Session(engine) as db:
+        now = datetime(2026, 5, 3, 18, tzinfo=UTC)
+        series = weekly(db, Kind.EQUITY, ["ABC"], now)
+        assert series["prices"]["ABC"] == [(millis(datetime(2026, 5, 1, 14, 30, tzinfo=UTC)), 101)]
+
+
+def test_derived_first_hour_keeps_open_after_five_minute_prices_expire():
+    from dataclasses import replace
+
+    from app.services.intervals import hourly
+
+    start = datetime(2026, 5, 1, 13, 30, tzinfo=UTC)
+    last = datetime(2026, 5, 1, 14, 25, tzinfo=UTC)
+    bars = [
+        replace(quote(97, "5m"), timestamp=start, opening=93),
+        replace(quote(106, "5m"), timestamp=last),
+    ]
+    (bar,) = hourly(Kind.EQUITY, bars, datetime(2026, 5, 1, 14, 30, tzinfo=UTC))
+    assert (bar.opening, bar.close) == (93, 106)
