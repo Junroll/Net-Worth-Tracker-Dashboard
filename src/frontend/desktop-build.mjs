@@ -48,6 +48,7 @@ try {
           !existsSync(join(mount, '.DS_Store')) || !existsSync(join(mount, '.background.tiff'))) {
         throw new Error('Incomplete Finder installer layout')
       }
+      run('codesign', ['--verify', '--deep', '--strict', '--verbose=2', join(mount, 'Lumen.app')])
       run('ditto', [join(mount, 'Lumen.app'), app])
     } finally {
       run('hdiutil', ['detach', mount])

@@ -9,4 +9,4 @@ window_rect = ((140, 140), (660, 420))
 icon_locations = {"Lumen.app": (176, 215), "Applications": (484, 215)}
 icon_size = 100
 text_size = 14
-hide_extensions = ["Lumen.app"]
+# Leave extension visibility to Finder. SetFile would add metadata to the signed app.
