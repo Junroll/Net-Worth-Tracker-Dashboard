@@ -108,3 +108,28 @@ test('tasks use the shared calendar for past and future dates, including on edit
     assert.equal(disabled(11), false)
   }
 })
+
+test('bell and red dot include overdue tasks and exclude reminders a week or more away', () => {
+  const context = vm.createContext({
+    ...renderer, reminders: () => [], empty: x => x, tile: () => null,
+    regionalDate: date => date.toISOString().slice(0, 10),
+  })
+  const run = code => vm.runInContext(code, context)
+  run(sourceFor('model'))
+  run(sourceFor('tasks'))
+  run("A=[]; TODAY='2026-12-26'; db={tasks:[{id:1,title:'Pay taxes',date:'2027-04-15',action:'Reminder'}]}")
+  assert.equal(run('pendingActions()'), false)
+  assert.match(markup(run('taskSummary(false)')), /Pay taxes/)
+  assert.doesNotMatch(markup(run('taskSummary(true)')), /Pay taxes/)
+  for (const action of ['Reminder', 'Review balance']) {
+    context.action = action
+    run("db.tasks[0].action=action; db.tasks[0].date='2027-01-02'")
+    for (const today of ['2026-12-26', '2026-12-27', '2027-01-02', '2027-01-03']) {
+      context.today = today
+      run("TODAY=today")
+      const visible = today !== '2026-12-26'
+      assert.equal(run('pendingActions()'), visible)
+      assert.equal(markup(run('taskSummary(true)')).includes('Pay taxes'), visible)
+    }
+  }
+})

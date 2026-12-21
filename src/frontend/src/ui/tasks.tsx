@@ -633,7 +633,9 @@ export function pendingActions() {
 }
 
 function personal(bell: boolean) {
-  return bell ? ordered().filter(t => ['Reminder', 'Review balance'].includes(t.action)) : ordered().slice(0, 3);
+  if (!bell) return ordered().slice(0, 3);
+  const nextWeek = ago(-7);
+  return ordered().filter(t => t.date < nextWeek && ['Reminder', 'Review balance'].includes(t.action));
 }
 
 export function taskSummary(bell: boolean) {
