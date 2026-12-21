@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { isTauri } from '@tauri-apps/api/core'
+import { BackupTransfer, type Progress } from './backupTransfer'
 import { localRequest } from '../core/transport'
-import { display, defaults, savePreferences, validPreferences, regionalDate } from '../core/preferences'
-import { decode, encode, protect, protectedFile, unpack } from '../core/backup'
+import { defaults, savePreferences, regionalDate } from '../core/preferences'
+import { protectedFile } from '../core/backup'
 import '../styles/storage.css'
 
 const labels = {
@@ -37,20 +37,6 @@ function clearViews() {
   Object.keys(localStorage).filter(k=>k.startsWith('lumen.buckets.')||k.startsWith('lumen.fx.')||k==='lumen.series')
     .forEach(k=>localStorage.removeItem(k))
 }
-async function download(file:Uint8Array<ArrayBuffer>,kind:string) {
-  if(isTauri()){
-    const res=await localRequest('/api/dashboard/download',{file:encode(file)})
-    if(!res.ok) throw Error('Could not save to Downloads.')
-    return 'Saved '+(await res.json()).name+' in Downloads.'
-  }
-  const link=document.createElement('a')
-  link.href=URL.createObjectURL(new Blob([file],{type:'application/octet-stream'}))
-  link.download='Lumen-'+kind+'-'+new Date().toISOString().slice(0,10)+'.lumen'
-  link.click()
-  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
-  return 'Backup prepared. Check your downloads.'
-}
-
 export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
   const dialog=useRef<HTMLDialogElement>(null)
   const [stats,setStats]=useState<any>()
@@ -61,6 +47,15 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
   const [repeat,setRepeat]=useState('')
   const [confirm,setConfirm]=useState('')
   const [file,setFile]=useState<File>()
+  const transfer=useRef<BackupTransfer>(undefined)
+  const [progress,setProgress]=useState<Progress>()
+  const [recovery,setRecovery]=useState('')
+  function release(){
+    const current=transfer.current
+    transfer.current=undefined
+    if(current)void current.dispose()
+  }
+  useEffect(()=>release,[])
   const [preview,setPreview]=useState<any>()
   const [pending,setPending]=useState(false)
   const [message,setMessage]=useState(()=>sessionStorage.getItem(noticeKey)||'')
@@ -94,6 +89,7 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
   },[stats])
   function resetDialog(){
     setPassword('');setRepeat('');setConfirm('');setFile(undefined);setLocked(false)
+    release();setRecovery('');setProgress(undefined)
     setPreview(undefined);setError('');setComplete(false)
   }
   function launch(next:Action){
@@ -114,21 +110,18 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
       if(word && confirm!==word)throw Error('Type '+word+' to confirm.')
       if(action==='export'){
         if(locked&&(!password||password!==repeat))throw Error('Enter a password and repeat it exactly.')
-        const data=await request('export',{complete,preferences:display})
-        const bytes=await protect(decode(data.file),locked?password:'')
-        setMessage(await download(bytes,complete?'complete':'standard'))
+        const current=transfer.current=new BackupTransfer(setProgress)
+        setMessage(await current.save(complete,locked?password:''))
+        release()
       }else if(action==='restore'){
         if(!preview){
-          if(!file)throw Error('Choose a Lumen backup first.')
-          const bytes=await unpack(new Uint8Array(await file.arrayBuffer()),password)
-          const payload=encode(bytes)
-          const info=await request('preview',{file:payload})
-          if(!validPreferences(info.preferences))throw Error('This file contains incompatible preferences.')
-          setPreview({...info,file:payload})
+          const current=transfer.current=new BackupTransfer(setProgress)
+          setPreview(await current.inspect(file,password,recovery))
           setPassword('')
           return
         }
-        const restored=await request('restore',{file:preview.file,preferences:display,confirm})
+        const restored=await transfer.current!.restore(confirm)
+        release()
         clearViews()
         savePreferences(restored.preferences)
         if(demo){setMessage('Sample ledger restored.');window.dispatchEvent(new Event('lumen-storage'))}
@@ -145,8 +138,15 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
       }
       dialog.current?.close()
       void update()
-    }catch(e){setError(e instanceof Error?e.message:'Unable to complete this operation.')}
-    finally{setPending(false)}
+    }catch(e){
+      const cancelled=transfer.current?.cancelled
+      release()
+      setPreview(undefined);setConfirm('')
+      if(cancelled){
+        setMessage('Operation cancelled. Your ledger is unchanged.')
+        dialog.current?.close()
+      }else setError(e instanceof Error?e.message:'Unable to complete this operation.')
+    }finally{setPending(false);setProgress(undefined)}
   }
   return <>
     <section tabIndex={-1} id="storage">
@@ -187,7 +187,7 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
       <div className="prefRow"><span>Delete all data<small>Erase this device’s ledger and preferences.</small></span>{button('delete','Delete all data')}</div>
     </div></section>
     <dialog ref={dialog} className="prefDialog storageDialog" aria-labelledby="storageHeading"
-      onCancel={e=>{if(pending)e.preventDefault()}} onClose={resetDialog}
+      onCancel={e=>{if(pending){e.preventDefault();transfer.current?.cancel()}}} onClose={resetDialog}
       onKeyDown={e=>{if(e.key==='Enter'&&e.target instanceof HTMLInputElement)e.preventDefault()}}>
       <h2 id="storageHeading">{labels[action]}</h2>
       {action==='export'?<>
@@ -197,18 +197,23 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
         <label className="protectToggle"><input type="checkbox" checked={locked} disabled={pending} onChange={e=>setLocked(e.target.checked)}/>Protect with a password</label>
         {!locked&&<small>Anyone with the file can read your data.</small>}
       </>:action==='restore'?<>
-        {!preview?<label>Choose backup<input type="file" accept=".lumen" disabled={pending} onChange={async e=>{
+        {!preview?<>{!!stats?.recoveries?.length&&<label>Restore from<select disabled={pending} value={recovery} onChange={e=>{
+          setRecovery(e.target.value);setFile(undefined);setLocked(false);setPassword('');setError('')
+        }}>
+          <option value="">A .lumen file</option>
+          {stats.recoveries.map((item:string)=><option key={item} value={item}>{'Local copy · '+item.slice(15,25)+' '+item.slice(26,32).replace(/(..)(..)(..)/,'$1:$2:$3')+' UTC'}</option>)}
+        </select></label>}
+        {!recovery&&<label>Choose backup<input type="file" accept=".lumen" disabled={pending} onChange={async e=>{
           const f=e.target.files?.[0]
           setError('');setPassword('');setFile(undefined);setLocked(false)
           e.target.value=''
           if(!f)return
-          if(f.size>280*1024*1024){setError('This file exceeds the size limit.');return}
           setLocked(protectedFile(new Uint8Array(await f.slice(0,8).arrayBuffer())))
           setFile(f)
-        }}/>{file&&<small>{file.name} · {size(file.size)}</small>}</label>:<>
+        }}/>{file&&<small>{file.name} · {size(file.size)}</small>}</label>}</>:<>
           <p>{preview.kind==='complete'?'Complete backup':'Standard export'} · {dateText(preview.created)}</p>
           <div className="prefSample">{count(preview.accounts,'account')} · {count(preview.transactions,'transaction')}<br/>{count(preview.goals,'goal')} · {count(preview.scheduled_tasks,'task')}</div>
-          <small>{demo?'Replaces this sample session only.':'Replaces this ledger. An unencrypted recovery copy will be saved beside the database in .lumen-recovery.'}</small>
+          <small>{demo?'Replaces this sample session only.':'Replaces this ledger. Lumen saves an unencrypted local copy first. You can select it here to undo the restore.'}</small>
         </>}
       </>:<p>{demo&&action!=='reset'?'This action only affects simulated data. ':''}{details[action]}</p>}
       {locked&&!preview&&<>
@@ -217,8 +222,12 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
           <small>Keep your password safe. Lumen cannot recover it.</small></>}
       </>}
       {word&&<label>Type {word} to confirm<input autoComplete="off" disabled={pending} value={confirm} onChange={e=>setConfirm(e.target.value)}/></label>}
+      {progress&&<div className="transferProgress" role="status">
+        <span>{progress.label}</span><b>{progress.percent}%</b>
+        <progress aria-label={progress.label} value={progress.percent} max="100"/>
+      </div>}
       {error&&<p role="alert">{error}</p>}
-      <div className="storageButtons"><button type="button" disabled={pending} onClick={()=>dialog.current?.close()}>Cancel</button>
+      <div className="storageButtons"><button type="button" disabled={pending&&(!progress||progress.percent>=99)} onClick={()=>pending?transfer.current?.cancel():dialog.current?.close()}>Cancel</button>
         <button type="button" className={action==='delete'?'eraseButton':'primary'} disabled={pending||!!word&&confirm!==word}
           onClick={perform}>{pending?'Working…':action==='restore'&&!preview?'Preview backup':labels[action]}</button></div>
     </dialog>

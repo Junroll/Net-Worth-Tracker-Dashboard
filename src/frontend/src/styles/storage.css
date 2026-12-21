@@ -30,3 +30,8 @@ dialog.storageDialog{width:min(92vw,480px);max-width:92vw;max-height:88dvh;overf
 .storageButtons button{border-radius:14px;padding:11px 14px}
 @media(max-width:1150px){.diskLegend{grid-template-columns:1fr}}
 @media(max-width:490px){dialog.storageDialog{padding:20px}.storageButtons button,.storageButton{font-size:.85rem;padding:10px}.dangerZone .prefRow:last-child{align-items:start;flex-direction:column}.dangerZone .prefRow:last-child button{width:100%}}
+.transferProgress{display:grid;grid-template-columns:1fr auto;gap:10px;margin:22px 0 12px;font-size:.92rem;color:#d2c7ff}
+.transferProgress b{font-variant-numeric:tabular-nums}
+.transferProgress progress{grid-column:1/-1;accent-color:var(--purple);width:100%;height:8px;border-radius:6px;overflow:hidden}
+.transferProgress progress::-webkit-progress-bar{background:#ffffff15}
+.transferProgress progress::-webkit-progress-value{background:var(--purple);border-radius:6px}

@@ -3,7 +3,7 @@
 const encoder = new TextEncoder()
 const magic = encoder.encode('LUMEN01!')
 export function protectedFile(data: Uint8Array) {
-  return magic.every((v,i) => data[i] === v)
+  return magic.every((v,i) => data[i] === v) || encryptedV2(data)
 }
 async function derive(password: string, salt: Uint8Array<ArrayBuffer>) {
   const material = await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey'])
@@ -45,4 +45,60 @@ export function decode(value: string) {
   const result = new Uint8Array(str.length)
   for(let i=0;i<str.length;i++) result[i] = str.charCodeAt(i)
   return result
+}
+
+// V2 encrypted envelope. The authenticated final flag also covers exact multiples
+// of the frame size. The per-file key and prefix are fresh on every export.
+export const frameSize = 512 * 1024
+const marker = encoder.encode('LUMEN02!')
+const encryptedV2 = (data:Uint8Array) => marker.every((v,i)=>data[i]===v)
+type Bytes = Uint8Array<ArrayBuffer>
+function frame(header:Bytes,index:number,last:boolean) {
+  if(index>=2**32) throw Error('Too many backup frames.')
+  const iv=new Uint8Array(12)
+  iv.set(header.subarray(24))
+  new DataView(iv.buffer).setUint32(8,index)
+  const additionalData=new Uint8Array(33)
+  additionalData.set(header)
+  additionalData[32]=Number(last)
+  return {name:'AES-GCM',iv,additionalData}
+}
+export async function backupWriter(password:string) {
+  if(!password)return async (bytes:Bytes,_last:boolean)=>bytes
+  const header=crypto.getRandomValues(new Uint8Array(32))
+  header.set(marker)
+  const key=await derive(password,header.slice(8,24))
+  let index=0
+  return async (bytes:Bytes,last:boolean)=>{
+    if(!bytes.length || bytes.length>frameSize || (!last && bytes.length!==frameSize))throw Error('Invalid backup frame.')
+    const encrypted=await crypto.subtle.encrypt(frame(header,index,last),key,bytes)
+    if(index++>0)return new Uint8Array(encrypted)
+    const first=new Uint8Array(header.length+encrypted.byteLength)
+    first.set(header)
+    first.set(new Uint8Array(encrypted),header.length)
+    return first
+  }
+}
+export async function* backupReader(file:Blob,password:string) {
+  const header=new Uint8Array(await file.slice(0,32).arrayBuffer())
+  if(encryptedV2(header)){
+    const key=await derive(password,header.slice(8,24))
+    let index=0
+    for(let i=32;i<file.size;i+=frameSize+16){
+      const end=Math.min(file.size,i+frameSize+16)
+      const data=await file.slice(i,end).arrayBuffer()
+      const plain=await crypto.subtle.decrypt(frame(header,index++,end===file.size),key,data)
+        .catch(()=>{throw Error('Incorrect password or damaged backup.')})
+      yield new Uint8Array(plain)
+    }
+    if(!index) throw Error('Incomplete backup.')
+    return
+  }
+  if(protectedFile(header)){
+    // V1 used one GCM tag, so it must authenticate in full before yielding data.
+    if(file.size>280*1024*1024)throw Error('Oversized legacy backup.')
+    file=new Blob([await unpack(new Uint8Array(await file.arrayBuffer()),password)])
+  }
+  for(let i=0;i<file.size;i+=frameSize)
+    yield new Uint8Array(await file.slice(i,i+frameSize).arrayBuffer())
 }

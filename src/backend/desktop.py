@@ -19,6 +19,10 @@ async def dispatch(client, message):
         from pathlib import Path
 
         try:
+            if "token" in message["payload"]:
+                from app.services.transfers import desktop_save
+
+                return {"status": 200, "body": json.dumps(desktop_save(message["payload"]))}
             folder = Path.home() / "Downloads"
             folder.mkdir(exist_ok=True)
             file = folder / datetime.now(UTC).strftime("Lumen-%Y%m%d-%H%M%S-%f.lumen")

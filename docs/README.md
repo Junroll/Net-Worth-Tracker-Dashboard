@@ -53,14 +53,15 @@ The 1D chart uses five-minute prices, and 1W uses hourly closes with daily fallb
 
 On first launch, Lumen infers missing account classifications from holdings and recognizable portfolio names. Review unusual names, especially for retirement or education portfolios. The migration preserves existing names and transaction records.
 
-### Data & Storage in 3.5.0
+### Data & Storage in 3.5.2
 
 Open Profile → Settings → Data & Storage. The size breakdown uses SQLite pages, including indexes. SQLite builds without dbstat show totals and row counts only. Export a complete backup before maintenance if you want a copy of every price.
 
 - Standard exports include the portable ledger, goals, tasks, constellations, saved display preferences and dated currency rates. Restore downloads market history in the background.
-- Complete backups also include stored prices, alerts and historical projections. These support offline use. Both modes exclude login credentials. Files end in `.lumen`. The uncompressed archive limit is 256 MiB.
-- Optional password protection uses Web Crypto AES-256-GCM and a fresh salt and IV per file. The key is derived using PBKDF2-HMAC-SHA256 with 600,000 iterations. Save the password separately. There is no password recovery.
-- Import only your own trusted backups. Preview the record counts, then type RESTORE to replace the ledger. An unencrypted recovery file is saved in `.lumen-recovery` beside the database before replacement. Import that file to revert. Keep enough disk space for staging and recovery. Desktop exports go to Downloads.
+- Complete backups also include stored prices, alerts and historical projections. These support offline use. Both modes exclude login credentials. Files end in `.lumen`. Version 2 streams gzip-compressed JSON records in table order. Version 1 files remain readable with their original 256 MiB uncompressed limit. Use 3.5.2 or newer to open new exports.
+- Version 2 has no fixed total archive size limit. Individual records are limited to 16 MiB. Imports check storage, record boundaries, table definitions, row counts, expansion, links and integrity. Leave room for staging, the recovery copy and SQLite's transaction journal. Cancel before the final commit to leave the current ledger unchanged.
+- Optional password protection uses Web Crypto AES-256-GCM with a fresh salt and nonce prefix per file. Version 2 authenticates each 512 KiB frame with its index and final-frame flag. The key is derived using PBKDF2-HMAC-SHA256 with 600,000 iterations. Save the password separately. There is no password recovery.
+- Import only your own trusted backups. Preview the record counts, then type RESTORE to replace the ledger. Before replacement, SQLite creates an unencrypted recovery database in `.lumen-recovery` beside the ledger. To undo a restore, use Import → Restore from and select the dated local copy. These copies contain the local database and preferences. Keep this folder private. Export passwords protect the finished file only. Local processing uses unencrypted temporary files. Desktop exports go to Downloads.
 - Optimize runs locally. It removes duplicate legacy prices, removes expired observations with matching daily coverage and compacts SQLite. Rebuild checks batches of up to eight symbols per interval, updates validated quotes, retains older history and runs a full balance check. Market refreshes wait during maintenance. Keep the app open until the job finishes.
 - Danger Zone can reset preferences or erase local records after typing DELETE. Erasure does not remove previously saved exports or recovery files. Manage those separately.
 

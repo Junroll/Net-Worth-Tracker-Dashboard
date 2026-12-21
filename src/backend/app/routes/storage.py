@@ -8,15 +8,29 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.database import get_db
-from app.services import backups, maintenance, snapshots
+from app.services import archive, backups, maintenance, snapshots, transfers
 
 router = APIRouter()
 
 
 class Operation(BaseModel):
     action: Literal[
-        "status", "usage", "export", "preview", "restore", "delete", "optimize", "verify", "rebuild"
+        "transfer",
+        "status",
+        "usage",
+        "export",
+        "preview",
+        "restore",
+        "delete",
+        "optimize",
+        "verify",
+        "rebuild",
     ]
+    step: str = ""
+    token: str = ""
+    recovery: str = ""
+    offset: int = Field(default=0, ge=0)
+    size: int = Field(default=0, ge=0)
     complete: bool = False
     file: str = Field(default="", max_length=380000000)
     preferences: dict = Field(default_factory=dict)
@@ -42,7 +56,16 @@ def storage(op: Operation, request: Request, db=Depends(get_db)):
     if op.action == "status":
         return maintenance.status
     if op.action == "usage":
-        return maintenance.usage(engine)
+        return {**maintenance.usage(engine), "recoveries": backups.recovery_files(engine)}
+    if op.action == "transfer":
+        try:
+            return transfers.transfer(engine, op, exclusive)
+        except archive.BackupError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except OSError as exc:
+            raise HTTPException(409, "Check disk space and permissions.") from exc
+        except ValueError as exc:
+            raise HTTPException(422, "Invalid backup chunk.") from exc
     if op.action in ("verify", "optimize", "rebuild"):
         try:
             return maintenance.start(engine, op.action)

@@ -1,4 +1,3 @@
-import base64
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -58,8 +57,8 @@ def test_backup(engine, complete):
         )
         assert c.exec_driver_sql("SELECT count(*) FROM crypto_history").scalar() == int(complete)
         assert c.exec_driver_sql("SELECT rate FROM exchange_rate_history").scalar() == 80
-    with backups.staged(base64.b64encode(Path(saved).read_bytes())) as (stage, info):
-        backups.replace(engine, stage, {})
+    assert Path(saved).read_bytes().startswith(b"SQLite format 3")
+    backups.replace(engine, saved, {})
     with engine.connect() as c:
         assert c.exec_driver_sql("SELECT name FROM accounts").scalar() == "Original"
     backups.replace(engine)
@@ -198,3 +197,122 @@ def test_restore_api_complete_and_storage_summary(engine):
         assert action("usage")["counts"]["accounts"] == 1
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("kind", ["standard", "complete"])
+def test_legacy_and_v2(engine, kind, monkeypatch):
+    import base64
+    import gzip
+    import json
+    from contextlib import closing
+
+    from app.services import archive, portable
+
+    meta = {
+        "format": "Lumen",
+        "version": 1,
+        "created": datetime.now(UTC).isoformat(),
+        "preferences": {},
+        "kind": kind,
+    }
+    with closing(engine.raw_connection()) as raw:
+        db = raw.driver_connection
+        if kind == "complete":
+            meta["tables"] = {
+                name: db.execute(f"SELECT {','.join(cols)} FROM {name}").fetchall()
+                for name, cols in backups.columns().items()
+            }
+        else:
+            meta["ledger"] = portable.export_snapshot(db)
+    legacy = base64.b64encode(gzip.compress(json.dumps(meta).encode()))
+    with backups.staged(legacy) as (_, info):
+        assert info["transactions"] == 1 and info["kind"] == kind
+    monkeypatch.setattr(backups, "LIMIT", 1)
+    data = backups.export(engine, kind == "complete", {})
+    assert base64.b64decode(data).startswith(archive.MAGIC)
+    with backups.staged(data) as (path, info):
+        assert info["accounts"] == 1
+        assert backups.replace(engine, path, {}).endswith(".sqlite")
+    with pytest.raises(EOFError), backups.staged(base64.b64encode(base64.b64decode(data)[:-5])):
+        pass
+
+
+def test_cancel_restore_rolls_back(engine):
+    from app.services.archive import BackupError
+
+    def cancel(label, percent):
+        if percent >= 60:
+            raise BackupError("Cancelled")
+
+    data = backups.export(engine, True, {})
+    with engine.begin() as db:
+        db.exec_driver_sql("UPDATE accounts SET name='Keep me'")
+    with backups.staged(data) as (path, _), pytest.raises(BackupError):
+        backups.replace(engine, path, {}, cancel)
+    with engine.connect() as db:
+        assert db.exec_driver_sql("SELECT name FROM accounts").scalar() == "Keep me"
+
+
+def test_transfer_streaming_and_cleanup(engine, monkeypatch, tmp_path):
+    import base64
+    import time
+
+    from app.routes.storage import Operation, exclusive
+    from app.services import archive, transfers
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(transfers, "CHUNK", 512)
+
+    def call(step, token="", **params):
+        return transfers.transfer(
+            engine, Operation(action="transfer", step=step, token=token, **params), exclusive
+        )
+
+    def wait(token, expected):
+        for _ in range(500):
+            state = call("status", token)
+            if state["phase"] != "working":
+                assert state["phase"] == expected, state
+                return state
+            time.sleep(0.02)
+        pytest.fail("transfer stalled")
+
+    token = call("export", complete=True)["token"]
+    root = transfers.jobs[token].root
+    try:
+        size = wait(token, "download")["size"]
+        assert size > 512
+        offset = 0
+        while offset < size:
+            piece = call("read", token, offset=offset)["file"]
+            payload = dict(file=piece, offset=offset, token=token, last=offset + 512 >= size)
+            result = transfers.desktop_save(payload)
+            offset += len(base64.b64decode(piece))
+        data = (tmp_path / "Downloads" / result["name"]).read_bytes()
+        assert len(data) == size and data.startswith(archive.MAGIC)
+    finally:
+        call("cancel", token)
+    assert not root.exists()
+    token = call("upload", size=len(data))["token"]
+    try:
+        for i in range(0, size, 512):
+            call("append", token, file=base64.b64encode(data[i : i + 512]).decode(), offset=i)
+        with pytest.raises(archive.BackupError):
+            call("append", token, file="YWJj", offset=0)
+        call("inspect", token)
+        assert wait(token, "preview")["info"]["transactions"] == 1
+        with pytest.raises(archive.BackupError):
+            call("restore", token, confirm="")
+        monkeypatch.setattr(snapshots.pending, "schedule", lambda: None)
+        call("restore", token, confirm="RESTORE")
+        saved = wait(token, "done")["recovery"]
+    finally:
+        call("cancel", token)
+    token = call("recover", recovery=Path(saved).name)["token"]
+    try:
+        assert wait(token, "preview")["info"]["transactions"] == 1
+    finally:
+        call("cancel", token)
+    monkeypatch.setattr(archive.shutil, "disk_usage", lambda _: type("Usage", (), {"free": 0}))
+    with pytest.raises(archive.BackupError, match="disk space"):
+        call("export")
