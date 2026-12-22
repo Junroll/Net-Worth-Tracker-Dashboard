@@ -1,0 +1,64 @@
+body:has(#lumenSetup){padding:0}
+body:has(#lumenSetup)>:is(header,aside,#app){display:none}
+.setupPage{position:fixed;inset:0;display:grid;grid-template-columns:46% minmax(0,1fr);background:#111116;overflow:auto;z-index:100}
+.setupArt{position:relative;overflow:hidden;min-height:100%;background:#191733}
+.setupScene{position:absolute;width:100%;height:100%;inset:0}
+.setupBrand{position:absolute;display:flex;align-items:center;gap:11px;left:clamp(22px,3.4vw,62px);top:clamp(22px,4.5vh,48px);font:440 34px/1 News,Georgia,serif;letter-spacing:-1.5px}
+.setupBrand img{width:43px;border-radius:11px;margin-top:-5px}
+.setupBody{min-width:0;display:flex;flex-direction:column;padding:clamp(26px,5vh,56px) clamp(34px,6vw,124px) 32px;gap:26px}
+.setupBar,.setupNote{display:flex;align-items:center;gap:9px;font-size:14px;color:#aaa8b8}
+.setupBar{justify-content:space-between;min-height:36px}
+.setupBar button{padding:8px 0;color:#bebccb;background:none}
+.setupBar button:hover{color:#eee9ff}
+.setupBar svg,.setupNote svg{width:17px;height:17px;flex:none}
+.setupNote{justify-content:center;line-height:1.55;font-size:13px;text-align:center}
+.setupContent{width:min(100%,440px);margin:auto;animation:setupEnter .32s ease-out}
+.setupProgress{display:flex;gap:7px;margin:0 0 31px}
+.setupProgress i{width:28px;height:3px;border-radius:4px;background:#343240}
+.setupProgress .filled{background:#b49afa}
+.setupContent h1{font:440 clamp(39px,4.2vw,59px)/1.02 News,Georgia,serif;letter-spacing:-.055em;margin:0;text-wrap:balance;outline:none}
+.setupContent p{margin:15px 0 34px;color:#b6b4c3;line-height:1.6;font-size:16px;text-wrap:pretty}
+.setupContent button{width:100%;font-size:15px;min-height:51px;border-radius:14px;gap:10px}
+.setupContent .setupPrimary{color:#19142a;background:#bca8ff;font-weight:600}
+.setupContent .setupSecondary{border:1px solid #ffffff20;color:#eeeafc;background:#1b1b24;margin-top:12px}
+.setupContent .setupPrimary:hover{background:#cfbfff}
+.setupContent .setupSecondary:hover,.setupFile:hover{background:#262633}
+.setupContent button:disabled{opacity:.45;cursor:default}
+.setupContent label{display:grid;gap:8px;margin-bottom:18px;font-size:14px;color:#dbd8e5}
+.setupContent select,.setupContent input{width:100%;max-width:100%;min-width:0;border:1px solid #ffffff20;background:#1d1c27;color:#f1eff8;padding:13px;border-radius:11px;font-size:15px}
+.setupContent select:focus,.setupContent input:focus,.setupFile:focus-within{outline:2px solid var(--purple)}
+.setupContent .setupFile{position:relative;border:1px dashed #9383bf;border-radius:13px;padding:22px;display:flex;align-items:center;gap:14px;overflow-wrap:anywhere}
+.setupFile input{opacity:0;position:absolute;inset:0;cursor:pointer}
+.setupFile svg{flex:none;color:var(--purple)}
+.setupExample{margin:8px 0 23px;display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap;color:#aaa7bc;font-size:14px}
+.setupExample span{color:#d4c7ff;font-size:17px}
+.setupContent [role=alert]{color:#ffa3aa;font-size:14px;margin:12px 0}
+#localProfile button.emptyDemo{color:#fda6b3}
+.emptyQuestion{margin:0;padding:4px;border:0;background:none}
+.emptyQuestion p{font-size:14px;line-height:1.45;margin:8px}
+.setupEmpty{text-align:center;padding:15vh 10px}
+.setupEmpty>.lucide{width:42px;height:42px;color:var(--purple);margin-bottom:20px}
+.setupEmpty p{color:var(--mute);margin:12px 0 26px;line-height:1.5}
+@keyframes setupEnter{from{opacity:0;transform:translateY(6px)}}
+@media(max-width:760px){
+  .setupPage{display:flex;flex-direction:column}
+  .setupArt{min-height:clamp(162px,31svh,290px);flex-shrink:0}
+  .setupBrand{font-size:26px;gap:7px;left:20px;top:21px}
+  .setupBrand img{width:33px}
+  .setupBody{padding:16px 24px max(20px,env(safe-area-inset-bottom));gap:20px;flex:1}
+  .setupContent h1{font-size:clamp(37px,9vw,48px)}
+  .setupContent p{font-size:15px;margin:10px 0 25px}
+  .setupProgress{margin-bottom:22px}
+  .setupNote{font-size:12px}
+  .setupBar{min-height:0}
+  .setupPage:has(select,.setupFile) .setupArt{min-height:120px}
+}
+@media(prefers-reduced-motion:reduce){.setupContent{animation:none}}
+.setupContent select option{background:#1d1c27;color:#f1eff8}
+.setupBody,.setupContent,.setupContent label{min-width:0}
+@media(max-width:760px){
+  .setupBrand{text-shadow:0 1px 10px #110c31}
+  .setupArt:after{content:"";position:absolute;inset:0;background:linear-gradient(140deg,#15132c99,transparent 55%);pointer-events:none}
+  .setupBrand{z-index:1}
+}
+.setupContent button.setupFile{margin-bottom:18px}

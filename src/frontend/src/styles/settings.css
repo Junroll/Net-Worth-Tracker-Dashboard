@@ -64,3 +64,33 @@ body.paused *,body.paused *::before,body.paused *::after{animation:none!importan
  .prefSample strong{font-size:1.52rem}
  .settingsLayout .prefRow select{padding-right:28px}
 }
+
+.settingsProfile{
+ display:flex;align-items:center;gap:18px;margin-bottom:28px;padding:24px;
+ background:linear-gradient(110deg,#252235,#191920 75%);border:1px solid #baa5ff30;border-radius:20px;
+}
+.settingsAvatar{
+ display:grid;place-items:center;flex:none;width:58px;height:58px;border-radius:50%;
+ color:#c6b5ff;background:#b59cff17;border:1px solid #bea9ff42;
+}
+.settingsAvatar svg{width:28px;height:28px;stroke-width:1.6}
+.settingsIdentity{min-width:0;overflow-wrap:anywhere}
+.settingsIdentity strong{display:block;font:450 1.65rem/1.1 News,serif;letter-spacing:-.035em}
+.settingsTier{
+ display:inline-flex;align-items:center;gap:7px;margin-left:auto;flex:none;
+ color:#cebdff;font-size:.85rem;font-weight:500;white-space:nowrap;
+ border-radius:99px;background:#b499ff12;border:1px solid #b499ff35;padding:7px 12px;
+}
+.settingsTier svg{width:16px;height:16px}
+@media(max-width:560px){
+ .settingsProfile{padding:17px 14px;gap:11px;margin-bottom:20px}
+ .settingsAvatar{width:42px;height:42px}
+ .settingsAvatar svg{width:22px;height:22px}
+ .settingsIdentity strong{font-size:1.35rem}
+ .settingsProfile small{font-size:.78rem;line-height:1.35}
+ .settingsTier{padding:6px 9px;gap:5px;font-size:.76rem}
+}
+@media(max-width:390px){
+ .settingsProfile{display:grid;grid-template-columns:auto minmax(0,1fr);row-gap:9px}
+ .settingsTier{grid-column:2;margin-left:0;justify-self:start}
+}

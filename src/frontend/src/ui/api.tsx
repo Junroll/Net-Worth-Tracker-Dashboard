@@ -179,9 +179,11 @@ function transact(e) {
       : null,
   )
 }
-async function start(desktop = false) {
+async function start(desktop = false, beforeDisplay?: (data: any) => Promise<void | false>) {
   try {
-    install(await request(null, null, '', desktop))
+    const data = await request(null, null, '', desktop)
+    if (beforeDisplay && await beforeDisplay(data) === false) return
+    install(data)
     route()
   } catch (err) {
     failure(err)

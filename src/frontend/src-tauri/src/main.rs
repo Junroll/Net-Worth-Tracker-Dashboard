@@ -108,8 +108,19 @@ fn main() {
             app.manage(Arc::new(Mutex::new(Ledger { child, replies })));
             // Overlap ledger initialization with native WebView startup.
             app.manage(WindowStart(app.state::<std::time::Instant>().elapsed().as_millis()));
-            tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?
-                .build()?;
+            let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?;
+            if std::env::var_os("LUMEN_LAUNCH_TEST").is_some() {
+                // On an isolated first launch, exercise Skip setup before verifying Overview.
+                window = window.initialization_script(r#"
+                    const observer = new MutationObserver(() => {
+                        const skip = document.querySelector('#lumenSetup .setupBar button');
+                        if (skip || document.querySelector('#app main')) observer.disconnect();
+                        if (skip) skip.click();
+                    });
+                    observer.observe(document, {childList:true, subtree:true});
+                "#);
+            }
+            window.build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![dashboard, dashboard_ready, backup::choose_backup, backup::read_backup, backup::close_backup])

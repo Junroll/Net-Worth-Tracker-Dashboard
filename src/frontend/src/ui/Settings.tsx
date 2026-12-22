@@ -1,3 +1,4 @@
+import { startTour, cancelPendingTour } from './Tour'
 import { Storage } from './Storage'
 import { currencyName, requiredCodes, rateOn, syncRates } from '../core/fx'
 import { A, TODAY, db } from '../core/model'
@@ -34,6 +35,17 @@ function JumpBar() {
         target.scrollIntoView({behavior:document.body.classList.contains('paused') ? 'instant' : 'smooth'})
       }}>{name}</button>)}
   </nav>
+}
+
+function ProfileCard({name, detail, tier}: {name: string, detail: string, tier: string}) {
+  return <div className="settingsProfile" role="group" aria-label="Profile">
+    <span className="settingsAvatar"><Icon name="user-round" /></span>
+    <div className="settingsIdentity">
+      <strong>{name}</strong>
+      <small>{detail}</small>
+    </div>
+    <span className="settingsTier"><Icon name="laptop" />{tier}</span>
+  </div>
 }
 
 export function Settings() {
@@ -99,7 +111,8 @@ export function Settings() {
       setFeedback('Could not save settings. Check that this device allows local storage and try again.')
     }
   }}>
-    <div className="heading"><h1>Settings</h1><small>Local User · Preferences for this device</small></div>
+    <div className="heading"><h1>Settings</h1></div>
+    <ProfileCard name="Local User" detail="Preferences for this device" tier="Lumen Local" />
     <section tabIndex={-1}>
       <div><h2>General</h2><small>System follows your device’s regional preferences.</small></div>
       <div className="prefCard">
@@ -147,6 +160,9 @@ export function Settings() {
     <section tabIndex={-1} id="aboutLumen"><div><h2>About</h2></div>
       <div className="prefCard"><div className="prefRow"><span>Lumen Local<small>Your ledger is stored on this device.</small></span>
         <span>v{version}</span></div>
+        <div className="prefRow"><span>Guided tour<small>Explore Lumen in nine steps.</small></span>
+          <button type="button" className="storageButton" onClick={startTour}><Icon name="book-open" />Take a tour</button>
+        </div>
       </div>
     </section>
     </Storage>
@@ -155,10 +171,10 @@ export function Settings() {
       {dirty && <><button type="button" onClick={() => { setDraft(display); setFeedback('') }}>Discard changes</button>
         <button className="primary" type="submit"><Icon name="save"/>Save changes</button></>}
     </div>
-    <dialog ref={confirm} aria-labelledby="discardHeading" className="prefDialog">
+    <dialog ref={confirm} onCancel={cancelPendingTour} aria-labelledby="discardHeading" className="prefDialog">
       <h2 id="discardHeading">Discard unsaved changes?</h2>
       <p>Your saved preferences will stay the same.</p>
-      <button type="button" onClick={() => confirm.current?.close()}>Keep editing</button>
+      <button type="button" onClick={() => { cancelPendingTour(); confirm.current?.close() }}>Keep editing</button>
       <button type="button" className="primary" onClick={() => {
         confirm.current?.close()
         setDraft(display)

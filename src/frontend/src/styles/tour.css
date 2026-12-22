@@ -1,0 +1,28 @@
+#tabTour{position:fixed;inset:var(--tour-top) auto auto 98px;width:342px;max-width:calc(100vw - 32px);margin:0;color:#f7f5ff;padding:19px 22px 21px;overflow:visible;background:linear-gradient(145deg,#262435,#1b1a24);border:1px solid #b49aff44;border-radius:20px;box-shadow:0 14px 48px #0008}
+#tabTour[data-placement=left]{left:auto;right:var(--tour-right)}
+#tabTour:before{content:"";position:absolute;top:var(--tour-tip);left:-7px;background:#232131;border:solid #b49aff44;border-width:0 0 1px 1px;width:12px;height:12px;transform:translateY(-50%) rotate(45deg)}
+#tabTour[data-placement=left]:before{left:auto;right:-7px;transform:translateY(-50%) rotate(225deg);background:#1f1d2a}
+#tabTour .tourTop,#tabTour .tourBottom{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#tabTour .tourTop{color:var(--purple);font-size:13px;font-weight:500}
+#tabTour h2{font:440 29px/1.1 News,serif;margin:13px 0 6px;letter-spacing:-.04em}
+#tabTour p{font-size:14px;line-height:1.55;color:#ccc9db;margin:0 0 18px}
+#tabTour button{min-height:38px;font-size:14px;padding:8px 13px}
+#tabTour button:not(.primary){color:#bcb9cc;margin-left:-10px}
+#tabTour .tourTop button{padding:5px;margin:-5px -5px -5px 0;min-height:30px}
+#tabTour svg{height:16px;width:16px}
+#tabTour .tourPhone{display:none}
+body .tourTarget{outline:2px solid #b9a2ff;outline-offset:2px;background:#b39fff20;color:#ddcfff}
+body.tourRunning .setupTour{visibility:hidden}
+#app .setupEmpty p{max-width:410px;margin:12px auto 26px;text-wrap:pretty}
+.setupEmpty .emptyLink,.setupContent button.setupTour{color:var(--purple);margin:12px auto 0;display:flex;font-size:.9rem}
+.setupEmpty .emptyLink svg{width:17px;height:17px}
+@media(max-width:760px){
+ #tabTour[data-placement=bottom]{inset:auto 16px calc(84px + env(safe-area-inset-bottom));width:auto;padding:16px 19px;max-height:calc(100dvh - 105px);overflow:auto}
+ #tabTour:before,#tabTour .tourDesktop{display:none}
+ #tabTour .tourPhone{display:inline}
+ #tabTour h2{margin-top:8px;font-size:26px}
+ #tabTour p{margin-bottom:14px}
+ body.tourRunning .setupEmpty{padding:5vh 0 320px}
+ body.tourRunning .stWelcome{bottom:calc(320px + env(safe-area-inset-bottom))}
+}
+@media(max-height:520px){#tabTour{max-height:calc(100dvh - 26px);overflow:auto}}

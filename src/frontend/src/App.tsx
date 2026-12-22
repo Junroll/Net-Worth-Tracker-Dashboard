@@ -1,3 +1,4 @@
+import { displayTour, startTour } from './ui/Tour'
 import { useActionUpdates } from './ui/actionUpdates'
 import { currencyOf, exchange, requiredCodes, rateOn } from './core/fx'
 import { display } from './core/preferences'
@@ -9,7 +10,7 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import type { CSSProperties } from 'react'
 import { nav, investList, badge, sum, tone } from './ui/app'
-import { Tasks, more, pendingActions } from './ui/tasks'
+import { Tasks, more, pendingActions, newTask } from './ui/tasks'
 import { create, trade } from './ui/forms'
 import { chart, details, security, allocation, wealth, upcoming, alerts, stale, directoryActions } from './ui/views'
 import { accountRail } from './ui/accounts'
@@ -48,6 +49,7 @@ function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transi
     return (
       <button
         key={index}
+        data-tab={index}
         aria-label={label}
         className={[index === page ? 'active' : '', open ? 'marketOpen' : ''].join(' ').trim()}
         onClick={() => nav(index)}
@@ -125,6 +127,7 @@ function Header() {
       </div>
       <div id="localProfile" popover="auto" aria-label="Local profile">
         <div><Icon name="user-round"/><span>Local User<small>Stored on this device</small></span></div>
+        <button onClick={startTour}><Icon name="book-open"/>Take a tour</button>
         <button onClick={e => { e.currentTarget.parentElement?.hidePopover(); nav(7) }}>
           <Icon name="settings-2"/>Settings
         </button>
@@ -164,7 +167,22 @@ function Upcoming() {
   return upcoming()
 }
 
+function EmptyTab({icon,title,description,label,action,children}:{
+  icon:string; title:string; description:string; label:string; action:()=>void; children?:React.ReactNode
+}){
+  return <section className="setupEmpty">
+    <Icon name={icon}/><h2>{title}</h2>
+    <p>{description}</p>
+    <button className="primary" onClick={action}><Icon name="plus"/>{label}</button>
+    {children}
+  </section>
+}
 function Overview() {
+  if(!A.length && !db.events.length)return <EmptyTab icon="wallet" title="Add your first account"
+    description="Your net worth chart will appear here once you add a balance."
+    label="Add account" action={()=>create()}>
+    <button className="emptyLink setupTour" onClick={startTour}><Icon name="book-open"/>Take a tour</button>
+  </EmptyTab>
   const invested = sum(combined(included().filter(inv)).map((row) => row.value))
   const available = sum(
     included()
@@ -204,6 +222,9 @@ function Overview() {
 
 function Accounts() {
   useActionUpdates()
+  if(!A.length)return <EmptyTab icon="wallet" title="Add your first account"
+    description="Start with a checking or savings account to see your balances in one place."
+    label="Add account" action={()=>create()}/>
   return (
     <>
       <div className="heading between">
@@ -270,6 +291,13 @@ function Accounts() {
 }
 
 function Activity() {
+  if(!db.events.length)return live().length
+    ? <EmptyTab icon="arrow-left-right" title="Record your first transaction"
+        description="Track money coming in, going out and moving between accounts."
+        label="Add transaction" action={()=>trade()}/>
+    : <EmptyTab icon="arrow-left-right" title="Start your activity history"
+        description="Add an account first, then record deposits, withdrawals and transfers here."
+        label="Add account" action={()=>create()}/>
   return (
     <>
       <div className="heading between">
@@ -291,6 +319,11 @@ function Activity() {
 }
 
 function GoalsPage() {
+  if(!db.goals.length)return <EmptyTab icon="target" title="Set your first goal"
+    description="Pick a target, like an emergency fund, and track your progress as you save."
+    label="Create goal" action={()=>Goals.edit()}>
+    <button className="emptyLink" onClick={()=>nav(5)}><Icon name="waypoints"/>Explore Constellations</button>
+  </EmptyTab>
   const { tabs, tab, cards } = Goals.presentation()
   return (
     <>
@@ -384,21 +417,17 @@ function ConstellationMap() {
 }
 
 function Investments() {
-  if (!investList().length)
-    return (
-      <>
-        <p className="empty">Add an investment or crypto account to see your holdings.</p>
-        <button className="primary" onClick={() => create()}>
-          <Icon name="plus" />
-          Create account
-        </button>
-      </>
-    )
+  if (!investList().length)return <EmptyTab icon="chart-no-axes-combined" title="Start your portfolio"
+    description="Add a brokerage, retirement or crypto account to see your holdings and track returns."
+    label="Add investment account" action={()=>create()}/>
   return investments()
 }
 
 function TasksPage() {
   useActionUpdates()
+  if(!db.tasks.length)return <EmptyTab icon="list-checks" title="Create your first task"
+    description="Set a reminder for a bill, a savings transfer or a balance review."
+    label="Create task" action={newTask}/>
   return <Tasks />
 }
 
@@ -431,4 +460,5 @@ let pageVersion = 0
 export function mountPage(props: Route) {
   if (props.page === 3) prepareActivity()
   flushSync(() => content.render(<Page key={props.page === 7 ? 'settings' : ++pageVersion} {...props} />))
+  displayTour(props.page)
 }

@@ -539,7 +539,7 @@ const Goals = (() => {
   function edit(i?) {
     const g = list[i] || {
       name: '',
-      kind: 'links',
+      kind: live().some(a=>!debt(a)) ? 'links' : 'manual',
       links: [],
       p: 1,
       entries: [],

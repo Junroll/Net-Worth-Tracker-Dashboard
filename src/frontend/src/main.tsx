@@ -7,7 +7,10 @@ import './styles/buckets.css'
 import './styles/goals.css'
 import './styles/constellations.css'
 import './styles/tasks.css'
-import { setupQuickMenu } from './ui/forms'
+import { needsSetup, rememberSetup } from './core/setup'
+import { startTour } from './ui/Tour'
+import { runSetup } from './ui/Onboarding'
+import { create, setupQuickMenu } from './ui/forms'
 import './ui/switches'
 import { start } from './ui/api'
 
@@ -34,7 +37,25 @@ async function launch() {
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', applyMotion)
   performance.mark('ledger-request')
   try {
-    await start(isTauri())
+    let afterSetup: (() => void) | undefined
+    await start(isTauri(), async data => {
+      if (!needsSetup(data)) {
+        rememberSetup()
+        return
+      }
+      screen?.remove()
+      history.replaceState(null, '', '#Overview')
+      const choice = await runSetup()
+      rememberSetup()
+      if (choice === 'restored') {
+        // Reload the new ledger and its privacy settings before rendering any balances.
+        location.replace(location.pathname + location.search)
+        return false as const
+      }
+      if (choice === 'tour') afterSetup = startTour
+      else if (choice) afterSetup = () => create()
+    })
+    afterSetup?.()
   } finally {
     screen?.remove()
   }
@@ -42,7 +63,7 @@ async function launch() {
   window.addEventListener('lumen-rates', () => {
     if (!document.querySelector('dialog[open]')) render()
   })
-  if (isTauri() && document.querySelector('aside .logo') && document.querySelector('#app .hero')) {
+  if (isTauri() && document.querySelector('aside .logo') && document.querySelector('#app .hero, #app .setupEmpty')) {
     requestAnimationFrame(() => {
       const frame = performance.measure('ledger-to-frame', 'ledger-request')
       void invoke('dashboard_ready', { version, viewMs: frame.duration })

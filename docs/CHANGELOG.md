@@ -13,6 +13,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-21
+
+### Added
+
+- First-run setup for empty ledgers with regional preferences, native or browser .lumen restore, and an optional nine-step tour.
+- A Local User profile card in Settings and tour shortcuts in Profile and Settings → About.
+- First-action prompts across Overview, Accounts, Investments, Activity, Goals and Tasks. Constellations retains its original welcome screen.
+
+### Changed
+
+- Confirmed deletion returns to onboarding. Resetting preferences keeps the ledger and skips setup.
+- Desktop launch checks exercise the first-run skip action and verify that Overview renders.
+
 ## [3.5.5] - 2026-12-21
 
 ### Changed
