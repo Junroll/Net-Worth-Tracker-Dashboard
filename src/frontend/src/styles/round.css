@@ -324,3 +324,20 @@ dialog>[data-dialog-body]>.cardHeader :is(button.cardMore,button.cardBack),dialo
 #createMenu kbd{display:none}
 #createMenu button[aria-keyshortcuts] kbd{display:grid;place-items:center;width:22px;height:22px;margin-left:auto;border:1px solid #ffffff20;border-radius:6px;background:#ffffff06;color:#bdb8d1;font:500 12px Inter,sans-serif}
 #createMenu button:is(:hover,:focus-visible) kbd{color:#ded4ff;border-color:#b59bff66}
+
+dialog:has(.priceInfo){width:min(450px,92vw);max-height:85dvh;padding:clamp(18px,5vw,26px)}
+.priceInfo{font-size:.9rem;line-height:1.5;margin-top:16px}
+.priceInfo small{display:block;color:#c6b5ff;margin-bottom:10px;font-size:.8rem}
+.priceInfo dl{margin:0;padding:0 14px;background:#ffffff05;border:1px solid var(--line);border-radius:14px}
+.priceInfo dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:4px 10px;flex-wrap:wrap;padding:12px 0}
+.priceInfo dl>div+div{border-top:1px solid var(--line)}
+.priceInfo dt{color:#bab7c9}
+.priceInfo dd{margin:0 0 0 auto;font-variant-numeric:tabular-nums;text-align:right}
+.priceInfo>dl div:first-child dd{color:#c6b5ff}
+.priceInfo p{font-size:.88rem;line-height:1.5;color:#bab7c9;margin:14px 0}
+.priceInfo summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;color:#c6b5ff;padding:12px 2px 4px;border-top:1px solid var(--line)}
+.priceInfo summary::-webkit-details-marker{display:none}
+.priceInfo summary:after{content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 5px 4px}
+.priceInfo details[open] summary:after{transform:rotate(225deg);margin-bottom:-3px}
+.priceInfo details dl{margin-top:10px}
+.priceInfo details dl>div{padding:7px 0}

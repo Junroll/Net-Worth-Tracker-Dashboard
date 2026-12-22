@@ -162,34 +162,41 @@ function status(a) {
           ]
         : book(account).rows,
     )
-  const { label, details } = clockDetails(
+  const clock = clockDetails(
     Object.values(db.refreshed || {}).flatMap(group => Object.values(group)),
     db.latest ? Date.parse(db.latest) : 0,
     ms => regionalDate(new Date(ms), undefined, true, Intl.DateTimeFormat().resolvedOptions().timeZone)
       + ' · ' + regionalTime(new Date(ms)),
   )
   return (
-    <button type="button" className="status" title={details} aria-label={details}
-      onClick={() => quotesInfo(details)}>
-      {icon('clock')}{label}
+    <button type="button" className="status" title={clock.details} aria-label={clock.details}
+      onClick={() => quotesInfo(clock)}>
+      {icon('clock')}{clock.label}
     </button>
   )
 }
-function quotesInfo(details = '') {
+function quotesInfo({ refreshedAt, quotedAt }: ReturnType<typeof clockDetails>) {
   show(
     'Price history',
-    <>
-      {details && <p>{details}</p>}
-      <p>
-        One-day investment charts use current units and recorded quotes from the latest US session or the past
-        24 hours for crypto. Times are Eastern. The dashed line marks the previous recorded close for current
-        units. Stock gains include overnight moves. Crypto compares the last 24 hours.
-      </p>
-      <p>
-        The week view uses hourly closes when available and daily values otherwise. Five-year charts use weekly points and fifteen-year charts use month ends. Daily prices come from your local market history. Where no previous quote is available, holdings use
-        their transaction price.
-      </p>
-    </>,
+    <div className="priceInfo">
+      {db.simulatedRefresh && refreshedAt && <small>Sample portfolio · Simulated refresh</small>}
+      <dl>
+        <div><dt>Last refresh</dt><dd>{refreshedAt || 'Awaiting refresh'}</dd></div>
+        <div><dt>Latest quote</dt><dd>{quotedAt || 'Unavailable'}</dd></div>
+      </dl>
+      <p>Refresh shows when Lumen last received prices. Each quote marks the start of its five-minute interval.</p>
+      <details>
+        <summary>Chart intervals</summary>
+        <dl>
+          <div><dt>1 day</dt><dd>Every 5 minutes</dd></div>
+          <div><dt>1 week</dt><dd>Hourly when available</dd></div>
+          <div><dt>1 month – 1 year</dt><dd>Daily</dd></div>
+          <div><dt>5 years</dt><dd>Weekly</dd></div>
+          <div><dt>15 years</dt><dd>Monthly</dd></div>
+        </dl>
+        <p>Day charts cover the latest US stock session or 24 hours of crypto. The dashed line shows the previous close for your current holdings.</p>
+      </details>
+    </div>,
   )
 }
 function AccountStatus() {

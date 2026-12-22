@@ -318,8 +318,10 @@ function marketData(kind) {
 }
 export function clockDetails(receipts: number[], quote: number, format: (ms: number) => string) {
   const last = Math.max(0, ...receipts.filter(Number.isFinite))
-  const refresh = last ? 'Last refresh · ' + format(last) : ''
-  const price = quote > 0 ? 'Latest quote · ' + format(quote) : ''
+  const refreshedAt = last ? format(last) : ''
+  const quotedAt = quote > 0 ? format(quote) : ''
+  const refresh = refreshedAt ? 'Last refresh · ' + refreshedAt : ''
+  const price = quotedAt ? 'Latest quote · ' + quotedAt : ''
   const label = refresh || price || 'No market quotes yet'
   const details = [
     db.simulatedRefresh && last ? 'Sample portfolio · Simulated refresh.' : '',
@@ -327,19 +329,19 @@ export function clockDetails(receipts: number[], quote: number, format: (ms: num
     last ? 'Refresh time reflects the most recent successful fetch among these holdings.' : '',
     price ? 'Five-minute quotes are dated at the start of the interval.' : '',
   ].filter(Boolean).join('\n')
-  return { label, details: details || label }
+  return { label, details: details || label, refreshedAt, quotedAt }
 }
 function marketStatus(kind, rows, window = marketWindow(kind)) {
   const times = rows.map((r) => window?.prices[r.s]?.at(-1)?.[0]).filter(Boolean)
   const receipts = rows.map((r) => db.refreshed?.[kind]?.[r.s])
-  const { label, details } = clockDetails(receipts, Math.max(0, ...times), quoteTime)
+  const clock = clockDetails(receipts, Math.max(0, ...times), quoteTime)
   const open = kind === 'crypto' || sessionOpen
-  const tooltip = details + (open ? ' · Market open' : '')
+  const tooltip = clock.details + (open ? '\nMarket open' : '')
   return region(
     <button type="button" className={'status marketQuote ' + kind} title={tooltip}
-      aria-label={tooltip} onClick={() => quotesInfo(details)}>
+      aria-label={tooltip} onClick={() => quotesInfo(clock)}>
       {icon('clock')}
-      {label}
+      {clock.label}
       {open && <span className="marketPing" aria-hidden="true"></span>}
     </button>,
   )

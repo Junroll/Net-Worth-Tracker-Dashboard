@@ -1,5 +1,6 @@
 [package]
 name = "lumen"
+# Keep in sync with package.json. Changes to this manifest trigger all desktop builds.
 version = "3.6.2"
 edition = "2021"
 description = "Local portfolio, account and goal tracking"

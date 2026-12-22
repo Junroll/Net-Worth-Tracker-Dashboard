@@ -247,11 +247,16 @@ test('account quote indicators follow the relevant market and ignore unrelated q
  run(`A[1].stocks={ABC:[1,10]}
  db.windows={investments:{prices:{ABC:[[Date.parse('2026-12-16T15:00Z'),10]],XYZ:[[Date.parse('2026-12-16T17:00Z'),5]]}}}
  syncSession(Date.parse('2026-12-16T15:00Z'))`)
- assert.match(run('status(A[1])'),/marketQuote investments.*10:00 AM ET.*marketPing/)
+ assert.match(run('status(A[1])'),/marketQuote investments.*Latest quote · Dec 16 · 10:00 AM ET.*marketPing/s)
+ run(`db.refreshed={investments:{ABC:Date.parse('2026-12-16T15:05Z'),XYZ:Date.parse('2026-12-16T17:05Z')}}`)
+ const status=run('status(A[1])')
+ assert.match(status,/title="Last refresh · Dec 16 · 10:05 AM ET · Latest quote · Dec 16 · 10:00 AM ET/)
+ assert.match(status,/<\/i>Last refresh · Dec 16 · 10:05 AM ET<span class="marketPing"/)
+ assert.doesNotMatch(status,/12:05 PM/)
  assert.doesNotMatch(run('status(A[0])'),/marketPing/)
  run("syncSession(Date.parse('2026-12-16T21:00Z'))")
  assert.doesNotMatch(run('status(A[1])'),/marketPing/)
- assert.match(run('status(A[3])'),/marketQuote crypto.*marketPing/)
+ assert.match(run('status(A[3])'),/marketQuote crypto.*marketPing/s)
 })
 
 test('1D account sparklines follow actual session and crypto timestamps and refresh with the ledger',()=>{
@@ -343,4 +348,13 @@ test('small negative amounts remain plotted below the zero tick',()=>{
  assert.ok(scale.lo < -298 && scale.lo > -1500)
  assert.ok(run('chartScale(-8500,29500).firstTick')<=-8500)
  assert.equal(run('chartScale(0,29500).lo'),0)
+})
+
+test('price history separates the two times and starts with the chart guide collapsed',()=>{
+ const run=dashboard()
+ const panel=run(`let panel; show=(_,body)=>{panel=body}
+ quotesInfo(clockDetails([1100],1055,String)); panel`)
+ assert.match(panel,/<dt>Last refresh<\/dt><dd>1100<\/dd>/)
+ assert.match(panel,/<dt>Latest quote<\/dt><dd>1055<\/dd>/)
+ assert.match(panel,/<details><summary>Chart intervals<\/summary>/)
 })
