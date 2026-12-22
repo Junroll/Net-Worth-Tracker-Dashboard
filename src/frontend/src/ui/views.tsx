@@ -74,7 +74,7 @@ import {
   titles,
   num,
 } from '../core/model'
-import { marketStatus, marketKind, dailyPerformance, marketWindow } from './markets'
+import { clockDetails, marketStatus, marketKind, dailyPerformance, marketWindow } from './markets'
 import { activityPanel, historyAccount } from './history'
 import { goals } from './goals'
 import { recordedIncome, cashAverages, earningsPanel } from './earnings'
@@ -162,19 +162,24 @@ function status(a) {
           ]
         : book(account).rows,
     )
-  return act(
-    db.latest ? 'Latest quote · ' + regionalDate(new Date(db.latest), undefined, true, Intl.DateTimeFormat().resolvedOptions().timeZone) + ' · ' + regionalTime(new Date(db.latest)) : 'No market quotes yet',
-    () => {
-      quotesInfo()
-    },
-    'clock',
-    'status',
+  const { label, details } = clockDetails(
+    Object.values(db.refreshed || {}).flatMap(group => Object.values(group)),
+    db.latest ? Date.parse(db.latest) : 0,
+    ms => regionalDate(new Date(ms), undefined, true, Intl.DateTimeFormat().resolvedOptions().timeZone)
+      + ' · ' + regionalTime(new Date(ms)),
+  )
+  return (
+    <button type="button" className="status" title={details} aria-label={details}
+      onClick={() => quotesInfo(details)}>
+      {icon('clock')}{label}
+    </button>
   )
 }
-function quotesInfo() {
+function quotesInfo(details = '') {
   show(
     'Price history',
     <>
+      {details && <p>{details}</p>}
       <p>
         One-day investment charts use current units and recorded quotes from the latest US session or the past
         24 hours for crypto. Times are Eastern. The dashed line marks the previous recorded close for current

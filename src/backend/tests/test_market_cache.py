@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models.equity import EquityHistory
 from app.models.ledger import LedgerItemType as Kind
+from app.models.market import MarketRefresh
 from app.services.market_data import refresh_quotes, store_quotes
 from app.services.market_provider import Quote, YahooLocal
 
@@ -46,6 +47,7 @@ def test_legacy_rows_are_not_reclassified_or_deleted():
 def test_no_heartbeat_can_hide_missing_daily_data():
     db = create_engine("sqlite://")
     EquityHistory.__table__.create(db)
+    MarketRefresh.__table__.create(db)
     calls = []
 
     class Fake:
@@ -220,6 +222,41 @@ def test_evening_crypto_catchup_crosses_utc_midnight(monkeypatch):
     monkeypatch.setattr(market_data, "datetime", Clock)
     engine = create_engine("sqlite://")
     CryptoHistory.__table__.create(engine)
+    MarketRefresh.__table__.create(engine)
     with Session(engine) as db:
         refresh_quotes(db, Kind.CRYPTO, ["BTC"], provider=Provider())
         assert db.query(CryptoHistory).filter_by(interval="5m").count() == 2
+
+
+def test_clock_tracks_success_per_symbol_even_when_bar_unchanged(monkeypatch):
+    from app.services import market_data
+    from app.services.dashboard import quote_version
+    from app.storage import initialize
+
+    class Clock(datetime):
+        minute = 0
+
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 5, 1, 4, cls.minute, tzinfo=UTC).astimezone(tz)
+
+    class Provider:
+        def history(self, kind, symbols, interval, **window):
+            if Clock.minute == 15:
+                raise OSError("offline")
+            return [] if Clock.minute == 10 else [quote(12, "5m")]
+
+    monkeypatch.setattr(market_data, "datetime", Clock)
+    engine = create_engine("sqlite://")
+    initialize(engine)
+    with Session(engine) as db:
+        versions = []
+        for minute in (0, 5, 10, 15):
+            Clock.minute = minute
+            refresh_quotes(db, Kind.EQUITY, ["ABC", "XYZ"], heartbeat=True, provider=Provider())
+            versions.append(quote_version(db))
+        assert versions[0] != versions[1] == versions[2] == versions[3]
+        receipt = db.query(MarketRefresh).one()
+        assert receipt.ticker == "ABC"
+        assert receipt.received_us == datetime(2026, 5, 1, 4, 5, tzinfo=UTC).timestamp() * 1e6
+        assert db.query(EquityHistory).filter_by(interval="5m").one().date == datetime(2026, 5, 1, 4)

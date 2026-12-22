@@ -13,6 +13,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.6.2] - 2026-12-22
+
+### Fixed
+
+- The market clock shows the latest successful five-minute price retrieval. Hover or tap for the quote timestamp. Empty and failed requests retain the previous refresh time, and imported prices use a quote label until refreshed.
+
 ## [3.6.1] - 2026-12-22
 
 ### Added

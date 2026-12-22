@@ -316,24 +316,32 @@ function marketData(kind) {
     daily,
   }
 }
+export function clockDetails(receipts: number[], quote: number, format: (ms: number) => string) {
+  const last = Math.max(0, ...receipts.filter(Number.isFinite))
+  const refresh = last ? 'Last refresh · ' + format(last) : ''
+  const price = quote > 0 ? 'Latest quote · ' + format(quote) : ''
+  const label = refresh || price || 'No market quotes yet'
+  const details = [
+    db.simulatedRefresh && last ? 'Sample portfolio · Simulated refresh.' : '',
+    [refresh, price].filter(Boolean).join(' · '),
+    last ? 'Refresh time reflects the most recent successful fetch among these holdings.' : '',
+    price ? 'Five-minute quotes are dated at the start of the interval.' : '',
+  ].filter(Boolean).join('\n')
+  return { label, details: details || label }
+}
 function marketStatus(kind, rows, window = marketWindow(kind)) {
   const times = rows.map((r) => window?.prices[r.s]?.at(-1)?.[0]).filter(Boolean)
-  const stamp = times.length ? quoteTime(Math.max(...times)) : 'No recent quotes'
+  const receipts = rows.map((r) => db.refreshed?.[kind]?.[r.s])
+  const { label, details } = clockDetails(receipts, Math.max(0, ...times), quoteTime)
   const open = kind === 'crypto' || sessionOpen
-  const ping = open ? <span className="marketPing" aria-hidden="true"></span> : ''
+  const tooltip = details + (open ? ' · Market open' : '')
   return region(
-    button(
-      () => {
-        quotesInfo()
-      },
-      <>
-        {icon('clock')}
-        {stamp}
-        {ping}
-      </>,
-      stamp + (open ? ' · Market open' : ''),
-      'status marketQuote ' + kind,
-    ),
+    <button type="button" className={'status marketQuote ' + kind} title={tooltip}
+      aria-label={tooltip} onClick={() => quotesInfo(details)}>
+      {icon('clock')}
+      {label}
+      {open && <span className="marketPing" aria-hidden="true"></span>}
+    </button>,
   )
 }
 function marketSection(data) {

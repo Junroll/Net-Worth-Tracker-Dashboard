@@ -9,6 +9,7 @@ from sqlalchemy.dialects.sqlite import insert
 from app.database import SessionLocal
 from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as Kind
+from app.models.market import MarketRefresh
 from app.services.books import EASTERN
 from app.services.intervals import hour_bounds, hourly
 from app.services.maintenance import coordinated
@@ -55,6 +56,22 @@ def store_quotes(db, kind, quotes: list[Quote]):
     )
 
 
+def record_refresh(db, kind, quotes, received):
+    symbols = {q.ticker for q in quotes if q.interval == "5m"}
+    if not symbols:
+        return
+    stmt = insert(MarketRefresh)
+    micros = int(received.timestamp() * 1_000_000)
+    db.execute(
+        stmt.on_conflict_do_update(
+            index_elements=["kind", "ticker"],
+            set_={"received_us": stmt.excluded.received_us},
+            where=stmt.excluded.received_us > MarketRefresh.received_us,
+        ),
+        [dict(kind=kind.value, ticker=s, received_us=micros) for s in symbols],
+    )
+
+
 def refresh_quotes(
     db, kind, symbols, *, heartbeat=False, provider: MarketProvider | None = None, repair=None
 ):
@@ -77,6 +94,7 @@ def refresh_quotes(
         store_quotes(db, kind, quotes)
         if interval == "5m":
             store_quotes(db, kind, list(hourly(kind, quotes, now)))
+            record_refresh(db, kind, [q for q in quotes if q.ticker in batch], now)
         db.commit()
 
     if heartbeat:

@@ -104,7 +104,7 @@ def clean(db, now):
 
 
 def rebuild(db, provider, report):
-    from app.services.market_data import store_quotes
+    from app.services.market_data import record_refresh, store_quotes
 
     now = datetime.now(UTC)
     batches = []
@@ -127,6 +127,7 @@ def rebuild(db, provider, report):
     for index, (kind, names, interval, start, day) in enumerate(batches):
         report(f"Downloading {interval} prices · batch {index + 1} of {len(batches)}")
         rows = provider.history(kind, names, interval, start=start, end=day + timedelta(days=1))
+        received = datetime.now(UTC)
         valid = [
             q
             for q in rows
@@ -146,11 +147,12 @@ def rebuild(db, provider, report):
                 raise ValueError(
                     f"Incomplete {interval} prices for {symbol}. Existing cache retained."
                 )
-        staged.append((kind, valid))
+        staged.append((kind, valid, received))
     report("Saving validated prices")
     # Upsert instead of dropping the tables. Older dates or provider gaps survive.
-    for kind, rows in staged:
+    for kind, rows, received in staged:
         store_quotes(db, kind, rows)
+        record_refresh(db, kind, rows, received)
     clean(db, now)
     db.commit()
 

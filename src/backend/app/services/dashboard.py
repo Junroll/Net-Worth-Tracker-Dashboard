@@ -12,6 +12,7 @@ from app.models.crypto import CryptoHistory
 from app.models.equity import EquityHistory
 from app.models.ledger import LedgerItem
 from app.models.ledger import LedgerItemType as K
+from app.models.market import MarketRefresh
 from app.models.setting import UserSettings
 from app.models.snapshots import Maintenance
 from app.models.transaction import TradeType
@@ -42,14 +43,15 @@ SYMBOL = re.compile(r"[A-Z0-9^][A-Z0-9.=_^/-]{0,30}")
 def quote_version(db):
     # Heartbeats append rows. Read both indexed high-water marks before the
     # snapshot so a concurrent commit can never be marked as already seen.
-    equity, crypto, publication = db.execute(
+    equity, crypto, received, publication = db.execute(
         select(
             select(func.max(EquityHistory.id)).scalar_subquery(),
             select(func.max(CryptoHistory.id)).scalar_subquery(),
+            select(func.max(MarketRefresh.received_us)).scalar_subquery(),
             select(Maintenance.publication).where(Maintenance.id == 1).scalar_subquery(),
         )
     ).one()
-    return f"{today()}-{equity or 0}-{crypto or 0}-{publication or 0}"
+    return f"{today()}-{equity or 0}-{crypto or 0}-{publication or 0}-{received or 0}"
 
 
 def settings(db):
@@ -257,9 +259,19 @@ def snapshot(db, *, ledger_only=False):
     if ledger_only:
         return dict(accounts=accounts, events=events)
     windows = {}
+    refreshed = {}
     now = datetime.now(UTC)
     for kind, tickers in symbols.items():
-        windows["crypto" if kind == K.CRYPTO else "investments"] = intraday(db, kind, tickers, now)
+        key = "crypto" if kind == K.CRYPTO else "investments"
+        windows[key] = intraday(db, kind, tickers, now)
+        refreshed[key] = {
+            symbol: micros // 1000
+            for symbol, micros in db.execute(
+                select(MarketRefresh.ticker, MarketRefresh.received_us).where(
+                    MarketRefresh.kind == kind.value, MarketRefresh.ticker.in_(tickers)
+                )
+            )
+        }
         windows["cryptoWeek" if kind == K.CRYPTO else "investmentsWeek"] = weekly(
             db, kind, tickers, now
         )
@@ -273,6 +285,7 @@ def snapshot(db, *, ledger_only=False):
         quotes=quotes,
         prices=prices,
         windows=windows,
+        refreshed=refreshed,
         historyCache=cached_history(db),
         goals=goals,
         constellations=constellations.snapshot(db, CURRENT_USER_ID),

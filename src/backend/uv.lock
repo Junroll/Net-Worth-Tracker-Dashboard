@@ -358,7 +358,7 @@ sdist = { url = "https://files.pythonhosted.org/packages/17/0d/74f0293dfd7dcc383
 
 [[package]]
 name = "net-worth-tracker-backend"
-version = "3.6.1"
+version = "3.6.2"
 source = { virtual = "." }
 dependencies = [
     { name = "apscheduler" },

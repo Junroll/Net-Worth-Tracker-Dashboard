@@ -24,6 +24,8 @@ type Snapshot = {
   quotes: Record<string, number>
   prices: Record<string, [number, number][]>
   latest: string | null
+  refreshed?: Record<string, Record<string, number>>
+  simulatedRefresh?: boolean
   quoteVersion: string
   goals: { id: number; revision: number; pending?: Promise<unknown> }[]
   tasks: import('./tasks').TaskRecord[]

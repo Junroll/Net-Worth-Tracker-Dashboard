@@ -17,6 +17,8 @@ MARKETS = ("equity_history", "crypto_history")
 # Trusted column names and insertion order. Keep local identities for complete offline copies.
 def columns():
     tables = {t.name: list(t.columns.keys()) for t in Base.metadata.sorted_tables}
+    # A restored archive has never fetched prices on this device.
+    tables.pop("market_refresh", None)
     tables["users"] = ["id"]
     tables["lumen_records"] = [
         "record_id",
@@ -157,6 +159,7 @@ def replace(engine, stage=None, prefs=None, progress=lambda *_: None, cancelled=
                     progress("Replacing ledger", 41)
                     db.set_progress_handler(cancelled, 10000)
                 db.execute("DELETE FROM maintenance_log")
+                db.execute("DELETE FROM market_refresh")
                 for table in reversed(schema):
                     db.execute(f"DELETE FROM main.{table}")
                 # Triggers create tombstones as private rows are removed.

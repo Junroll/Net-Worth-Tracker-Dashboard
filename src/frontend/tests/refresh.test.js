@@ -135,3 +135,12 @@ test('notification completions preserve charts while balance writes refresh them
  await run("commit({op:'transaction',type:'Valuation',amount:85},'Updated')")
  assert.equal(run('renders'),2)
 })
+
+test('market clock distinguishes a successful refresh from the provider interval',async()=>{
+ const {run}=await dashboard()
+ const clock=receipts=>run(`clockDetails([${receipts}],1055,String)`)
+ assert.equal(clock([1100,1090]).label,'Last refresh · 1100')
+ assert.match(clock([1100]).details,/Latest quote · 1055/)
+ assert.equal(clock([]).label,'Latest quote · 1055')
+ assert.equal(run('clockDetails([],0,String).label'),'No market quotes yet')
+})
