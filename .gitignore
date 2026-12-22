@@ -25,6 +25,8 @@ mynetworth.db
 test_networth.db
 networth.db
 networth-dev.db
+lumen.db
+lumen.db-*
 networth*.db-wal
 networth*.db-shm
 networth*.db-journal

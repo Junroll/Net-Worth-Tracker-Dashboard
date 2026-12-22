@@ -31,7 +31,7 @@ The 3.5.4 desktop build renders installer artwork from the app icon and bundled 
 
 As of 3.5.3 the installed ledger directory includes the Python runtime. Keep the executable and its dependencies together. The first desktop view reads saved quotes and exchange rates from SQLite. Market libraries load on demand. Set `LUMEN_TIMINGS=1` to log cumulative backend import, database and first snapshot timings to stderr. The package launch test separately measures native startup through the first Overview animation frame on a temporary profile.
 
-The desktop service uses a private pipe and stores `networth-dev.db` in the local application data directory for `app.lumen.local`. It starts with a separate ledger from Docker. No user database is included in the installer. The desktop workflow builds test packages for changes to the native shell, version manifest or packaging scripts on `lumen-dev`. A passing package check still needs an interactive launch test on the target OS.
+The desktop service uses a private pipe and stores `lumen.db` in the local application data directory for `app.lumen.local`. On upgrade, close older copies first. If lumen.db is absent, the desktop app checkpoints and checks networth-dev.db before switching filenames. If both exist, it uses lumen.db and leaves the older file untouched. Desktop and Docker have separate ledgers. No user database is included in the installer. The desktop workflow builds test packages for changes to the native shell, version manifest or packaging scripts on `lumen-dev`. A passing package check still needs an interactive launch test on the target OS.
 
 ## Local data
 

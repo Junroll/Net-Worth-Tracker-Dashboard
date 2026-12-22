@@ -79,7 +79,16 @@ export async function backupWriter(password:string) {
     return first
   }
 }
-export async function* backupReader(file:Blob,password:string) {
+type BackupSource = {
+  size: number
+  slice(start:number, end:number): {arrayBuffer():Promise<ArrayBuffer>}
+}
+export type BackupFile = BackupSource & {name:string, close?:()=>void}
+export function checkBackupFile(file:BackupFile) {
+  if (!/\.lumen$/i.test(file.name)) throw Error('Choose a .lumen backup file.')
+  if (!file.size) throw Error('This backup is empty.')
+}
+export async function* backupReader(file:BackupSource,password:string) {
   const header=new Uint8Array(await file.slice(0,32).arrayBuffer())
   if(encryptedV2(header)){
     const key=await derive(password,header.slice(8,24))
@@ -97,7 +106,10 @@ export async function* backupReader(file:Blob,password:string) {
   if(protectedFile(header)){
     // V1 used one GCM tag, so it must authenticate in full before yielding data.
     if(file.size>280*1024*1024)throw Error('Oversized legacy backup.')
-    file=new Blob([await unpack(new Uint8Array(await file.arrayBuffer()),password)])
+    const legacy = new Uint8Array(file.size)
+    for(let i=0;i<file.size;i+=frameSize)
+      legacy.set(new Uint8Array(await file.slice(i,i+frameSize).arrayBuffer()),i)
+    file=new Blob([await unpack(legacy,password)])
   }
   for(let i=0;i<file.size;i+=frameSize)
     yield new Uint8Array(await file.slice(i,i+frameSize).arrayBuffer())

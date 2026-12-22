@@ -70,6 +70,13 @@ async def main():
                 f"Ledger {stage}: {(time.perf_counter() - before) * 1000:.0f} ms", file=sys.stderr
             )
 
+    from pathlib import Path
+
+    from app.desktop_ledger import migrate
+
+    migrate(Path.cwd())
+    os.environ["LUMEN_DESKTOP"] = "1"
+
     from app.main import app, startup_refresh
 
     mark("imports")

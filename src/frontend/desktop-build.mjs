@@ -107,7 +107,7 @@ try {
       })
       if (result.error) throw result.error
       if (result.status === 43) throw new Error('Bundled frontend or native version differs from ' + version)
-      if (result.status !== 42 || !existsSync(join(data, 'networth-dev.db'))) {
+      if (result.status !== 42 || !existsSync(join(data, 'lumen.db'))) {
         throw new Error('Desktop failed to render the dashboard. Exit status ' + result.status)
       }
       console.log('Desktop startup', launch, readFileSync(join(data, 'dashboard-ready-ms'), 'utf8'))

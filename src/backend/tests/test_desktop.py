@@ -43,3 +43,59 @@ def test_no_provider_imports_on_startup():
         ],
         check=True,
     )
+
+
+def test_desktop_migration_keeps_committed_wal_and_reopens(tmp_path):
+    import sqlite3
+    import subprocess
+    import sys
+
+    from app.desktop_ledger import migrate
+
+    old = tmp_path / "networth-dev.db"
+    new = tmp_path / "lumen.db"
+    migrate(tmp_path)
+    assert not new.exists()
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import os, sqlite3
+db = sqlite3.connect('networth-dev.db')
+db.execute('PRAGMA journal_mode=WAL')
+db.execute('CREATE TABLE balances(amount INTEGER)')
+db.execute('INSERT INTO balances VALUES (12345)')
+db.commit()
+os._exit(0)
+""",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+    assert (tmp_path / "networth-dev.db-wal").stat().st_size
+    migrate(tmp_path)
+    assert new.exists() and not old.exists()
+    migrate(tmp_path)
+    db = sqlite3.connect(new)
+    assert db.execute("SELECT amount FROM balances").fetchone() == (12345,)
+    db.close()
+    old.write_bytes(b"unrelated data")
+    migrate(tmp_path)
+    assert old.read_bytes() == b"unrelated data"
+    assert new.read_bytes().startswith(b"SQLite format 3")
+
+
+def test_desktop_migration_rejects_damage(tmp_path):
+    import sqlite3
+
+    import pytest
+
+    from app.desktop_ledger import migrate
+
+    old = tmp_path / "networth-dev.db"
+    old.write_bytes(b"damaged ledger")
+    with pytest.raises(sqlite3.DatabaseError):
+        migrate(tmp_path)
+    assert old.read_bytes() == b"damaged ledger"
+    assert not (tmp_path / "lumen.db").exists()

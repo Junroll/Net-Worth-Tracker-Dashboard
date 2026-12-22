@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod backup;
 use serde_json::Value;
 use std::{
     io::{BufRead, BufReader, Write},
@@ -74,6 +75,7 @@ fn main() {
     let started = std::time::Instant::now();
     tauri::Builder::default()
         .manage(started)
+        .manage(Mutex::new(backup::Selection::default()))
         .setup(|app| {
             let data = match std::env::var_os("LUMEN_LAUNCH_TEST") {
                 Some(path) => std::path::PathBuf::from(path),
@@ -110,7 +112,7 @@ fn main() {
                 .build()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![dashboard, dashboard_ready])
+        .invoke_handler(tauri::generate_handler![dashboard, dashboard_ready, backup::choose_backup, backup::read_backup, backup::close_backup])
         .run(tauri::generate_context!())
         .expect("Could not start Lumen");
 }

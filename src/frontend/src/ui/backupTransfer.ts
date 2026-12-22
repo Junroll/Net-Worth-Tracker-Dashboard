@@ -1,6 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core'
 import { localRequest } from '../core/transport'
-import { backupReader, backupWriter, decode, encode } from '../core/backup'
+import { type BackupFile, backupReader, backupWriter, decode, encode } from '../core/backup'
 import { display, validPreferences } from '../core/preferences'
 
 export type Progress = {label:string,percent:number}
@@ -94,7 +94,7 @@ export class BackupTransfer {
       if(root)await root.removeEntry(temp).catch(()=>{})
     }
   }
-  async inspect(file:File|undefined,password:string,recovery:string){
+  async inspect(file:BackupFile|undefined,password:string,recovery:string){
     this.report({label:'Opening backup',percent:0})
     if(recovery)this.token=(await call('recover','',{recovery})).token
     else{

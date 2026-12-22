@@ -28,3 +28,7 @@ CI sets `LUMEN_VERIFY_DESKTOP=1` to start the packaged shell with a temporary ap
 The Docker job builds both images with dummy cache files, checks for leaks, starts Compose, requests the dashboard through Vite, runs the web tests and build, and checks the frontend mounts.
 
 For an interactive check, launch the packaged application with Docker stopped in a clean test profile. Add a cash account, restart, confirm its balance and exit. Check that the local service exits with the window. Check both browser and desktop storage independently before distributing a release.
+
+## Desktop ledger migration in 3.5.5
+
+- Check the packaged ledger upgrade from `networth-dev.db` to `lumen.db`. Verify a clean install, an upgrade with existing balances and uncheckpointed SQLite writes, and a second launch. Preserve existing data if both filenames exist. The installer smoke test checks the new path.

@@ -42,3 +42,11 @@ test('new reader supports legacy encrypted files and short plaintext final frame
    assert.deepEqual(last,original.slice(frameSize))
  }
 })
+
+import {checkBackupFile} from '../src/core/backup.ts'
+test('backup selection accepts .lumen only and rejects empty files',()=>{
+  checkBackupFile({name:'My ledger.LUMEN',size:10})
+  for(const name of ['backup.db','copy.lumen.zip','lumen','backup.json'])
+    assert.throws(()=>checkBackupFile({name,size:10}),/\.lumen/)
+  assert.throws(()=>checkBackupFile({name:'empty.lumen',size:0}),/empty/)
+})

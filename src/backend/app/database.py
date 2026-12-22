@@ -1,8 +1,11 @@
+import os
+
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 # SQLite database file path
-SQLALCHEMY_DATABASE_URL = "sqlite:///./networth-dev.db"
+filename = "lumen.db" if os.environ.get("LUMEN_DESKTOP") == "1" else "networth-dev.db"
+SQLALCHEMY_DATABASE_URL = f"sqlite:///./{filename}"
 
 # connect_args={"check_same_thread": False} is needed only for SQLite.
 engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})

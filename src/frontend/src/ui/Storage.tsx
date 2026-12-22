@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BackupTransfer, type Progress } from './backupTransfer'
 import { localRequest } from '../core/transport'
 import { defaults, savePreferences, regionalDate } from '../core/preferences'
-import { protectedFile } from '../core/backup'
+import { isTauri } from '@tauri-apps/api/core'
+import { chooseBackup } from './nativeBackup'
+import { protectedFile, checkBackupFile, type BackupFile } from '../core/backup'
 import '../styles/storage.css'
 
 const labels = {
@@ -46,7 +48,8 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
   const [password,setPassword]=useState('')
   const [repeat,setRepeat]=useState('')
   const [confirm,setConfirm]=useState('')
-  const [file,setFile]=useState<File>()
+  const [file,setFile]=useState<BackupFile>()
+  useEffect(()=>()=>file?.close?.(),[file])
   const transfer=useRef<BackupTransfer>(undefined)
   const [progress,setProgress]=useState<Progress>()
   const [recovery,setRecovery]=useState('')
@@ -87,6 +90,22 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
     const timer=setTimeout(()=>update(true),1800)
     return ()=>clearTimeout(timer)
   },[stats])
+  async function selectBackup(pick:()=>Promise<BackupFile|null>){
+    setPending(true)
+    let selected:BackupFile|null=null
+    try{
+      selected=await pick()
+      if(!selected)return
+      checkBackupFile(selected)
+      const header=new Uint8Array(await selected.slice(0,8).arrayBuffer())
+      if(!dialog.current?.open){selected.close?.();return}
+      setError('');setPassword('');setLocked(protectedFile(header));setFile(selected)
+    }catch(err){
+      selected?.close?.()
+      setFile(undefined);setLocked(false);setPassword('')
+      setError(err instanceof Error?err.message:String(err))
+    }finally{setPending(false)}
+  }
   function resetDialog(){
     setPassword('');setRepeat('');setConfirm('');setFile(undefined);setLocked(false)
     release();setRecovery('');setProgress(undefined)
@@ -203,14 +222,15 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
           <option value="">A .lumen file</option>
           {stats.recoveries.map((item:string)=><option key={item} value={item}>{'Local copy · '+item.slice(15,25)+' '+item.slice(26,32).replace(/(..)(..)(..)/,'$1:$2:$3')+' UTC'}</option>)}
         </select></label>}
-        {!recovery&&<label>Choose backup<input type="file" accept=".lumen" disabled={pending} onChange={async e=>{
-          const f=e.target.files?.[0]
-          setError('');setPassword('');setFile(undefined);setLocked(false)
-          e.target.value=''
-          if(!f)return
-          setLocked(protectedFile(new Uint8Array(await f.slice(0,8).arrayBuffer())))
-          setFile(f)
-        }}/>{file&&<small>{file.name} · {size(file.size)}</small>}</label>}</>:<>
+        {!recovery&&<label>Choose backup
+          {isTauri()?<button type="button" className="storageButton" disabled={pending}
+            onClick={()=>void selectBackup(chooseBackup)}>Choose .lumen file…</button>:
+            <input type="file" accept=".lumen" disabled={pending} onChange={e=>{
+              const f=e.target.files?.[0]
+              e.target.value=''
+              if(f)void selectBackup(async()=>f)
+            }}/>}
+          {file&&<small>{file.name} · {size(file.size)}</small>}</label>}</>:<>
           <p>{preview.kind==='complete'?'Complete backup':'Standard export'} · {dateText(preview.created)}</p>
           <div className="prefSample">{count(preview.accounts,'account')} · {count(preview.transactions,'transaction')}<br/>{count(preview.goals,'goal')} · {count(preview.scheduled_tasks,'task')}</div>
           <small>{demo?'Replaces this sample session only.':'Replaces this ledger. Lumen saves an unencrypted local copy first. You can select it here to undo the restore.'}</small>

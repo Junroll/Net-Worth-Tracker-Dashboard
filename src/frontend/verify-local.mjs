@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -29,11 +29,17 @@ export function verifyLedger(binary) {
     assert.equal(created.status, 200)
     assert.equal(denied.status, 404)
     const account = JSON.parse(created.body).key
+    // Simulate an upgrade after the ledger has closed, then verify a second launch.
+    const ledger = join(cwd, 'lumen.db')
+    const legacy = join(cwd, 'networth-dev.db')
+    assert.ok(existsSync(ledger) && !existsSync(legacy))
+    renameSync(ledger, legacy)
     const [saved] = request({path, payload: {
       op: 'save_task', draft: {title: 'Review ' + name, date: '2027-01-31',
         repeat: 'Monthly', action: 'Review balance', account}
     }})
     assert.equal(saved.status, 200)
+    assert.ok(existsSync(ledger) && !existsSync(legacy))
     const [reopened] = request({ path })
     assert.equal(reopened.status, 200)
     const snapshot = JSON.parse(reopened.body)

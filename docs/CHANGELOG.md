@@ -13,6 +13,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.5.5] - 2026-12-21
+
+### Changed
+
+- Desktop uses `lumen.db` and migrates the previous `networth-dev.db` on first launch when the new file is absent. Docker retains its development filename.
+- The native desktop restore dialog filters for Lumen backups. Desktop and web imports reject empty files and incorrect extensions before preview. Backup content checks and restore confirmation remain in place.
+
 ## [3.5.4] - 2026-12-21
 
 ### Fixed
