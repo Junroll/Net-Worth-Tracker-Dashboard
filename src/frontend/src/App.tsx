@@ -1,3 +1,4 @@
+import { SupportButton } from './ui/Support'
 import { displayTour, startTour } from './ui/Tour'
 import { useActionUpdates } from './ui/actionUpdates'
 import { currencyOf, exchange, requiredCodes, rateOn } from './core/fx'
@@ -131,6 +132,7 @@ function Header() {
         <button onClick={e => { e.currentTarget.parentElement?.hidePopover(); nav(7) }}>
           <Icon name="settings-2"/>Settings
         </button>
+        <SupportButton where="profile"/>
       </div>
     </>
   )
@@ -451,7 +453,7 @@ function Page({ page, ticker, selected, accent, date }: Route) {
     <main style={style}>
       {page !== 7 && <RateNotice/>}
       {ticker || selected >= 0 ? ticker ? security() : details() : <Screen />}
-      {page !== 7 && <footer>Lumen &nbsp; · &nbsp; {date}</footer>}
+      {page !== 7 && <footer>Lumen &nbsp; · &nbsp; {date} &nbsp; · &nbsp; <SupportButton where="footer"/></footer>}
     </main>
   )
 }

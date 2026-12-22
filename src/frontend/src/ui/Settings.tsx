@@ -1,3 +1,4 @@
+import { SupportButton } from './Support'
 import { startTour, cancelPendingTour } from './Tour'
 import { Storage } from './Storage'
 import { currencyName, requiredCodes, rateOn, syncRates } from '../core/fx'
@@ -163,6 +164,7 @@ export function Settings() {
         <div className="prefRow"><span>Guided tour<small>Explore Lumen in nine steps.</small></span>
           <button type="button" className="storageButton" onClick={startTour}><Icon name="book-open" />Take a tour</button>
         </div>
+        <div className="prefRow supportAbout"><span>Independent development<small>Help keep Lumen Local free.</small></span><SupportButton where="about"/></div>
       </div>
     </section>
     </Storage>

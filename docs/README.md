@@ -39,6 +39,8 @@ Docker mounts `src/backend` at `/app`. The development backend opens `networth-d
 
 On first launch with an empty ledger, choose Start fresh, Restore a backup or Skip setup. Setup completion is remembered on this device. Existing ledgers open normally. To replay the nine-step tour, choose Take a tour in Profile or Settings → About. Confirming Delete all data in the Danger Zone clears setup completion and returns to Welcome.
 
+Support Lumen is optional. Open it from Profile, Settings → About or the footer. Continue to Stripe opens a hosted checkout in your browser. Lumen sends no ledger data, loads no Stripe scripts and needs no payment credentials. For forks, replace the public payment link in `src/frontend/src/core/support-url.txt` before distributing a build.
+
 Open Profile → Settings to preview regional formats, set the landing page, limit motion or hide the dashboard on startup. Select Save changes to store these preferences in local storage for this browser or desktop webview. They are separate from the ledger and its snapshots. The privacy screen prevents accidental viewing and requires no password.
 
 ### Currencies and account types

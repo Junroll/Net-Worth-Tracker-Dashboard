@@ -13,6 +13,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-22
+
+### Added
+
+- Support Lumen from the profile menu, Settings → About or the page footer. Choose a one-time contribution on Stripe after selecting Continue to Stripe. Desktop opens the default browser and web opens a new tab.
+- The drawer shows the $2 minimum and refund policy. Opening it makes no payment requests and sends no ledger data.
+
 ## [3.6.0] - 2026-12-21
 
 ### Added

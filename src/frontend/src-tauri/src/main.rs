@@ -71,6 +71,16 @@ fn dashboard_ready(app: tauri::AppHandle, version: String, view_ms: f64) {
 
 struct WindowStart(u128);
 
+// The webview can request this single destination only.
+#[tauri::command]
+async fn open_support_checkout() -> Result<(), String> {
+    let url = include_str!("../../src/core/support-url.txt").trim();
+    tauri::async_runtime::spawn_blocking(move || open::that(url))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
 fn main() {
     let started = std::time::Instant::now();
     tauri::Builder::default()
@@ -123,7 +133,7 @@ fn main() {
             window.build()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![dashboard, dashboard_ready, backup::choose_backup, backup::read_backup, backup::close_backup])
+        .invoke_handler(tauri::generate_handler![dashboard, dashboard_ready, open_support_checkout, backup::choose_backup, backup::read_backup, backup::close_backup])
         .run(tauri::generate_context!())
         .expect("Could not start Lumen");
 }
