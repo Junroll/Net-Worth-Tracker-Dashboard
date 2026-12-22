@@ -58,6 +58,9 @@ export function verifyLedger(binary) {
     const [preview] = request({ path: path + '/storage', payload: { action: 'preview', file } })
     assert.equal(preview.status, 200)
     assert.equal(JSON.parse(preview.body).scheduled_tasks, 1)
+    const [restored] = request({ path: path + "/storage", payload: { action: "restore", file, confirm: "RESTORE" } })
+    assert.equal(restored.status, 200)
+    assert.equal(JSON.parse(restored.body).accounts, 1)
     console.log('Verified v2 backup and preview in the bundled ledger.')
     console.log('Verified local ledger startup, private pipe, writes, restart and clean exit.')
   } finally {

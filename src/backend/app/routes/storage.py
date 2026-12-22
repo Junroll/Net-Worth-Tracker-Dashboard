@@ -101,11 +101,5 @@ def storage(op: Operation, request: Request, db=Depends(get_db)):
         raise HTTPException(
             422, "Invalid or incompatible backup, or insufficient disk space. Ledger unchanged."
         ) from exc
-    if info["kind"] == "standard":
-        try:
-            maintenance.start(engine, "backfill")
-        except ValueError:
-            pass
-    else:
-        snapshots.pending.schedule()
+    maintenance.after_restore(engine)
     return info

@@ -90,7 +90,8 @@ def refresh_quotes(
         .group_by(model.ticker)
         .all()
     )
-    today = datetime.now(EASTERN).date()
+    # Yahoo interprets the exclusive end date in each market's timezone.
+    today = datetime.now(UTC if kind == Kind.CRYPTO else EASTERN).date()
     baseline = today - timedelta(days=365 * 15)
     if repair and repair < today:
         fetch(

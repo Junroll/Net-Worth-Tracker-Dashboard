@@ -10,7 +10,7 @@ from functools import wraps
 from sqlalchemy import text, update
 from sqlalchemy.orm import Session
 
-from app.models.ledger import LedgerItem
+from app.models.ledger import LedgerItem, LedgerItemType
 from app.models.snapshots import Maintenance
 from app.services import snapshots
 from app.services.books import today
@@ -107,9 +107,9 @@ def rebuild(db, provider, report):
     from app.services.market_data import store_quotes
 
     now = datetime.now(UTC)
-    day = today()
     batches = []
     for kind in MARKETS:
+        day = now.date() if kind == LedgerItemType.CRYPTO else today()
         names = sorted(
             {
                 a["ticker"].upper()
@@ -120,11 +120,11 @@ def rebuild(db, provider, report):
         for offset in range(0, len(names), 8):
             for interval, days in (("1d", 365 * 15), ("1h", 30), ("5m", 5)):
                 batches.append(
-                    (kind, names[offset : offset + 8], interval, day - timedelta(days=days))
+                    (kind, names[offset : offset + 8], interval, day - timedelta(days=days), day)
                 )
     db.rollback()
     staged = []
-    for index, (kind, names, interval, start) in enumerate(batches):
+    for index, (kind, names, interval, start, day) in enumerate(batches):
         report(f"Downloading {interval} prices · batch {index + 1} of {len(batches)}")
         rows = provider.history(kind, names, interval, start=start, end=day + timedelta(days=1))
         valid = [
@@ -230,3 +230,12 @@ def start(engine, action):
     status = {"running": True, "message": "Waiting for the current refresh"}
     threading.Thread(target=run, args=(engine, action), daemon=True).start()
     return status
+
+
+def after_restore(engine):
+    # A complete backup also has a gap between its export and the present.
+    try:
+        start(engine, "backfill")
+    except Exception:
+        logging.exception("Restore committed. Market refresh deferred.")
+        snapshots.pending.schedule()

@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from app.services import archive, backups, maintenance, snapshots
+from app.services import archive, backups, maintenance
 
 CHUNK = 512 * 1024
 jobs = {}
@@ -120,13 +120,7 @@ class Job:
                 self.engine, self.stage, op.preferences, self.progress, self.stop.is_set
             )
             maintenance.status = {"running": False}
-        try:
-            if self.preview["kind"] == "standard":
-                maintenance.start(self.engine, "backfill")
-            else:
-                snapshots.pending.schedule()
-        except Exception:
-            logging.exception("Restore committed. Background refresh deferred.")
+        maintenance.after_restore(self.engine)
         return {"phase": "done", "recovery": path, "preferences": self.preview["preferences"]}
 
 

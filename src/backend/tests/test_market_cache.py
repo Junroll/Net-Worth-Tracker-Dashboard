@@ -196,3 +196,30 @@ def test_derived_first_hour_keeps_open_after_five_minute_prices_expire():
     ]
     (bar,) = hourly(Kind.EQUITY, bars, datetime(2026, 5, 1, 14, 30, tzinfo=UTC))
     assert (bar.opening, bar.close) == (93, 106)
+
+
+def test_evening_crypto_catchup_crosses_utc_midnight(monkeypatch):
+    from app.models.crypto import CryptoHistory
+    from app.services import market_data
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 22, 1, 0, tzinfo=UTC).astimezone(tz)
+
+    class Provider:
+        def history(self, kind, symbols, interval, **window):
+            if interval != "5m":
+                return []
+            assert window["start"] <= date(2026, 12, 21)
+            assert window["end"] == date(2026, 12, 23)
+            stamps = [datetime(2026, 12, 21, 22, 45, tzinfo=UTC),
+                      datetime(2026, 12, 22, 0, 5, tzinfo=UTC)]
+            return [Quote("BTC", t, t.date(), 10, interval, "test", "raw", "USD") for t in stamps]
+
+    monkeypatch.setattr(market_data, "datetime", Clock)
+    engine = create_engine("sqlite://")
+    CryptoHistory.__table__.create(engine)
+    with Session(engine) as db:
+        refresh_quotes(db, Kind.CRYPTO, ["BTC"], provider=Provider())
+        assert db.query(CryptoHistory).filter_by(interval="5m").count() == 2

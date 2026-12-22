@@ -176,7 +176,9 @@ def test_desktop_save_is_local_and_never_overwrites(tmp_path, monkeypatch):
         assert all(f.stat().st_mode & 0o077 == 0 for f in copies)
 
 
-def test_restore_api_complete_and_storage_summary(engine):
+def test_restore_api_complete_and_storage_summary(engine, monkeypatch):
+    jobs = []
+    monkeypatch.setattr(maintenance, "start", lambda db, action: jobs.append((db, action)))
     from fastapi.testclient import TestClient
 
     from app.database import get_db
@@ -200,6 +202,7 @@ def test_restore_api_complete_and_storage_summary(engine):
         action("delete", confirm="DELETE")
         assert action("usage")["counts"]["accounts"] == 0
         result = action("restore", confirm="RESTORE", **copy)
+        assert jobs == [(engine, "backfill")]
         assert Path(result["recovery"]).exists()
         assert action("usage")["counts"]["accounts"] == 1
     finally:
@@ -310,9 +313,11 @@ def test_transfer_streaming_and_cleanup(engine, monkeypatch, tmp_path):
         assert wait(token, "preview")["info"]["transactions"] == 1
         with pytest.raises(archive.BackupError):
             call("restore", token, confirm="")
-        monkeypatch.setattr(snapshots.pending, "schedule", lambda: None)
+        jobs = []
+        monkeypatch.setattr(maintenance, "start", lambda db, action: jobs.append((db, action)))
         call("restore", token, confirm="RESTORE")
         saved = wait(token, "done")["recovery"]
+        assert jobs == [(engine, "backfill")]
     finally:
         call("cancel", token)
     token = call("recover", recovery=Path(saved).name)["token"]
