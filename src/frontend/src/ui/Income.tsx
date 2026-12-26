@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { A, db, converted, fmt, reporting as money, earnedTypes } from '../core/model'
 import { sources } from '../core/income'
 import { activityWindow, activityBuckets, monthIndex } from './activity'
-import { timeframeTabs, openHistoryDates } from './history'
+import { historyPagination, timeframeTabs, openHistoryDates } from './history'
 import { drawer, trade } from './forms'
 import { commit } from './api'
 import { Icon } from './Icon'
@@ -37,9 +37,10 @@ export function Income(){
   const [range,setRange]=useState('6M')
   const [by,setBy]=useState<'source'|'type'>('source')
   const [filter,setFilter]=useState({source:'',type:'',query:'',bucket:'',frequency:''})
-  const [limit,setLimit]=useState(20)
-  const update=(patch:Partial<typeof filter>)=>{setFilter({...filter,...patch});setLimit(20)}
-  const clear=()=>{setFilter({source:'',type:'',query:'',bucket:'',frequency:''});setLimit(20)}
+  const [page,setPage]=useState(1)
+  const [size,setSize]=useState(50)
+  const update=(patch:Partial<typeof filter>)=>{setFilter({...filter,...patch});setPage(1)}
+  const clear=()=>{setFilter({source:'',type:'',query:'',bucket:'',frequency:''});setPage(1)}
   const names=sources(db.events)
   function manage(){
     drawer('Manage sources',<SourceEditor names={names}/>,'Save changes',d=>{
@@ -88,6 +89,10 @@ export function Income(){
     (!filter.frequency||(filter.frequency==='Recurring')===!!e.recurring)&&
     [e.source,e.type,e.account,e.note].join(' ').toLowerCase().includes(filter.query.trim().toLowerCase()))
   const focusHistory=()=>document.getElementById('incHistory')?.scrollIntoView({block:'start'})
+  const {offset,footer}=historyPagination(matches.length,page,size,
+    next=>{setPage(next);focusHistory()},
+    next=>{setSize(next);setPage(1);focusHistory()},
+  )
   const recurring=total(current.filter(e=>e.recurring))
   return <div className="incomePage">
     <div className="between incHead">
@@ -138,7 +143,7 @@ export function Income(){
         {bucket&&<button onClick={()=>update({bucket:''})}>{fmt(bucket.first)} – {fmt(bucket.last)} ×</button>}
         {filter.frequency&&<button onClick={()=>update({frequency:''})}>{filter.frequency} ×</button>}
         <ul className="incHistoryRows">
-          {matches.slice(0,limit).map(e=>(
+          {matches.slice(offset,offset+size).map(e=>(
             <li className="incEvent" key={e.key}>
               <span><b>{e.source}</b><small>{label(e.type)}{e.recurring?' · Recurring':''}</small></span>
               <span>{e.account}<small>{fmt(e.date)}</small></span>
@@ -147,7 +152,7 @@ export function Income(){
           ))}
         </ul>
         {!matches.length&&<p>No income matches these filters.</p>}
-        {matches.length>limit&&<button onClick={()=>setLimit(limit+20)}>Show more</button>}
+        {footer}
       </section>
     </>}
   </div>

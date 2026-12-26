@@ -201,9 +201,10 @@ function historyResults() {
   const h = historyState,
     rows = historyRows(),
     total = rows.length
-  const count = Math.max(1, Math.ceil(total / h.size))
-  h.number = Math.max(1, Math.min(h.number, count))
-  const offset = (h.number - 1) * h.size
+  const {page, offset, footer} = historyPagination(
+    total, h.number, h.size, historyPage, size => filterHistory('size', size),
+  )
+  h.number = page
   const visible = rows.slice(offset, offset + h.size)
   const list = sequence(visible.map((row) => (h.picks ? selectableRow(row) : activityRow(row))))
   const tools = h.picks ? (
@@ -220,19 +221,35 @@ function historyResults() {
   ) : (
     ''
   )
+  return (
+    <>
+      <div className="bulkTools">{tools}</div>
+      {list || empty('No transactions match this selection.')}
+      {footer}
+    </>
+  )
+}
+
+export function historyPagination(
+  total: number, requested: number, size: number,
+  onPage: (page: number) => void, onSize: (size: number) => void,
+) {
+  const count = Math.max(1, Math.ceil(total / size))
+  const page = Math.max(1, Math.min(requested, count))
+  const offset = (page - 1) * size
   const pageButton = (n, label, body) => (
     <button
       aria-label={label}
-      aria-current={n === h.number ? 'page' : undefined}
+      aria-current={n === page ? 'page' : undefined}
       disabled={n < 1 || n > count}
       onClick={() => {
-        historyPage(n)
+        onPage(n)
       }}
     >
       {body}
     </button>
   )
-  const numbers = [...new Set([1, h.number - 1, h.number, h.number + 1, count])].filter(
+  const numbers = [...new Set([1, page - 1, page, page + 1, count])].filter(
     (n) => n >= 1 && n <= count,
   )
   const pager =
@@ -240,7 +257,7 @@ function historyResults() {
       ''
     ) : (
       <nav aria-label="Transaction pages">
-        {pageButton(h.number - 1, 'Previous page', icon('chevron-left'))}
+        {pageButton(page - 1, 'Previous page', icon('chevron-left'))}
         {sequence(
           numbers.map((n, i) => (
             <>
@@ -249,29 +266,27 @@ function historyResults() {
             </>
           )),
         )}
-        {pageButton(h.number + 1, 'Next page', icon('chevron-right'))}
+        {pageButton(page + 1, 'Next page', icon('chevron-right'))}
       </nav>
     )
-  return (
-    <>
-      <div className="bulkTools">{tools}</div>
-      {list || empty('No transactions match this selection.')}
-      <div className="historyFoot">
-        <small role="status">
-          {total ? 'Showing ' + (offset + 1) + '–' + Math.min(offset + h.size, total) + ' of ' + total : '0'}{' '}
-          transaction{total === 1 ? '' : 's'}
-        </small>
-        <label>
-          Per page{' '}
-          {selector('Transactions per page', [25, 50, 100], h.size, (event) => {
-            filterHistory('size', +event.currentTarget.value)
-          })}
-        </label>
-        {pager}
-      </div>
-    </>
+  const footer = (
+    <div className="historyFoot">
+      <small role="status">
+        {total ? 'Showing ' + (offset + 1) + '–' + Math.min(offset + size, total) + ' of ' + total : '0'}{' '}
+        transaction{total === 1 ? '' : 's'}
+      </small>
+      <label>
+        Per page{' '}
+        {selector('Transactions per page', [25, 50, 100], size, (event) => {
+          onSize(+event.currentTarget.value)
+        })}
+      </label>
+      {pager}
+    </div>
   )
+  return {page, offset, footer}
 }
+
 function filterHistory(key, value) {
   if (!['size', 'sort'].includes(key)) historyState.picks?.clear()
   historyState[key] = value

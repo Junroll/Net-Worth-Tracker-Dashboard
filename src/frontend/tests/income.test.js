@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sourceFor} from './source.js'
+import {sourceFor,renderer,markup} from './source.js'
 import vm from 'node:vm'
 
 test('income tags preserve cash balances and remain separate from interest and dividends',()=>{
@@ -14,4 +14,46 @@ test('income tags preserve cash balances and remain separate from interest and d
  assert.deepEqual(Array.from(run('earnedTypes')),['Paycheck','Freelance / Contract','Business income','Rental income','Gift','Other income'])
  assert.equal(run('book(account).value'),600)
  assert.equal(run('recordedIncome([account],30).total'),0)
+})
+
+test('Income paginates read-only rows and resets the page when searching',()=>{
+ const state=[]
+ let index=0
+ const events=Array.from({length:101},(_,i)=>({key:String(i),id:0,date:'2026-12-15',amount:1,
+  type:'Paycheck',source:i===0?'Studio':'Other',canClassify:true}))
+ const ctx=vm.createContext({...renderer,db:{events},A:[{name:'Checking'}],
+  earnedTypes:['Paycheck'],sources:()=>[],converted:(_,amount)=>amount,fmt:String,money:String,
+  icon:()=>null,selector:(label,sizes,value,change)=>renderer.React.createElement('select',{'aria-label':label,onChange:change}),
+  TODAY:'2026-12-16',document:{getElementById:()=>null},
+  useState(initial){
+   const slot=index++
+   state[slot]??=initial
+   return [state[slot],next=>{state[slot]=next}]
+  }})
+ for(const file of ['history','activity','Income'])vm.runInContext(sourceFor(file),ctx)
+ function render(){
+  index=0
+  const view=ctx.Income()
+  function find(v,label){
+   if(Array.isArray(v)) return v.map(x=>find(x,label)).find(Boolean)
+   if(!v?.props)return
+   if(v.props['aria-label']===label || v.type===label)return v.props
+   return find(v.props.children,label)
+  }
+  return {html:markup(view),control:label=>find(view,label)}
+ }
+ let view=render()
+ assert.match(view.html,/Showing 1–50 of 101/)
+ view.control('Transactions per page').onChange({currentTarget:{value:'25'}})
+ view=render()
+ assert.match(view.html,/Showing 1–25 of 101/)
+ view.control('Next page').onClick()
+ view=render()
+ assert.match(view.html,/Showing 26–50 of 101/)
+ view.control('Search income').onChange({target:{value:'Studio'}})
+ view=render()
+ assert.match(view.html,/Showing 1–1 of 1 transaction/)
+ assert.match(view.html,/<li class="incEvent">/)
+ view.control('Search income').onChange({target:{value:''}})
+ assert.match(render().html,/Showing 1–25 of 101/)
 })

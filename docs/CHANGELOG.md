@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.8.3] - 2026-12-26
+
+### Changed
+- Income history now uses Activity’s transaction count, page navigation and 25, 50 or 100 rows per page. Changing a filter returns to page one.
+
 ## [3.8.2] - 2026-12-26
 
 ### Fixed
