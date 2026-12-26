@@ -89,7 +89,7 @@ def test_clean_keeps_lone_unknown_and_removes_duplicates(engine):
     stats = maintenance.usage(engine)
     assert stats["counts"]["crypto_history"] == 1
     assert stats["counts"]["transactions"] == 1
-    assert not stats["groups"] or sum(stats["groups"].values()) == stats["total"]
+    assert sum(stats["groups"].values()) == stats["total"]
 
 
 def test_failed_rebuild_does_not_publish_one_interval(engine):
@@ -434,3 +434,21 @@ def test_safety_copies(engine, tmp_path, monkeypatch):
     for reason in ("account-delete", "optimize"):
         backups.checkpoint(engine, reason)
     assert len(backups.recovery_files(engine)) == 2
+
+
+def test_storage_without_dbstat(engine, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    def unavailable(conn):
+        raise OperationalError(None, None, Exception("no such table: dbstat"))
+
+    before = maintenance.usage(engine)
+    monkeypatch.setattr(maintenance, "_table_sizes", unavailable)
+    stats = maintenance.usage(engine)
+    assert stats["estimated"] is True
+    assert stats["total"] == before["total"]
+    assert stats["counts"] == before["counts"]
+    assert stats["groups"]["Unused space"] == before["free"]
+    assert sum(stats["groups"].values()) == stats["total"]
+    for name in ("Crypto", "Exchange rates", "Balance history", "Ledger & system"):
+        assert stats["groups"][name] > 0

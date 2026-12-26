@@ -53,6 +53,11 @@ export function verifyLedger(binary) {
     assert.equal(snapshot.tasks[0].account, account)
     assert.equal(snapshot.tasks[0].date, '2027-01-31')
     assert.equal(snapshot.tasks[0].title, 'Review ' + name)
+    const [storage] = request({ path: path + '/storage', payload: { action: 'usage' } })
+    assert.equal(storage.status, 200)
+    const usage = JSON.parse(storage.body)
+    assert.ok(usage.groups['Ledger & system'] > 0)
+    assert.equal(Object.values(usage.groups).reduce((sum, bytes) => sum + bytes, 0), usage.total)
     const [backup] = request({ path: path + '/storage', payload: { action: 'export', complete: true } })
     assert.equal(backup.status, 200)
     const file = JSON.parse(backup.body).file

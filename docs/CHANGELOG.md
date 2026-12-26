@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.8.2] - 2026-12-26
+
+### Fixed
+- Restored the Data & Storage breakdown on SQLite builds without dbstat. Category estimates are labeled, while database size and unused space remain measured.
+
 ## [3.8.1] - 2026-12-26
 
 ### Changed

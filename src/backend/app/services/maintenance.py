@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from functools import wraps
 
 from sqlalchemy import text, update
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.models.ledger import LedgerItem, LedgerItemType
@@ -31,6 +32,46 @@ def coordinated(fn):
     return wrapped
 
 
+def _table_sizes(conn):
+    return dict(
+        conn.exec_driver_sql("""SELECT m.tbl_name,sum(d.pgsize)
+        FROM dbstat d JOIN sqlite_master m ON d.name=m.name GROUP BY m.tbl_name""").all()
+    )
+
+
+def _estimated_sizes(conn, page_size, used, counts):
+    """Weight occupied pages by sampled record widths, counts and index keys."""
+    weights = {}
+    roots = conn.exec_driver_sql("""SELECT tbl_name, count(*) FROM sqlite_master
+        WHERE rootpage > 0 AND type IN ('table','index') GROUP BY tbl_name""")
+    for table, trees in roots.all():
+        if not table.isidentifier():
+            continue
+        name = f'"{table}"'
+        rows = counts.get(table)
+        if rows is None:
+            rows = conn.exec_driver_sql(f"SELECT count(*) FROM {name}").scalar()
+        weights[table] = trees * page_size
+        if not rows:
+            continue
+        # Sample only bounded aggregates. No ledger values leave SQLite.
+        fields = conn.exec_driver_sql("""SELECT name FROM pragma_table_info(?)
+            UNION ALL SELECT i.name FROM pragma_index_list(?) l
+            JOIN pragma_index_info(l.name) i WHERE i.name IS NOT NULL""", (table, table))
+        lengths = [
+            f'coalesce(length(CAST("{col}" AS BLOB)),0)'
+            for col in fields.scalars() if col.isidentifier()
+        ]
+        width = " + ".join(lengths) or "0"
+        avg = conn.exec_driver_sql(
+            f"SELECT avg(bytes) FROM (SELECT {width} AS bytes FROM {name} LIMIT 64)"
+        ).scalar()
+        weights[table] = max(weights[table], rows * (avg + 8 * trees + len(lengths)))
+    # Reserve one page for the schema. The ledger receives any rounding remainder.
+    scale = used / (page_size + sum(weights.values()))
+    return {name: int(weight * scale) for name, weight in weights.items()}
+
+
 def usage(engine):
     with engine.connect() as conn:
         size = conn.exec_driver_sql("PRAGMA page_size").scalar()
@@ -42,23 +83,22 @@ def usage(engine):
             "Exchange rates": ["exchange_rate_history"],
             "Balance history": ["account_balance_history", "net_worth_history"],
         }
-        values = {}
-        try:
-            pages = dict(
-                conn.exec_driver_sql("""SELECT m.tbl_name,sum(d.pgsize)
-                FROM dbstat d JOIN sqlite_master m ON d.name=m.name GROUP BY m.tbl_name""").all()
-            )
-            values = {name: sum(pages.get(t, 0) for t in tables) for name, tables in groups.items()}
-        except Exception:
-            # Some SQLite builds omit dbstat. Never present estimates as measured sizes.
-            pass
-        if values:
-            values["Ledger & system"] = max(0, total - free - sum(values.values()))
-            values["Unused space"] = free
         counts = {
             table: conn.exec_driver_sql(f"SELECT count(*) FROM {table}").scalar()
             for table in ("equity_history", "crypto_history", "accounts", "transactions")
         }
+        try:
+            pages = _table_sizes(conn)
+        except OperationalError as exc:
+            if "dbstat" not in str(exc.orig).lower():
+                raise
+            pages = {}
+        estimated = not pages
+        if estimated:
+            pages = _estimated_sizes(conn, size, total - free, counts)
+        values = {name: sum(pages.get(t, 0) for t in tables) for name, tables in groups.items()}
+        values["Ledger & system"] = max(0, total - free - sum(values.values()))
+        values["Unused space"] = free
         state = conn.exec_driver_sql("SELECT * FROM maintenance_state WHERE id=1").mappings().one()
         job = status
         if not job.get("message"):
@@ -66,7 +106,8 @@ def usage(engine):
             if saved:
                 job = json.loads(saved)
         return dict(
-            total=total, free=free, groups=values, counts=counts, check=dict(state), job=job
+            total=total, free=free, groups=values, estimated=estimated,
+            counts=counts, check=dict(state), job=job
         )
 
 

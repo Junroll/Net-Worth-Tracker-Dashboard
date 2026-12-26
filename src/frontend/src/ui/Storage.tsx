@@ -183,6 +183,7 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
             <div className="diskBar">{groups.map(([name,value],i)=><span key={name} style={{background:colors[i],flexGrow:value}}/>)}</div>
             <div className="diskLegend">{groups.map(([name,value],i)=><div key={name}><i style={{background:colors[i]}}/>{name}<b>{size(value)}</b></div>)}</div>
           </>}
+          {stats?.estimated&&<small>Category sizes are estimates. Database size and unused space are measured.</small>}
           {stats&&<small>{count(stats.counts.equity_history+stats.counts.crypto_history,'cached price')} · {count(stats.counts.transactions,'transaction')}</small>}
         </div>
         <div className="prefCard">
