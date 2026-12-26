@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.8.5] - 2026-12-26
+
+### Fixed
+- The desktop restore dialog places the file picker on its own line with the same spacing and width as the backup source selector.
+
 ## [3.8.4] - 2026-12-26
 
 ### Fixed

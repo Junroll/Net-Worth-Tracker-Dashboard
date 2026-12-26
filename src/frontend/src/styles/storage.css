@@ -22,6 +22,7 @@ dialog.storageDialog{width:min(92vw,480px);max-width:92vw;max-height:88dvh;overf
 .storageDialog::backdrop{background:#08080dbb;backdrop-filter:blur(5px)}
 .storageDialog p{color:#cecbd9;font-size:.97rem;line-height:1.6}
 .storageDialog label{display:block;font-size:.94rem;margin:20px 0 10px;color:#e5e1f2;overflow-wrap:anywhere}
+.storageDialog label > .storageButton{display:block;width:100%;margin:8px 0;padding:12px 14px}
 .storageDialog input:not([type=checkbox]),.storageDialog select{display:block;width:100%;min-width:0;margin:8px 0;padding:12px 14px;border-radius:12px;border:1px solid #ffffff24;background-color:#101016;color:inherit}
 .storageDialog input::file-selector-button{border:none;background:#292534;color:#d9cbff;border-radius:9px;padding:9px 13px;margin-right:12px}
 .storageDialog label.protectToggle{display:flex}
