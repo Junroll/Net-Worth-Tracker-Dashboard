@@ -19,7 +19,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check for a new major or minor release
+      - name: Check release version and explicit desktop build request
         id: version
         env:
           BEFORE: ${{ github.event.before }}
@@ -37,7 +37,8 @@ jobs:
               new = json.load(f)['version']
           def release(version):
               return tuple(map(int, version.split('.')[:2]))
-          build = release(new) > release(old)
+          subject = subprocess.check_output(['git', 'log', '-1', '--format=%s'], text=True)
+          build = release(new) > release(old) or '[build desktop]' in subject
           print(f'{old} -> {new}, build installers = {build}')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               print('build=' + str(build).lower(), file=f)

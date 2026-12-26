@@ -309,7 +309,6 @@ function Activity() {
           <small>Transactions across your portfolio</small>
         </div>
         <div className="row">
-          <button onClick={()=>nav(8)}><Icon name="banknote"/>Income</button>
           <button className="primary" onClick={() => trade()}>
             <Icon name="plus" />
             Transaction

@@ -13,6 +13,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.8.1] - 2026-12-26
+
+### Changed
+- Open Income from the Activity summary card. Chart points still filter transaction history.
+- Income history now has aligned, read-only rows directly on the page. Edit transactions in Activity.
+- Income shares Activity’s time selector, including 5Y and Custom. Charts group by month through two years, quarter through five years and year thereafter. All on Income starts with the first income entry.
+- Desktop packaging also runs for version updates explicitly marked `[build desktop]` in the commit subject.
+
 ## [3.8.0] - 2026-12-26
 
 ### Added

@@ -161,11 +161,13 @@ function transactionHistory() {
   )
 }
 function historyTabs() {
-  const { range, start, end } = historyState
-  return region(
+  return region(timeframeTabs(historyState, t => filterHistory('range', t), trigger => openHistoryDates(trigger)))
+}
+export function timeframeTabs({range,start,end,analytics}, select, chooseDates) {
+  return (
     <div className="ranges historyTabs" role="group" aria-label="Transaction timeframe">
       {sequence(
-        (historyState.analytics ? ['1M', '3M', '6M', 'YTD', '1Y', '5Y', 'All', 'Custom'] : historyRanges).map(
+        (analytics ? ['1M', '3M', '6M', 'YTD', '1Y', '5Y', 'All', 'Custom'] : historyRanges).map(
           (t) => {
             const active = t === range,
               custom = t === 'Custom'
@@ -178,10 +180,10 @@ function historyTabs() {
                 onClick={
                   custom
                     ? (event) => {
-                        openHistoryDates(event.currentTarget)
+                        chooseDates(event.currentTarget)
                       }
                     : () => {
-                        filterHistory('range', t)
+                        select(t)
                       }
                 }
               >
@@ -192,7 +194,7 @@ function historyTabs() {
           },
         ),
       )}
-    </div>,
+    </div>
   )
 }
 function historyResults() {
@@ -294,11 +296,11 @@ function historyPage(n, scroll = true) {
     })
   }
 }
-function openHistoryDates(trigger) {
+export function openHistoryDates(trigger, preset?: string[], onApply?: (dates:string[])=>void) {
   const pane = $('#historyDates')
   if (pane.matches(':popover-open')) return pane.hidePopover()
   const initial = historyState.range === 'All' ? '1M' : historyState.range
-  let dates = historyState.analytics ? activityDates(initial) : historyBounds(initial)
+  let dates = preset ? [...preset] : historyState.analytics ? activityDates(initial) : historyBounds(initial)
   mountContent(
     pane,
     <>
@@ -364,8 +366,11 @@ function openHistoryDates(trigger) {
   apply.onclick = () => {
     if (apply.disabled) return
     pane.hidePopover()
-    ;[historyState.start, historyState.end] = dates
-    filterHistory('range', 'Custom')
+    if (onApply) onApply(dates)
+    else {
+      ;[historyState.start, historyState.end] = dates
+      filterHistory('range', 'Custom')
+    }
     $('.historyTabs button:last-child').focus({
       preventScroll: true,
     })

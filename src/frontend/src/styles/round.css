@@ -349,3 +349,13 @@ dialog:has(.priceInfo){width:min(450px,92vw);max-height:85dvh;padding:clamp(18px
 .pointTip>div b{font-weight:500;color:white}
 .pointTip>div span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .pointTip>div i{display:inline-block;height:7px;width:7px;border-radius:50%;margin-right:7px}
+
+/* Stretch the Income link across the summary while keeping graph controls above it. */
+.flowGrid article:has(.incomeLink){position:relative;isolation:isolate}
+.incomeLink{display:flex;align-items:center;justify-content:space-between;flex:1;color:inherit;text-decoration:none}
+.incomeLink::after{content:'';position:absolute;inset:0;z-index:1}
+.incomeLink svg{width:17px;height:17px;color:var(--mute)}
+.incomeLink:is(:hover,:focus-visible) svg{color:var(--ink)}
+.incomeLink:focus-visible{outline:none}
+.incomeLink:focus-visible::after{outline:2px solid var(--purple);outline-offset:3px;border-radius:10px}
+.flowGrid article:has(.incomeLink) .activityPlot button{z-index:2}

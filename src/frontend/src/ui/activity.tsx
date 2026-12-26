@@ -1,4 +1,4 @@
-import { decimalText, regionalDate } from '../core/preferences'
+import { decimalText } from '../core/preferences'
 import { sequence, replaceContent, mountContent } from './render'
 import { earnedTypes, A, TODAY, db, fmt, converted, reporting as usd } from '../core/model'
 import { historyState, historyTabs, transactionHistory, historyPage } from './history'
@@ -32,17 +32,17 @@ function monthDate(index, date = 1) {
   start.setUTCDate(Math.min(date, last))
   return start.toISOString().slice(0, 10)
 }
-export function activityWindow(range, end = TODAY) {
+export function activityWindow(range, end = TODAY, custom = historyState, events?: {date:string}[]) {
   const month = monthIndex(end)
   if (range === 'All') {
-    const start = db.events.reduce((s, e) => (e.date < s ? e.date : s), end)
+    const start = (events ?? db.events).reduce((s, e) => (e.date < s ? e.date : s), end)
     return {
       start,
       end,
     }
   }
   if (range === 'Custom') {
-    const { start, end } = historyState
+    const { start, end } = custom
     const span = (Date.parse(end) - Date.parse(start)) / 86400000 + 1
     return {
       start,
@@ -78,19 +78,18 @@ function activityDates(range) {
   const { start, end } = activityWindow(range)
   return [start, end]
 }
-export function activityBuckets({ start, end }, range) {
+export function activityBuckets({ start, end }) {
   const span = (Date.parse(end) - Date.parse(start)) / 86400000 + 1
-  const size =
-    range === '1M' ? 7 : ['Custom', 'All', 'YTD'].includes(range) && span <= 40 ? (span <= 10 ? 1 : 7) : 0
-  const step = range === '5Y' ? 3 : span > 2196 ? 12 : span > 450 ? 3 : 1
+  // Compare the exclusive end with calendar anniversaries, including leap years.
+  const until = shiftDay(end, 1)
+  const anniversary = (years: number) => monthDate(monthIndex(start) + 12 * years, Number(start.slice(8)))
+  const step = until <= anniversary(2) ? 1 : until <= anniversary(5) ? 3 : 12
   const buckets = []
   for (let first = start; first <= end;) {
     const m = monthIndex(first)
-    const next = size ? shiftDay(first, size) : monthDate(m - (m % step) + step)
+    const next = monthDate(m - (m % step) + step)
     const last = next > end ? end : shiftDay(next, -1)
-    const label = size
-      ? regionalDate(new Date(first), undefined, false)
-      : step === 12
+    const label = step === 12
         ? first.slice(0, 4)
         : step === 3
           ? 'Q' + (1 + Math.floor((m % 12) / 3)) + ' ’' + first.slice(2, 4)
@@ -106,7 +105,7 @@ export function activityBuckets({ start, end }, range) {
 }
 function activityTotals(range) {
   const window = activityWindow(range),
-    buckets = activityBuckets(window, range)
+    buckets = activityBuckets(window)
   const series = activitySeries.map((s) => ({
     ...s,
     total: 0,
@@ -312,7 +311,13 @@ function activitySummary() {
             '--ink': s.color,
           }}
         >
-          <div className="flowName">{s.name}</div>
+          <div className="flowName">
+            {i === 1 ? (
+              <a className="incomeLink" href="#Income" aria-label="View Income & gifts">
+                {s.name}{icon('arrow-up-right')}
+              </a>
+            ) : s.name}
+          </div>
           <div className="flowTotal" data-live={`flow:${i}`}>
             {usd(s.total / 100)}
           </div>
@@ -346,7 +351,7 @@ function activitySummary() {
 }
 function drillActivity(i, j) {
   const h = historyState
-  const p = activityBuckets(activityWindow(h.range), h.range)[j]
+  const p = activityBuckets(activityWindow(h.range))[j]
   h.drill = {
     i,
     first: p.first,

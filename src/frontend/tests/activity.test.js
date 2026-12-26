@@ -44,7 +44,7 @@ test('drill-down narrows history independently of chart totals and search',()=>{
 test('custom dates, leap years, all-time comparisons and bucket boundaries',()=>{
  const run=fixture()
  run("historyState.start='2026-11-01';historyState.end='2026-11-03'")
- assert.equal(run("activityTotals('Custom').series[1].points.length"),3)
+ assert.equal(run("activityTotals('Custom').series[1].points.length"),1)
  assert.equal(run("activityWindow('Custom').prior"),'2026-10-29')
  assert.equal(run("activityWindow('YTD','2024-02-29').until"),'2023-02-28')
  assert.equal(run("activityWindow('All').prior"),undefined)
@@ -55,4 +55,15 @@ test('custom dates, leap years, all-time comparisons and bucket boundaries',()=>
   assert.equal(points.at(-1).last,window.end)
   for(let j=1;j<points.length;j++)assert.equal(Date.parse(points[j].first)-Date.parse(points[j-1].last),86400000)
  }
+})
+
+test('chart intervals follow the inclusive calendar span, including leap days',()=>{
+ const run=fixture()
+ const bars=end=>run("activityBuckets({start:'2023-03-01',end:'"+end+"'})")
+ assert.equal(bars('2025-02-28').length,24)
+ assert.equal(bars('2025-03-01')[0].label,'Q1 ’23')
+ assert.equal(bars('2028-02-29').at(-1).label,'Q1 ’28')
+ assert.equal(bars('2028-03-01')[0].label,'2023')
+ assert.equal(run("activityBuckets(activityWindow('5Y')).length"),20)
+ assert.equal(run("activityBuckets(activityWindow('All',TODAY,{},[{date:'2025-07-01'}])).length"),18)
 })

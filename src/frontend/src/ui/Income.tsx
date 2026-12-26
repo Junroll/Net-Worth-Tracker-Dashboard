@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { A, db, converted, fmt, reporting as money, earnedTypes } from '../core/model'
 import { sources } from '../core/income'
 import { activityWindow, activityBuckets, monthIndex } from './activity'
-import { drawer, trade, editTransaction } from './forms'
+import { timeframeTabs, openHistoryDates } from './history'
+import { drawer, trade } from './forms'
 import { commit } from './api'
 import { Icon } from './Icon'
 import '../styles/income.css'
@@ -46,7 +47,18 @@ export function Income(){
       commit({op:'rename_source',from:d.from,to:d.to,merge},merge?'Sources merged':'Source renamed')
     })
   }
-  const period=activityWindow(range)
+  const [custom,setCustom]=useState({start:'',end:''})
+  function selectRange(next:string){
+    setRange(next)
+    clear()
+  }
+  function chooseDates(trigger:HTMLButtonElement){
+    const initial=range==='All'?activityWindow('1M'):period
+    openHistoryDates(trigger,[initial.start,initial.end],([start,end])=>{
+      setCustom({start,end})
+      selectRange('Custom')
+    })
+  }
   const rows=db.events.flatMap((e,index)=>{
     if(!kinds.includes(e.type))return []
     const account=A[e.id]
@@ -54,12 +66,13 @@ export function Income(){
     const amount=converted(account,e.amount,e.date)
     return [{...e,index,source,account:account.name,value:Number.isFinite(amount)?amount:0,missing:!Number.isFinite(amount)}]
   }).sort((a,b)=>b.date.localeCompare(a.date)||b.index-a.index)
+  const period=activityWindow(range,undefined,custom,rows)
   const current=rows.filter(e=>e.date>=period.start && e.date<=period.end)
   const prior=rows.filter(e=>period.prior && e.date>=period.prior && e.date<=period.until)
   const sum=total(current),previous=total(prior)
   const missing=current.some(e=>e.missing)
   const months=range==='1M'?1:monthIndex(period.end)-monthIndex(period.start)+1
-  const buckets=activityBuckets(period,range)
+  const buckets=activityBuckets(period)
   const keys=(field:'source'|'type')=>[...new Set(current.map(e=>e[field]))].sort()
   const groups=keys(by).map(name=>({name,value:total(current.filter(e=>e[by]===name))})).sort((a,b)=>b.value-a.value)
   const bars=buckets.map(b=>{
@@ -83,9 +96,10 @@ export function Income(){
         <button className="primary" onClick={()=>trade(-1,'Paycheck')}><Icon name="plus"/>Record income</button>
       </div>
     </div>
-    <div className="between incDates"><small>{fmt(period.start)} – {fmt(period.end)}</small>
-      <div className="ranges">{['1M','3M','6M','YTD','1Y','All'].map(r=><button key={r} aria-pressed={r===range} className={r===range?'active':''} onClick={()=>{setRange(r);clear()}}>{r}</button>)}</div>
+    <div className="between flowHead incDates"><small>{fmt(period.start)} – {fmt(period.end)}</small>
+      {timeframeTabs({range,start:period.start,end:period.end,analytics:true},selectRange,chooseDates)}
     </div>
+    <div id="historyDates" popover="auto" role="dialog" aria-label="Custom date range"></div>
     {missing&&<p role="status">Totals exclude transactions with unavailable exchange rates.</p>}
     {!current.length ? <section className="incCard incEmpty"><Icon name="banknote"/><h2>{rows.length?'No income in this period':'Record your first income'}</h2>
       {rows.length?<button className="sub" onClick={()=>{setRange('All');clear()}}>View all dates</button>:<p>Record a paycheck or classify a deposit in Activity to see it here.</p>}</section> :
@@ -113,7 +127,7 @@ export function Income(){
           </button>)}</div>
         </section>
       </div>
-      <section className="incCard" id="incHistory">
+      <section id="incHistory" aria-label="Income history">
         <div className="between"><h2>Income history</h2><small>{matches.length} of {current.length} · {money(total(matches))}</small></div>
         <div className="incFilters">
           <input type="search" aria-label="Search income" placeholder="Search income" value={filter.query} onChange={e=>update({query:e.target.value})}/>
@@ -123,11 +137,15 @@ export function Income(){
         </div>
         {bucket&&<button onClick={()=>update({bucket:''})}>{fmt(bucket.first)} – {fmt(bucket.last)} ×</button>}
         {filter.frequency&&<button onClick={()=>update({frequency:''})}>{filter.frequency} ×</button>}
-        {matches.slice(0,limit).map(e=><button className="incEvent" key={e.key} disabled={!e.canClassify} onClick={()=>editTransaction(e.index)}>
-          <span><b>{e.source}</b><small>{label(e.type)}{e.recurring?' · Recurring':''}</small></span>
-          <span>{e.account}<small>{fmt(e.date)}</small></span>
-          <b>{e.missing?'—':money(e.value)}</b>{e.canClassify&&<Icon name="chevron-right"/>}
-        </button>)}
+        <ul className="incHistoryRows">
+          {matches.slice(0,limit).map(e=>(
+            <li className="incEvent" key={e.key}>
+              <span><b>{e.source}</b><small>{label(e.type)}{e.recurring?' · Recurring':''}</small></span>
+              <span>{e.account}<small>{fmt(e.date)}</small></span>
+              <b>{e.missing?'—':money(e.value)}</b>
+            </li>
+          ))}
+        </ul>
         {!matches.length&&<p>No income matches these filters.</p>}
         {matches.length>limit&&<button onClick={()=>setLimit(limit+20)}>Show more</button>}
       </section>
