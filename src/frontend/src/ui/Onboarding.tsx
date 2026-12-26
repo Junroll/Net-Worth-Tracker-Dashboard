@@ -77,18 +77,18 @@ function Setup({finish}:{finish:Finish}) {
 
         </>}
         {step===1&&<>
-          <p>Choose how balances and dates appear. You can change these later in Settings.</p>
+          <p>{isTauri()?'Choose your display formats and backup preferences.':'Choose how balances and dates appear.'} You can change these later in Settings.</p>
           {(['currency','date','number'] as const).map((key,i)=><label key={key}>{['Display currency','Date format','Number format'][i]}
             <select value={prefs[key]} onChange={e=>set({...prefs,[key]:e.target.value})}>
               {choices[key].map(v=><option key={v} value={v}>{key==='currency'?currencyName(v):v==='System'?'System default':v}</option>)}
             </select>
           </label>)}
           <div className="setupExample"><span>{currencyText(12345.67,prefs.currency,2,prefs)}</span>{regionalDate(new Date(),prefs,true,Intl.DateTimeFormat().resolvedOptions().timeZone)}</div>
+          {isTauri()&&<Automatic preferences={prefs}/>}
           <button className="setupPrimary" onClick={()=>go(2)}>Continue <ArrowRight/></button>
         </>}
         {step===2&&<>
           <p>Start with a checking account, savings account or investment. Enter a balance manually to see your first net worth total.</p>
-          {isTauri()&&<Automatic/>}
           <button className="setupPrimary" onClick={()=>done(true)}><Wallet/> Add account</button>
           <button className="setupSecondary" onClick={()=>done()}>Go to Overview <ArrowRight/></button>
           <button className="setupTour" onClick={()=>done('tour')}>Take a tour of Lumen <ArrowRight/></button>

@@ -13,6 +13,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.7.1] - 2026-12-26
+
+### Changed
+
+- Move automatic backup setup to Make it yours alongside regional preferences. Align switches and keep Save and Cancel visible as the form scrolls.
+- Build desktop installers automatically for new minor and major versions. Patch builds are available on explicit request.
+
 ## [3.7.0] - 2026-12-26
 
 ### Added

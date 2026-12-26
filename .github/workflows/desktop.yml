@@ -4,17 +4,48 @@ on:
   push:
     branches: [lumen-dev]
     paths:
-      - 'src/frontend/desktop-build.mjs'
-      - 'src/frontend/package-local.mjs'
-      - 'src/frontend/verify-local.mjs'
-      - 'src/frontend/src-tauri/tauri.conf.json'
-      - 'src/frontend/src-tauri/src/**'
-      - 'src/frontend/src-tauri/Cargo.toml'
+      - 'src/frontend/package.json'
 permissions:
   contents: read
 
 jobs:
+  release:
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.version.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check for a new major or minor release
+        id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 - <<'PYTHON'
+          import json, os, subprocess
+          manifest = 'src/frontend/package.json'
+          previous = subprocess.check_output(['git', 'show', os.environ['BEFORE'] + ':' + manifest])
+          old = json.loads(previous)['version']
+          with open(manifest) as f:
+              new = json.load(f)['version']
+          def release(version):
+              return tuple(map(int, version.split('.')[:2]))
+          build = release(new) > release(old)
+          print(f'{old} -> {new}, build installers = {build}')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print('build=' + str(build).lower(), file=f)
+          PYTHON
+
   package:
+    needs: release
+    if: needs.release.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:

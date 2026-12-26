@@ -43,3 +43,49 @@ dialog.storageDialog{width:min(92vw,480px);max-width:92vw;max-height:88dvh;overf
 .autoCard details .prefRow span{flex:1 1 145px}
 .autoCard [role=alert]{color:#ffa5b3;font-size:.9rem}
 .backupWarning{position:fixed;z-index:1200;bottom:24px;right:24px;max-width:min(370px,90vw);background:#31202d;color:#ffdbe5;border:1px solid #ff97b54d;box-shadow:0 8px 32px #0006;border-radius:16px;padding:18px;text-align:left}
+
+.setupContent .autoCard{margin:0 0 18px;text-align:left}
+.setupContent .autoCard .prefRow button{width:auto;min-height:42px}
+.autoDialog .autoFields select{appearance:none;padding-right:38px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23c5bbeb' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");background-position:right 12px center;background-repeat:no-repeat}
+
+/* Keep the title and actions in view when password fields or a short viewport require scrolling. */
+dialog.autoDialog{
+  --gutter:clamp(18px,5vw,26px);
+  width:min(490px,calc(100vw - 28px));max-width:none;
+  max-height:calc(100dvh - 32px);padding:0;overflow:hidden;text-align:left;
+}
+dialog.autoDialog[open]{display:flex;flex-direction:column}
+.autoDialog h2{flex:none;margin:0;padding:var(--gutter) var(--gutter) 12px;font:440 1.8rem/1.1 News,Georgia,serif;letter-spacing:-.04em}
+.autoFields{overflow-y:auto;overscroll-behavior:contain;min-height:0;padding:4px var(--gutter) 18px;scroll-padding-block:14px}
+.autoFields>*+*{margin-top:16px}
+.autoDialog .autoFields label{display:block;margin:0;padding:0;min-width:0;font-size:.9rem;line-height:1.4}
+.autoDialog .autoFields>label:not(.prefRow){margin-top:16px}
+.autoDialog .autoFields label.prefRow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px;font-size:.96rem;cursor:pointer}
+.autoDialog .prefRow input[role=switch]{cursor:pointer;min-width:44px;max-width:44px}
+.autoDialog small{display:block;color:#b8b5c7;font-size:.875rem;line-height:1.4}
+.autoDialog .autoFields div>small{margin-top:6px}
+.autoSchedule{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px}
+.autoDialog .autoFields :is(select,input[type=password]){margin:6px 0 0;min-height:44px;padding-block:10px;font-size:.94rem}
+.autoDialog .autoFields select{padding-left:12px}
+.autoDialog .autoFields :is(select,input):focus-visible{outline:2px solid var(--purple);outline-offset:2px}
+.autoProtect{border-top:1px solid var(--line);padding-top:12px}
+.autoActions{flex:none;padding:14px var(--gutter) 18px;border-top:1px solid var(--line)}
+.autoActions .storageButtons{margin:0}
+.autoActions button{min-width:100px;min-height:44px;font-size:.94rem}
+.autoActions button:last-child{background:#bca8ff;color:#19142a;font-weight:600}
+.autoActions button:last-child:hover{background:#cfbfff}
+.autoActions p{margin:0 0 12px}
+@media(max-width:490px){
+  .autoActions button{flex:1;min-width:0}
+  .autoDialog .autoFields :is(select,input[type=password]){font-size:1rem}
+  .autoDialog .autoFields select{padding-right:30px;background-position:right 8px center}
+}
+@media(max-width:410px){.autoSchedule{grid-template-columns:minmax(0,1fr)}}
+@media(max-height:520px){
+  .autoDialog h2{font-size:1.5rem;padding-block:12px}
+  .autoActions{padding-block:10px}
+}
+
+.autoFolder{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:.9rem}
+.autoFolder>div{min-width:0;flex:1 1 145px;overflow-wrap:anywhere}
+.autoFolder button{min-height:44px}
