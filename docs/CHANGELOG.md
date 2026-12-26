@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.8.4] - 2026-12-26
+
+### Fixed
+- Income chart tooltips now use Activity’s date range, totals, aligned amounts and positioning. The breakdown markers match each source or type on the bar.
+
 ## [3.8.3] - 2026-12-26
 
 ### Changed

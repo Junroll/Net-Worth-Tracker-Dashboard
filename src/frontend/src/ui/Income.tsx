@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { A, db, converted, fmt, reporting as money, earnedTypes } from '../core/model'
 import { sources } from '../core/income'
-import { activityWindow, activityBuckets, monthIndex } from './activity'
+import { showPoint, activityWindow, activityBuckets, monthIndex } from './activity'
 import { historyPagination, timeframeTabs, openHistoryDates } from './history'
 import { drawer, trade } from './forms'
 import { commit } from './api'
@@ -80,6 +80,23 @@ export function Income(){
     const events=current.filter(e=>e.date>=b.first&&e.date<=b.last)
     return {...b,value:total(events),parts:groups.map(g=>total(events.filter(e=>e[by]===g.name)))}
   })
+  function showIncomePoint(button:HTMLButtonElement, bar:typeof bars[number]){
+    const parts=new Map<string,number>()
+    const palette=new Map<string,string>()
+    bar.parts.forEach((value,j)=>{
+      if(value<=0)return
+      const name=by==='type'?label(groups[j].name):groups[j].name
+      parts.set(name,Math.round(value*100))
+      palette.set(name,colors[j%colors.length])
+    })
+    showPoint(button,{name:'Total income',color:'#a09eaf',colors:palette},{
+      first:bar.first,last:bar.last,cents:Math.round(bar.value*100),parts,
+    })
+  }
+  function hideIncomePoint(event:React.SyntheticEvent<HTMLDivElement>){
+    const tip=event.currentTarget.querySelector<HTMLElement>('.pointTip')
+    if(tip)tip.hidden=true
+  }
   const peak=Math.max(...bars.map(b=>b.value),1)
   const bucket=bars.find(b=>b.first===filter.bucket)
   const source=keys('source').includes(filter.source)?filter.source:''
@@ -116,13 +133,18 @@ export function Income(){
             {previous>0&&!missing&&!prior.some(e=>e.missing)?<small title={fmt(period.prior)+' – '+fmt(period.until)+' · '+money(previous)}><b style={{color:sum>=previous?'#78e1bd':'#ff98ac'}}>{sum>previous?'+':''}{pct(sum/previous-1)}</b> {range==='YTD'?'vs last year':'vs prior period'}</small>:<small>{current.length} {current.length===1?'transaction':'transactions'}</small>}</div>
             <div><small>Monthly average</small><strong>{money(sum/months)}</strong><small>{months===1?'This period':months+' months'}</small></div>
           </div>
-          <div className="incChart">{bars.map((b,i)=><button key={b.first} aria-label={b.label+' '+money(b.value)} aria-pressed={bucket===b} onClick={()=>{update({bucket:bucket===b?'':b.first});focusHistory()}}>
-            <span className="incStack">{b.parts.map((v,j)=>v>0?<i key={j} style={{height:v/peak*100+'%',background:colors[j%colors.length]}}/>:null)}</span>
-            <small>{i%Math.ceil(bars.length/6)===0?b.label:' '}</small>
-            <span className="incTip" style={i<bars.length/3?{left:0}:i>=bars.length*2/3?{right:0}:{}}>{b.label} · {money(b.value)}
-              {b.parts.map((v,j)=>v>0?<span key={j}>{groups[j].name} · {money(v)}</span>:null)}
-            </span>
-          </button>)}</div>
+          <div className="incChart" key={by+period.start+period.end}
+            onPointerLeave={hideIncomePoint} onBlur={hideIncomePoint}>
+            {bars.map((b,i)=><button key={b.first} aria-label={b.label+' '+money(b.value)}
+              aria-pressed={bucket===b}
+              onPointerEnter={event=>showIncomePoint(event.currentTarget,b)}
+              onFocus={event=>showIncomePoint(event.currentTarget,b)}
+              onClick={()=>{update({bucket:bucket===b?'':b.first});focusHistory()}}>
+              <span className="incStack">{b.parts.map((v,j)=>v>0?<i key={j} style={{height:v/peak*100+'%',background:colors[j%colors.length]}}/>:null)}</span>
+              <small>{i%Math.ceil(bars.length/6)===0?b.label:' '}</small>
+            </button>)}
+            <div className="pointTip" hidden></div>
+          </div>
           <div className="incFreq">{['Recurring','Unscheduled'].map((name,i)=><button key={name} aria-pressed={filter.frequency===name} onClick={()=>{update({frequency:filter.frequency===name?'':name});focusHistory()}}>{name} <b>{money(i?sum-recurring:recurring)}</b></button>)}</div>
         </section>
         <section className="incCard incBreak"><div className="between"><h2>Breakdown</h2><div className="ranges">{(['source','type'] as const).map(k=><button key={k} className={k===by?'active':''} aria-pressed={k===by} onClick={()=>setBy(k)}>{k==='source'?'Source':'Type'}</button>)}</div></div>

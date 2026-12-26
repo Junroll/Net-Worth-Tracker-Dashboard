@@ -15,10 +15,7 @@
 .incStack{display:flex;flex-direction:column-reverse;width:60%;max-width:56px;flex:1}
 .incStack i{min-height:1px;flex-shrink:1}
 .incStack i:last-child{border-radius:6px 6px 0 0}
-.incChart small{height:28px;padding-top:10px;white-space:nowrap;font-size:.75rem}
-.incTip{display:none;position:absolute;bottom:65%;width:max-content;max-width:215px;overflow-wrap:anywhere;background:#302d3f;border:1px solid #ffffff24;box-shadow:0 10px 30px #0005;padding:12px;border-radius:12px;color:white;z-index:2;pointer-events:none;text-align:left}
-.incChart button:is(:hover,:focus-visible) .incTip{display:block}
-.incTip span{display:block;font-size:.8rem;color:#d4d0e0;margin-top:6px}
+.incChart button>small{height:28px;padding-top:10px;white-space:nowrap;font-size:.75rem}
 .incFreq{border-top:1px solid var(--line);padding-top:14px}
 .incFreq button{justify-content:flex-start;flex-wrap:wrap;padding:6px;font-size:.82rem}
 .incFreq b,.incGroups b,.incEvent b{color:#f6f4ff;font-weight:500}
@@ -55,7 +52,7 @@ dialog.drawer .incCheck input{width:18px;height:18px;flex:none;margin:0}
 .incStats strong,.incStats>div+div strong{font-size:clamp(1.25rem,5.9vw,2rem)}
 .incStats>div+div{padding-left:10px}
 .incStats small,.incFreq button,.incEvent small{font-size:.74rem}
-.incChart small{font-size:.67rem}
+.incChart button>small{font-size:.67rem}
 .incFilters input{flex:1 0 100%}
 .incFilters button{width:100%;padding:4px}
 .incHistoryRows{grid-template-columns:minmax(0,1fr) fit-content(42%);column-gap:8px}

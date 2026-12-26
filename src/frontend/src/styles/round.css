@@ -341,7 +341,7 @@ dialog:has(.priceInfo){width:min(450px,92vw);max-height:85dvh;padding:clamp(18px
 .priceInfo details[open] summary:after{transform:rotate(225deg);margin-bottom:-3px}
 .priceInfo details dl{margin-top:10px}
 .priceInfo details dl>div{padding:7px 0}
-.activityPlot .pointTip{width:18rem;box-sizing:border-box;white-space:normal;padding:14px 16px;background:#1c1b27;border-color:#ffffff21;box-shadow:0 12px 32px #0006;font-variant-numeric:tabular-nums}
+:is(.activityPlot,.incChart) .pointTip{width:18rem;box-sizing:border-box;white-space:normal;padding:14px 16px;background:#1c1b27;border-color:#ffffff21;box-shadow:0 12px 32px #0006;font-variant-numeric:tabular-nums}
 .pointTip>small{color:#bab5d1;font-size:.74rem}
 .pointTip>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:5px;color:#d8d6e5}
 .pointTip>div:first-of-type{color:white;font-size:.86rem}

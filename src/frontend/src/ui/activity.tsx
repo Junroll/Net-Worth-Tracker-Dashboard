@@ -247,7 +247,7 @@ function activityPlot(s, i) {
     </>
   )
 }
-function showPoint(button, series, point) {
+export function showPoint(button, series, point) {
   const tip = button.parentElement.lastElementChild
   const parts = [...point.parts].sort((a,b) => b[1]-a[1])
   const rows = parts.length > 5 ? [...parts.slice(0,4),
@@ -256,7 +256,7 @@ function showPoint(button, series, point) {
     <small>{fmt(point.first)}{point.first !== point.last && ' – ' + fmt(point.last)}</small>
     <div><span>{series.name}</span><strong>{usd(point.cents/100)}</strong></div>
     {rows.map(([name,cents],index)=><div key={index}>
-      <span><i style={{background:name==='Interest'?'#62dfbf':name==='Dividend'?'#b4a1ff':series.color}}/>{name}</span>
+      <span><i style={{background:series.colors?.get(name) ?? (name==='Interest'?'#62dfbf':name==='Dividend'?'#b4a1ff':series.color)}}/>{name}</span>
       <b>{usd(cents/100)}</b>
     </div>)}
   </>)
