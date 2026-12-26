@@ -13,6 +13,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.8.0] - 2026-12-26
+
+### Added
+- Income under Activity with period comparisons, monthly averages, source and type breakdowns, and searchable history.
+- Searchable income sources with account-wide rename and merge. Paychecks, freelance, business and rental income require a source on entry. Existing unnamed income remains available for review.
+- Gift, rental and business classifications. Interest uses the institution or account name, and dividends share one group.
+
 ## [3.7.1] - 2026-12-26
 
 ### Changed

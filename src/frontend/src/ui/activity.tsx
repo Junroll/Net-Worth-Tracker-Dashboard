@@ -11,7 +11,7 @@ const activitySeries = [
     types: ['Statement', 'Charge'],
   },
   {
-    name: 'Earned income',
+    name: 'Income & gifts',
     color: '#62dfbf',
     types: earnedTypes,
   },
@@ -25,14 +25,14 @@ function activityMatches(i, e) {
   return activitySeries[i].types.includes(e.type) && (i !== 0 || A[e.id]?.type === 'Credit card')
 }
 const shiftDay = (iso, n) => new Date(Date.parse(iso) + n * 86400000).toISOString().slice(0, 10)
-const monthIndex = (iso) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1
+export const monthIndex = (iso) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1
 function monthDate(index, date = 1) {
   const start = new Date(Date.UTC(Math.floor(index / 12), index % 12, 1))
   const last = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate()
   start.setUTCDate(Math.min(date, last))
   return start.toISOString().slice(0, 10)
 }
-function activityWindow(range, end = TODAY) {
+export function activityWindow(range, end = TODAY) {
   const month = monthIndex(end)
   if (range === 'All') {
     const start = db.events.reduce((s, e) => (e.date < s ? e.date : s), end)
@@ -78,7 +78,7 @@ function activityDates(range) {
   const { start, end } = activityWindow(range)
   return [start, end]
 }
-function activityBuckets({ start, end }, range) {
+export function activityBuckets({ start, end }, range) {
   const span = (Date.parse(end) - Date.parse(start)) / 86400000 + 1
   const size =
     range === '1M' ? 7 : ['Custom', 'All', 'YTD'].includes(range) && span <= 40 ? (span <= 10 ? 1 : 7) : 0

@@ -36,7 +36,7 @@ export interface LedgerEntry {
 type Position = { s: string; units: number; basis: number; last?: number }
 type PriceLookup = (ticker: string, daysAgo: number, fallback?: number) => number
 
-export const earnedTypes = ['Paycheck', 'Freelance / Contract', 'Other income']
+export const earnedTypes = ['Paycheck', 'Freelance / Contract', 'Business income', 'Rental income', 'Gift', 'Other income']
 export const inflows = ['Deposit', ...earnedTypes, 'Interest', 'Dividend']
 export const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
 export const qty = (value: number) => +value.toFixed(10)

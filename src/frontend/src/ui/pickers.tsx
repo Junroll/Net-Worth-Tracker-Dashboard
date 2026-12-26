@@ -1,3 +1,4 @@
+import { sources } from '../core/income'
 import { weekdays, weekIndex } from '../core/preferences'
 import { mountContent, sequence } from './render'
 import { A, db, titles, TODAY, fmt } from '../core/model'
@@ -30,9 +31,9 @@ function searchField(label, name, v, hint, max) {
   )
 }
 function suggestions(el, all = false) {
-  const bank = el.name === 'bank'
+  const bank = el.name === 'bank' || el.name === 'source'
   const query = all ? '' : el.value.trim().replace(/\s+/g, ' ').toLowerCase()
-  const names = bank
+  const names = el.name === 'source' ? sources(db.events) : bank
     ? [...new Set(A.map((a) => a.bank).filter((name): name is string => !!name))]
     : Object.keys(db.quotes)
   const menu = el.closest('.lookup').lastElementChild as HTMLElement

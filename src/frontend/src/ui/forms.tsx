@@ -48,6 +48,7 @@ import {
 import { marketKind } from './markets'
 import { Buckets } from './buckets'
 import { transact, commit } from './api'
+import { requiredSources } from '../core/income'
 import { syncCalendar, searchField, dateField, institutionField } from './pickers'
 import { Goals } from './goals'
 import { historyState } from './history'
@@ -1043,16 +1044,15 @@ function rateEdit(a, d) {
   }
 }
 function sourceInput(value = '', bulk = false) {
-  return input('Income source (optional)', 'source', value, 'text', {
-    maxLength: 100,
-    placeholder: bulk ? 'Leave blank to keep existing sources' : 'Employer or client',
-  })
+  return searchField('Income source', 'source', value, bulk ? 'Leave blank to keep existing sources' : 'Search or enter a name', 100)
 }
-function syncSource(control) {
+function syncSource(control,bulk=false) {
   const source = field('source')
   const update = () => {
     source.disabled = !earnedTypes.includes(control.value)
-    source.closest('label').hidden = source.disabled
+    source.closest('.lookup').hidden = source.disabled
+    source.required = !bulk && requiredSources.includes(control.value)
+    source.closest('label').firstChild.textContent = source.required || bulk ? 'Income source' : 'Income source (optional)'
   }
   control.addEventListener('change', update)
   update()
@@ -1092,7 +1092,7 @@ function editTransaction(i?) {
       )
     },
   )
-  syncSource(field('type'))
+  syncSource(field('type'),bulk)
 }
 function cardFields(a, t, funding) {
   const pay = t === 'Payment'

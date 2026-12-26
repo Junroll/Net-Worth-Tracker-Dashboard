@@ -16,6 +16,9 @@ INFLOWS = {
     "Paycheck",
     "Freelance / Contract",
     "Other income",
+    "Business income",
+    "Rental income",
+    "Gift",
 }
 CASH = {"Checking", "Savings", "Physical cash", "Other cash"}
 DEBTS = {"Loan", "Credit card", "Other liability"}

@@ -8,6 +8,7 @@ type Transaction = LedgerEntry & {
   statement?: string
   note?: string
   source?: string
+  recurring?: boolean
   canClassify?: boolean
 }
 type Snapshot = {

@@ -18,7 +18,8 @@ from app.services.holdings import add_trade, cash_item, holding
 from app.services.portfolio import CASH, native_currency
 from app.services.transactions import parse_day, record, remove
 
-EARNED = {"Paycheck", "Freelance / Contract", "Other income"}
+REQUIRED_SOURCE = {"Paycheck", "Freelance / Contract", "Business income", "Rental income"}
+EARNED = REQUIRED_SOURCE | {"Gift", "Other income"}
 INFLOWS = EARNED | {"Deposit", "Interest", "Dividend"}
 
 
@@ -76,6 +77,40 @@ def erase(db, state, by_key, key):
     raise HTTPException(404, "Transaction unavailable.")
 
 
+def source_groups(state):
+    groups = {}
+    for tag, info in state.items():
+        if not (tag.startswith("tx") and tag[2:].isdigit() and isinstance(info, dict)):
+            continue
+        if info.get("hidden") or info.get("type") not in EARNED:
+            continue
+        name = " ".join((info.get("source") or "").split())
+        if name:
+            groups.setdefault(name.lower(), (name, []))[1].append(tag)
+    return groups
+
+
+def income_source(groups, kind, source):
+    name = " ".join((source or "").split())
+    require(name or kind not in REQUIRED_SOURCE, "Enter an income source.")
+    return groups.get(name.lower(), (name, []))[0]
+
+
+def rename_source(state, command: Command):
+    groups = source_groups(state)
+    old = " ".join(command.from_source.split()).lower()
+    name = " ".join(command.to.split())
+    new = name.lower()
+    require(old in groups and name, "Check the source names.")
+    if command.merge:
+        require(new in groups and new != old, "Choose another existing source.")
+        name = groups[new][0]
+    else:
+        require(new == old or new not in groups, "Name already exists. Use Merge instead.")
+    for tag in groups[old][1]:
+        state[tag] = {**state[tag], "source": name}
+
+
 def classify(db, state, command: Command):
     key = command.key
     keys = command.keys or [key]
@@ -99,6 +134,7 @@ def classify(db, state, command: Command):
         .all()
     )
     require(len(entries) == len(keys), "Selection changed. Refresh and try again.")
+    groups = source_groups(state) if command.type in EARNED else {}
     for tx in entries:
         tag = "tx" + str(tx.id)
         info = dict(state.get(tag, {}))
@@ -111,8 +147,9 @@ def classify(db, state, command: Command):
         info["type"] = command.type
         if command.type not in EARNED:
             info.pop("source", None)
-        elif command.source is not None:
-            info["source"] = command.source.strip()
+        else:
+            source = info.get("source") if command.source is None else command.source
+            info["source"] = income_source(groups, command.type, source)
         state[tag] = info
 
 
@@ -238,7 +275,7 @@ def post(db, command: Command, background_tasks, state, parents, by_key):
         if command.parts:
             info["parts"] = command.parts
         if command.type in EARNED:
-            info["source"] = (command.source or "").strip()
+            info["source"] = income_source(source_groups(state), command.type, command.source)
         if command.type in INFLOWS:
             info["type"] = command.type
         state["tx" + str(tx.id)] = info

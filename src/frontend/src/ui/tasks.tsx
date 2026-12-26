@@ -674,8 +674,8 @@ export function newTask() {
 
 export function more() {
   open('More', <div className="moreList">
-    {[3, 6].map(i => <button key={i} className={i === page ? 'active' : ''} onClick={() => nav(i)}>
-      <I n={i === 3 ? 'arrow-left-right' : 'list-checks'} />
+    {[3, 8, 6].map(i => <button key={i} className={i === page ? 'active' : ''} onClick={() => nav(i)}>
+      <I n={i === 3 ? 'arrow-left-right' : i === 8 ? 'banknote' : 'list-checks'} />
       {pages[i]}
       <I n="chevron-right" />
     </button>)}

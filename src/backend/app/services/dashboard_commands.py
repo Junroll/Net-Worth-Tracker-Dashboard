@@ -56,7 +56,7 @@ def apply(db, command: Command, background_tasks: BackgroundTasks):
         tasks.save(db, command.draft, by_key, delete=command.op == "delete_task")
         return ""
     key = command.key
-    if command.op not in ("create", "classify", "delete", "task", "complete"):
+    if command.op not in ("create", "classify", "rename_source", "delete", "task", "complete"):
         require(key in by_key, "Account unavailable. Refresh the dashboard.")
     items = by_key.get(key, [])
     meta = dict(state.get(key, {}))
@@ -68,6 +68,8 @@ def apply(db, command: Command, background_tasks: BackgroundTasks):
         buckets.change(db, state, items, command)
     elif command.op == "link_payment":
         balance_events.link_payment(items, command)
+    elif command.op == "rename_source":
+        postings.rename_source(state, command)
     elif command.op == "classify":
         postings.classify(db, state, command)
     elif command.op == "delete":

@@ -16,6 +16,7 @@ class Command(BaseModel):
         "confirm",
         "transaction",
         "classify",
+        "rename_source",
         "link_payment",
         "delete",
         "delete_account",
@@ -29,6 +30,9 @@ class Command(BaseModel):
     key: str = ""
     keys: list[str] = Field(default_factory=list, max_length=500)
     source: str | None = Field(None, max_length=100)
+    from_source: str = Field("", alias="from", max_length=100)
+    to: str = Field("", max_length=100)
+    merge: bool = False
     other: str = ""
     name: str = Field("", max_length=100)
     type: str = ""

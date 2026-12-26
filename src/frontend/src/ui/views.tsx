@@ -767,7 +767,7 @@ function security() {
 }
 const activityIcons = {
   Paycheck: 'briefcase',
-  'Freelance / Contract': 'laptop',
+  'Freelance / Contract': 'laptop', 'Business income':'briefcase', 'Rental income':'house', Gift:'gift',
   'Other income': 'banknote',
   Deposit: 'arrow-down-left',
   Withdraw: 'arrow-up-right',

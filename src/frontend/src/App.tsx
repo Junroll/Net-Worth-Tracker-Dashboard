@@ -1,3 +1,4 @@
+import { Income } from './ui/Income'
 import { SupportButton } from './ui/Support'
 import { displayTour, startTour } from './ui/Tour'
 import { useActionUpdates } from './ui/actionUpdates'
@@ -81,7 +82,7 @@ function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transi
       </button>
       <nav>
         {[0, 1, 2].map(item)}
-        <div className="deskLinks">{item(3)}</div>
+        <div className="deskLinks">{[3,8].includes(page) ? <div className={'stNav incomeNav '+transition}>{item(3)}{item(8)}</div> : item(3)}</div>
         {[4,5].includes(page) ? (
           <div className={'stNav ' + transition}>
             {item(4)}
@@ -91,7 +92,7 @@ function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transi
           item(4)
         )}
         <div className="deskLinks">{item(6)}</div>
-        <button className={'mobileMore '+([3,6].includes(page)?'active':'')} aria-label="More" onClick={more}>
+        <button className={'mobileMore '+([3,6,8].includes(page)?'active':'')} aria-label="More" onClick={more}>
           <Icon name="ellipsis"/><span>More</span>
         </button>
       </nav>
@@ -143,7 +144,7 @@ let navigationVersion = 0
 export function mountNavigation(props: Navigation) {
   const old = document.querySelector('.stNav')
   const prior = old?.querySelector('.active')?.getAttribute('aria-label')
-  const transition = !old && props.page === 4 ? 'expand' : prior !== props.pages[props.page] ? 'slide' : ''
+  const transition = !old && [3,4].includes(props.page) ? 'expand' : prior !== props.pages[props.page] ? 'slide' : ''
   navigationVersion++
   flushSync(() => {
     sidebar.render(<Sidebar key={navigationVersion} {...props} transition={transition} />)
@@ -308,6 +309,7 @@ function Activity() {
           <small>Transactions across your portfolio</small>
         </div>
         <div className="row">
+          <button onClick={()=>nav(8)}><Icon name="banknote"/>Income</button>
           <button className="primary" onClick={() => trade()}>
             <Icon name="plus" />
             Transaction
@@ -433,7 +435,7 @@ function TasksPage() {
   return <Tasks />
 }
 
-const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap, TasksPage, Settings]
+const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap, TasksPage, Settings, Income]
 
 type Route = { page: number; ticker: string; selected: number; accent: string; date: string }
 function RateNotice() {
@@ -461,6 +463,6 @@ function Page({ page, ticker, selected, accent }: Route) {
 let pageVersion = 0
 export function mountPage(props: Route) {
   if (props.page === 3) prepareActivity()
-  flushSync(() => content.render(<Page key={props.page === 7 ? 'settings' : ++pageVersion} {...props} />))
+  flushSync(() => content.render(<Page key={props.page === 7 ? 'settings' : props.page === 8 ? 'income' : ++pageVersion} {...props} />))
   displayTour(props.page)
 }

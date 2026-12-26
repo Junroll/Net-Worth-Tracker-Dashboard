@@ -8,7 +8,7 @@ const stops = [
   {page:0,title:'Overview',text:'Start here for your net worth. As you add accounts, use the chart ranges to see how your balances change over time.'},
   {page:1,title:'Accounts',text:'Add cash, investments, assets and debts here. Open an account to review its balance and record a transaction.'},
   {page:2,title:'Investments',text:'Compare your holdings with what you paid. Select a ticker for its price history and your trades.'},
-  {page:3,title:'Activity',text:'Review transactions across accounts. Use the search and date filters to find a payment or check a transfer.',mobile:'Open More → Activity to find payments, deposits and transfers across accounts. Search by name or filter by date.'},
+  {page:3,title:'Activity',text:'Review transactions across accounts. Open Income to compare sources and see how your income changes over time.',mobile:'Open More → Activity to find payments, deposits and transfers across accounts. Choose Income under More to compare income sources.'},
   {page:4,title:'Goals',text:'Set a target and track progress manually or link an account. Opening Goals also reveals the connected stars icon for Constellations.'},
   {page:5,title:'Constellations',text:'Build a pathway from smaller milestones. For example, connect saving a down payment to buying a home. To return, open Goals first.'},
   {page:6,title:'Tasks',text:'Schedule reminders and repeating payments. The bell shows overdue tasks and those due in less than a week.',mobile:'Open More → Tasks for reminders and recurring payments. Upcoming and overdue tasks also appear under the bell.'},

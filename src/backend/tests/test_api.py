@@ -561,12 +561,25 @@ def test_income_sources_and_atomic_batch(api):
     for bad in (linked['key'],keys[0],'t999999','invalid'):
         write('classify',409,keys=keys+[bad],type='Other income')
     assert events()==before
-    write('classify',keys=keys,type='Freelance / Contract')
-    assert [e['source'] for e in events() if e['canClassify']]==['ACME','']
+    write('classify',409,keys=keys,type='Freelance / Contract')
+    assert events()==before
+    write('classify',keys=keys,type='Freelance / Contract',source=' acme ')
+    assert [e['source'] for e in events() if e['canClassify']]==['ACME','ACME']
     write('classify',keys=keys,type='Paycheck',source='Employer')
     assert sum(e['amount'] for e in events() if e['source']=='Employer')==750
     write('classify',key=keys[0],type='Other income',source='Client')
     assert events()[0]['source']=='Client'
+    change={'from':'Client','to':'Employer'}
+    write('rename_source',409,**change)
+    write('rename_source',merge=True,**change)
+    write('rename_source',**{'from':'Employer','to':' North   Studio '})
+    assert [e['source'] for e in events() if e['canClassify']]==['North Studio']*2
+    for kind in ('Rental income','Business income','Paycheck','Freelance / Contract'):
+        write('transaction',409,key=bank,type=kind,amount=10,source='   ')
+        write('classify',keys=keys,type=kind)
+        assert events()[0]['type']==kind
+    write('classify',keys=keys,type='Gift',source='')
+    assert events()[0]['source']==''
     write('classify',keys=keys,type='Deposit')
     assert all(not e['source'] for e in events())
     assert events()[0]['note']=='keep'
