@@ -161,6 +161,7 @@ def run(engine, action):
     from app.services.market_data import local_provider
 
     global status
+    from app.services import automatic, backups
 
     def report(message):
         global status
@@ -171,6 +172,7 @@ def run(engine, action):
             before = usage(engine)
             with Session(engine, autoflush=False) as db:
                 if action == "optimize":
+                    backups.checkpoint(engine, "optimize")
                     report("Removing redundant prices")
                     clean(db, datetime.now(UTC))
                     db.commit()
@@ -191,6 +193,8 @@ def run(engine, action):
                 report("Reclaiming unused space")
                 compact(engine)
             after = usage(engine)
+            if action == "verify" and automatic.manager:
+                automatic.manager.verified(bool(ok and not after["check"]["discrepancies"]))
             status = dict(
                 running=False,
                 finished=datetime.now(UTC).isoformat(),
@@ -214,6 +218,8 @@ def run(engine, action):
                     "INSERT OR REPLACE INTO maintenance_log VALUES(1,?)", (json.dumps(status),)
                 )
     except Exception as exc:
+        if action == "verify" and automatic.manager:
+            automatic.manager.verified(False)
         logging.exception("Local maintenance interrupted")
         status = dict(
             running=False,

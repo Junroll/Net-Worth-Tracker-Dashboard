@@ -95,14 +95,21 @@ def recovery_files(engine):
     return sorted(
         (
             p.name
-            for p in folder.glob("before-restore-*.sqlite")
+            for p in folder.glob("before-*.sqlite")
             if p.is_file() and not p.is_symlink()
         ),
         reverse=True,
     )
 
 
-def save_recovery(path, prefs, progress):
+def checkpoint(engine, reason):
+    from app.services import automatic
+
+    if automatic.manager and automatic.manager.prefs:
+        save_recovery(Path(engine.url.database), automatic.manager.prefs, lambda *_: None, reason)
+
+
+def save_recovery(path, prefs, progress, reason="restore"):
     from app.services.archive import space
 
     folder = recoveries(path)
@@ -111,7 +118,7 @@ def save_recovery(path, prefs, progress):
         raise ValueError("Invalid recovery directory")
     space(folder, path.stat().st_size)
     now = datetime.now(UTC)
-    target = folder / now.strftime("before-restore-%Y%m%d-%H%M%S-%f.sqlite")
+    target = folder / now.strftime(f"before-{reason}-%Y%m%d-%H%M%S-%f.sqlite")
     # Read through a second connection while the caller holds BEGIN IMMEDIATE.
     # Calling backup on the connection with an active write would deadlock.
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
@@ -189,6 +196,10 @@ def replace(engine, stage=None, prefs=None, progress=lambda *_: None, cancelled=
                     raise ValueError("Restore violates account links")
                 if stage:
                     progress("Finishing restore", 99)
+                from app.services import automatic
+
+                if automatic.manager:
+                    automatic.manager.reset(bool(stage))
         except Exception:
             if recovery and cancelled():
                 Path(recovery).unlink(missing_ok=True)

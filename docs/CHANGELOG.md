@@ -13,6 +13,24 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.7.0] - 2026-12-26
+
+### Added
+
+- Opt-in automatic desktop backups with configurable frequency, retention, password protection, change detection, history, restore and deletion. Preserve earlier histories across restore and data reset.
+- Native Intel Mac builds alongside Apple Silicon builds, with separate DMGs and architecture checks.
+- Local recovery copies before account deletion and optimization.
+
+### Fixed
+
+- Replace transaction fields, bucket controls and listeners together when changing transaction type.
+- Restore desktop Save As with a suggested filename and remembered directory.
+- Dismiss an open panel with Escape before leaving fullscreen.
+
+### Changed
+
+- Show dated totals and aligned breakdowns on Activity charts, use News for goal card titles and remove the date from the footer.
+
 ## [3.6.2] - 2026-12-22
 
 ### Changed

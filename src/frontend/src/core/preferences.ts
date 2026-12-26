@@ -34,6 +34,7 @@ export function savePreferences(value: DisplaySettings) {
   if (!validPreferences(value)) throw new Error('Invalid settings')
   localStorage.setItem(preferenceKey, JSON.stringify(value))
   display = { ...value }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('lumen-preferences'))
 }
 
 const regionalLocales = [undefined, 'en-US', 'de-DE', 'en-IN', 'fr-FR']

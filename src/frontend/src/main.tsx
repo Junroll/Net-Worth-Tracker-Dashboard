@@ -8,6 +8,7 @@ import './styles/goals.css'
 import './styles/constellations.css'
 import './styles/tasks.css'
 import { needsSetup, rememberSetup } from './core/setup'
+import { monitorBackups } from './ui/Automatic'
 import { startTour } from './ui/Tour'
 import { runSetup } from './ui/Onboarding'
 import { create, setupQuickMenu } from './ui/forms'
@@ -70,4 +71,32 @@ async function launch() {
     })
   }
 }
+if (isTauri()) monitorBackups()
 void launch()
+
+// Let focused pickers consume Escape before asking the active dialog to close.
+function openPanel() {
+  const focused = document.activeElement?.closest<HTMLDialogElement>('dialog[open]')
+  if (focused) return focused
+  const panels = document.querySelectorAll<HTMLDialogElement>('dialog[open]')
+  return panels[panels.length - 1]
+}
+window.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.defaultPrevented) return
+  const panel = openPanel()
+  if (!panel) return
+  event.preventDefault()
+  if (event.repeat) return
+  const menu = CSS.supports('selector(:popover-open)') && panel.querySelector<HTMLElement>(':popover-open')
+  if (menu) return menu.hidePopover()
+  if (panel.dispatchEvent(new Event('cancel', {cancelable:true}))) panel.close()
+})
+if (isTauri() && /Mac/.test(navigator.platform)) {
+  window.addEventListener('lumen-escape', () => {
+    const target = document.activeElement || document
+    target.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))
+  })
+  const sync = () => void invoke('panel_open',{open:!!openPanel()})
+  new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['open'],subtree:true})
+  sync()
+}

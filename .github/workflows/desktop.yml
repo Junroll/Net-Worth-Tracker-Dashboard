@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        os: [ubuntu-24.04, macos-26, macos-26-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 50
     defaults:
@@ -40,6 +40,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth
       - run: rustup default stable
+      - name: Verify native Mac toolchain
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          arch=arm64
+          if [[ "${{ matrix.os }}" == *-intel ]]; then arch=x86_64; fi
+          test "$(uname -m)" = "$arch"
+          test "$(uv run --project ../backend --locked python -c 'import platform; print(platform.machine())')" = "$arch"
+          test "$(node -p "process.arch === 'x64' ? 'x86_64' : process.arch")" = "$arch"
       - run: npm ci
       - run: npm test
       - run: uv run --locked python -m pytest -W error

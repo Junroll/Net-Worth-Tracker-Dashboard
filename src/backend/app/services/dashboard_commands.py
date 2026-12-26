@@ -11,6 +11,7 @@ from app.models.scheduled_task import RecurrenceType, ScheduledTask
 from app.schemas.dashboard import Command
 from app.services import (
     accounts,
+    backups,
     balance_events,
     buckets,
     constellations,
@@ -44,7 +45,7 @@ def change_map(db, command: constellations.MapCommand):
 
 
 def apply(db, command: Command, background_tasks: BackgroundTasks):
-    if command.op in ("save_task", "delete_task"):
+    if command.op in ("save_task", "delete_task", "delete_account"):
         # Serialize before reading account links, revisions and template presets.
         reserve_write(db)
     ensure_owner(db)
@@ -74,6 +75,7 @@ def apply(db, command: Command, background_tasks: BackgroundTasks):
     elif command.op == "delete_account":
         goal_tracking.guard_removal(db, CURRENT_USER_ID, by_key, key)
         tasks.guard_removal(db, key)
+        backups.checkpoint(db.get_bind(), "account-delete")
         accounts.erase_account(db, state, key, items, parents.get(key))
     elif command.op == "task":
         db.add(

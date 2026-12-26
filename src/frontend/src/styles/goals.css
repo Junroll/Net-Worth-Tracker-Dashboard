@@ -8,6 +8,7 @@
 .gCard>.between>svg{width:18px;color:var(--mute);flex:none}
 .gIdentity{display:flex;align-items:center;gap:14px;overflow-wrap:anywhere}
 .gIdentity b{font-size:1.06rem;font-weight:540}
+.gCard .gIdentity b{font:440 1.38rem/1.2 News,Georgia,serif;letter-spacing:-.025em}
 .gIdentity small{display:block;margin-top:5px}
 .gNumbers{margin-top:28px;flex-wrap:wrap;gap:6px}
 .gNumbers strong{font:440 clamp(1.85rem,3vw,2.7rem) News,Georgia,serif;letter-spacing:-.04em;margin-right:5px}

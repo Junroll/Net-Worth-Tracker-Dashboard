@@ -62,3 +62,46 @@ pub fn close_backup(selection: tauri::State<'_, Mutex<Selection>>, id: u64) {
         }
     }
 }
+
+// Paths are supplied only by native dialogs. Strip any path sent by the webview.
+pub async fn destination(app: &tauri::AppHandle, message: &mut serde_json::Value) -> Result<bool, String> {
+    use tauri::Manager;
+    let target = message["path"].as_str().unwrap_or_default().to_owned();
+    let Some(object) = message.as_object_mut() else { return Err("Invalid request".into()) };
+    object.remove("destination");
+    let save = target == "/api/dashboard/download" && message["payload"]["offset"].as_u64() == Some(0);
+    let folder = target == "/desktop/automatic" && message["payload"]["action"] == "folder";
+    if !save && !folder { return Ok(true); }
+
+    let last = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("export-directory");
+    let mut dialog = rfd::AsyncFileDialog::new();
+    if let Ok(dir) = std::fs::read_to_string(&last) {
+        if std::path::Path::new(&dir).is_dir() { dialog = dialog.set_directory(dir); }
+    }
+    let chosen = if save {
+        let name = message["payload"]["suggestion"].as_str()
+            .filter(|s| s.len() <= 80 && s.ends_with(".lumen") &&
+                s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)))
+            .unwrap_or("Lumen.lumen");
+        dialog.set_title("Save Lumen backup").set_file_name(name)
+            .add_filter("Lumen backup", &["lumen"]).save_file().await
+    } else {
+        dialog.set_title("Automatic backup folder").pick_folder().await
+    };
+    let Some(file) = chosen else { return Ok(false) };
+    let mut path = file.path().to_owned();
+    if save {
+        if path.extension().is_none() {
+            path.set_extension("lumen");
+            if path.exists() { return Err("Choose the existing .lumen file to confirm replacement.".into()); }
+        }
+        if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lumen")) {
+            return Err("Use a .lumen filename.".into());
+        }
+        if let Some(dir) = path.parent().and_then(|p| p.to_str()) {
+            let _ = std::fs::write(last, dir);
+        }
+    }
+    message["destination"] = serde_json::Value::from(path.to_str().ok_or("Unsupported folder name")?);
+    Ok(true)
+}

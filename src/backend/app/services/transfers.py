@@ -188,15 +188,19 @@ def reserve_download(folder):
     return fd, Path(name)
 
 
-def desktop_save(payload):
-    # Only the private native pipe can write to the user's Downloads directory.
+def desktop_save(payload, destination=None):
+    # The path comes from the native dialog outside the untrusted payload.
     with lock:
         job = jobs.get(payload["token"])
         if not job or job.state["phase"] != "download" or payload["offset"] != job.written:
             raise ValueError("Invalid download")
-        folder = Path.home() / "Downloads"
-        folder.mkdir(exist_ok=True)
         if not job.output:
+            job.destination = Path(destination) if destination else None
+            if job.destination and job.destination.suffix.lower() != ".lumen":
+                raise ValueError("Invalid extension")
+            folder = job.destination.parent if job.destination else Path.home() / "Downloads"
+            if not job.destination:
+                folder.mkdir(exist_ok=True)
             archive.space(folder, job.state["size"])
             fd, name = tempfile.mkstemp(prefix=".lumen-", suffix=".part", dir=folder)
             os.close(fd)
@@ -210,12 +214,15 @@ def desktop_save(payload):
                 out.flush()
                 os.fsync(out.fileno())
         if payload["last"]:
-            fd, target = reserve_download(folder)
-            os.close(fd)
+            target = job.destination
+            if target is None:
+                fd, target = reserve_download(job.output.parent)
+                os.close(fd)
             try:
                 os.replace(job.output, target)
             except OSError:
-                target.unlink(missing_ok=True)
+                if not job.destination:
+                    target.unlink(missing_ok=True)
                 raise
             job.output = None
             return {"name": target.name}

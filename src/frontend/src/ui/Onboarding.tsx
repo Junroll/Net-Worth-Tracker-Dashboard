@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { ArrowLeft, ArrowRight, ArchiveRestore, Check, FolderOpen, Wallet, ShieldCheck } from 'lucide-react'
 import { defaults, choices, currencyText, regionalDate, savePreferences } from '../core/preferences'
 import { currencyName } from '../core/fx'
+import { Automatic } from './Automatic'
 import { isTauri } from '@tauri-apps/api/core'
 import { chooseBackup } from './nativeBackup'
 import { protectedFile, checkBackupFile, type BackupFile } from '../core/backup'
@@ -87,6 +88,7 @@ function Setup({finish}:{finish:Finish}) {
         </>}
         {step===2&&<>
           <p>Start with a checking account, savings account or investment. Enter a balance manually to see your first net worth total.</p>
+          {isTauri()&&<Automatic/>}
           <button className="setupPrimary" onClick={()=>done(true)}><Wallet/> Add account</button>
           <button className="setupSecondary" onClick={()=>done()}>Go to Overview <ArrowRight/></button>
           <button className="setupTour" onClick={()=>done('tour')}>Take a tour of Lumen <ArrowRight/></button>

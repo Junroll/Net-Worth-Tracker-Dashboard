@@ -200,10 +200,10 @@ function activityPlot(s, i) {
         <button
           aria-label={activityDescription(s, p)}
           onFocus={(event) => {
-            showPoint(event.currentTarget)
+            showPoint(event.currentTarget, s, p)
           }}
           onPointerEnter={(event) => {
-            showPoint(event.currentTarget)
+            showPoint(event.currentTarget, s, p)
           }}
           onClick={() => {
             drillActivity(i, j)
@@ -248,10 +248,22 @@ function activityPlot(s, i) {
     </>
   )
 }
-function showPoint(button) {
+function showPoint(button, series, point) {
   const tip = button.parentElement.lastElementChild
-  tip.textContent = button.getAttribute('aria-label')
+  const parts = [...point.parts].sort((a,b) => b[1]-a[1])
+  const rows = parts.length > 5 ? [...parts.slice(0,4),
+    ['Other (' + (parts.length-4) + ')', parts.slice(4).reduce((n,x)=>n+x[1],0)]] : parts
+  mountContent(tip, <>
+    <small>{fmt(point.first)}{point.first !== point.last && ' – ' + fmt(point.last)}</small>
+    <div><span>{series.name}</span><strong>{usd(point.cents/100)}</strong></div>
+    {rows.map(([name,cents],index)=><div key={index}>
+      <span><i style={{background:name==='Interest'?'#62dfbf':name==='Dividend'?'#b4a1ff':series.color}}/>{name}</span>
+      <b>{usd(cents/100)}</b>
+    </div>)}
+  </>)
   tip.hidden = false
+  tip.style.bottom = button.getBoundingClientRect().top < tip.offsetHeight + 12 ? 'auto' : '95%'
+  tip.style.top = tip.style.bottom === 'auto' ? '95%' : 'auto'
   const width = button.parentElement.clientWidth
   tip.style.left =
     Math.max(

@@ -15,6 +15,16 @@ import httpx
 async def dispatch(client, message):
     target = message["path"]
     url = urlsplit(target)
+    if target == "/desktop/automatic":
+        from app.services import automatic
+
+        try:
+            state = automatic.manager.command(message["payload"], message.get("destination"))
+            return {"status": 200, "body": json.dumps(state)}
+        except ValueError as exc:
+            return {"status": 400, "body": json.dumps({"detail": str(exc)})}
+        except OSError:
+            return {"status": 409, "body": '{"detail":"Check folder access and disk space."}'}
     if target == "/api/dashboard/download":
         # Native WebViews have inconsistent blob download support. Use a fixed destination.
         import base64
@@ -25,7 +35,12 @@ async def dispatch(client, message):
 
         try:
             if "token" in message["payload"]:
-                return {"status": 200, "body": json.dumps(desktop_save(message["payload"]))}
+                return {
+                    "status": 200,
+                    "body": json.dumps(
+                        desktop_save(message["payload"], message.get("destination"))
+                    ),
+                }
             folder = Path.home() / "Downloads"
             folder.mkdir(exist_ok=True)
             data = base64.b64decode(message["payload"]["file"], validate=True)
@@ -38,7 +53,7 @@ async def dispatch(client, message):
                 raise
             return {"status": 200, "body": json.dumps({"name": file.name})}
         except (OSError, ValueError, KeyError):
-            return {"status": 400, "body": '{"detail":"Could not save to Downloads."}'}
+            return {"status": 400, "body": '{"detail":"Could not save the backup."}'}
     if (
         url.scheme
         or url.netloc
@@ -77,7 +92,24 @@ async def main():
     migrate(Path.cwd())
     os.environ["LUMEN_DESKTOP"] = "1"
 
+    from app.database import engine
     from app.main import app, startup_refresh
+    from app.services import automatic
+
+    automatic.manager = automatic.Automatic(engine)
+    stopped = threading.Event()
+
+    def refresh_then_schedule(currency):
+        try:
+            startup_refresh(currency)
+        finally:
+            automatic.manager.ready = True
+            while not stopped.is_set():
+                try:
+                    automatic.manager.command({"action": "tick"})
+                except Exception:
+                    print("Automatic backup unavailable", file=sys.stderr)
+                stopped.wait(60)
 
     mark("imports")
     app.state.desktop = True
@@ -107,9 +139,10 @@ async def main():
                     currency = str(message.get("startupCurrency", "USD"))
                     if not re.fullmatch("[A-Z]{3}", currency):
                         currency = "USD"
-                    refresh = threading.Timer(0.3, startup_refresh, args=(currency,))
+                    refresh = threading.Timer(0.3, refresh_then_schedule, args=(currency,))
                     refresh.daemon = True
                     refresh.start()
+            stopped.set()
             if refresh:
                 refresh.cancel()
 

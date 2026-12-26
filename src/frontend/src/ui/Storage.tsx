@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BackupTransfer, type Progress } from './backupTransfer'
 import { localRequest } from '../core/transport'
 import { defaults, savePreferences, regionalDate } from '../core/preferences'
+import { Automatic } from './Automatic'
 import { isTauri } from '@tauri-apps/api/core'
 import { chooseBackup } from './nativeBackup'
 import { protectedFile, checkBackupFile, type BackupFile } from '../core/backup'
@@ -188,6 +189,9 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
           <div className="prefRow"><span>Export data<small>Standard export or complete offline backup.</small></span>{button('export','Export')}</div>
           <div className="prefRow"><span>Restore backup<small>Preview a .lumen file before replacing your data.</small></span>{button('restore','Import')}</div>
         </div>
+        {isTauri()&&<Automatic disabled={pending||job?.running||dirty} restore={file=>{
+          launch('restore');void selectBackup(async()=>file)
+        }}/>}
         {dirty&&<small>Save or discard your preference changes to use these controls.</small>}
         {message&&<div className="storageNotice" role="status">{message}</div>}
       </div>
@@ -225,7 +229,7 @@ export function Storage({children,dirty}:{children:ReactNode,dirty:boolean}) {
           setRecovery(e.target.value);setFile(undefined);setLocked(false);setPassword('');setError('')
         }}>
           <option value="">A .lumen file</option>
-          {stats.recoveries.map((item:string)=><option key={item} value={item}>{'Local copy · '+item.slice(15,25)+' '+item.slice(26,32).replace(/(..)(..)(..)/,'$1:$2:$3')+' UTC'}</option>)}
+          {stats.recoveries.map((item:string)=><option key={item} value={item}>{item.replace(/^before-(.+)-(....)(..)(..)-(..)(..)(..)-.*$/, 'Before $1 · $2-$3-$4 $5:$6:$7 UTC')}</option>)}
         </select></label>}
         {!recovery&&<label>Choose backup
           {isTauri()?<button type="button" className="storageButton" disabled={pending}

@@ -446,14 +446,14 @@ function RateNotice() {
   return <div role="status" className="fxNotice">Exchange rates · {warnings.join(' · ')}. Missing values appear as —.
     <button onClick={() => nav(7)}>Review rates</button></div>
 }
-function Page({ page, ticker, selected, accent, date }: Route) {
+function Page({ page, ticker, selected, accent }: Route) {
   const Screen = routes[page]
   const style = { '--accent': accent } as CSSProperties
   return (
     <main style={style}>
       {page !== 7 && <RateNotice/>}
       {ticker || selected >= 0 ? ticker ? security() : details() : <Screen />}
-      {page !== 7 && <footer>Lumen &nbsp; · &nbsp; {date} &nbsp; · &nbsp; <SupportButton where="footer"/></footer>}
+      {page !== 7 && <footer>Lumen &nbsp; · &nbsp; <SupportButton where="footer"/></footer>}
     </main>
   )
 }

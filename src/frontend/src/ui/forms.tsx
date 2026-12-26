@@ -402,7 +402,7 @@ function trade(id = -1, kind = '', sym = '', cashOnly = false, market = '') {
         ) : (
           pick('Transaction', 'type', listNames(types(a)), kind)
         )}
-        <div id="specific"></div>
+        <div id="transactionFields" style={{display:"contents"}}></div>
       </>,
     )
     field('type').onchange = fields
@@ -439,8 +439,11 @@ function trade(id = -1, kind = '', sym = '', cashOnly = false, market = '') {
       modal.querySelector('.end button').textContent = sides
         ? 'Record ' + t.toLowerCase()
         : 'Save transaction'
+      // Replace the whole host, including imperative bucket controls and listeners.
+      const priorSymbol = field('symbol')?.value.toUpperCase()
+      mountContent($('#transactionFields'), <div id="specific" />)
       if (a.type === 'Credit card' && ['Statement', 'Payment'].includes(t)) return cardFields(a, t, funding)
-      const previous = field('symbol')?.value.toUpperCase()
+      const previous = priorSymbol
       let initial =
         sym ||
         (previous && (!sell || b.rows.some((h) => h.s === previous)) ? previous : sell ? b.rows[0]?.s : '') ||
@@ -515,6 +518,7 @@ function trade(id = -1, kind = '', sym = '', cashOnly = false, market = '') {
                 },
               )
             : ''}
+          {((cashOnly && t === 'Deposit') || earnedTypes.includes(t)) && sourceInput()}
           {input('Note (optional)', 'note', '', 'text', {
             maxLength: 70,
             placeholder: 'Add a description',
@@ -522,7 +526,6 @@ function trade(id = -1, kind = '', sym = '', cashOnly = false, market = '') {
         </>,
       )
       if (field('income') || earnedTypes.includes(t)) {
-        insertContent(field('note').closest('label'), 'beforebegin', sourceInput())
         syncSource(field('income') || field('type'))
       }
       if (t === 'Transfer') {

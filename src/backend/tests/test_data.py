@@ -1,3 +1,4 @@
+import base64
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -328,3 +329,108 @@ def test_transfer_streaming_and_cleanup(engine, monkeypatch, tmp_path):
     monkeypatch.setattr(archive.shutil, "disk_usage", lambda _: type("Usage", (), {"free": 0}))
     with pytest.raises(archive.BackupError, match="disk space"):
         call("export")
+
+
+def scheduled(engine, tmp_path):
+    from app.services.automatic import Automatic
+
+    auto = Automatic(engine)
+    auto.command({"action": "folder"}, tmp_path)
+    auto.command(
+        dict(
+            action="configure",
+            enabled=True,
+            hours=24,
+            keep=1,
+            complete=False,
+            preferences={"currency": "USD"},
+            useSelection=True,
+        )
+    )
+    assert not auto.status()["history"]  # Startup refresh hasn't finished.
+    return auto
+
+
+def test_rotation_preserves_manual_and_previous_ledgers(engine, tmp_path, monkeypatch):
+    from app.services import automatic
+
+    auto = scheduled(engine, tmp_path)
+    monkeypatch.setattr(automatic, "manager", auto)
+    manual = tmp_path / "My backup.lumen"
+    manual.write_bytes(b"manual")
+    auto.snapshot(False)
+    first = tmp_path / auto.status()["history"][0]["name"]
+    auto.snapshot(False)
+    assert first.exists() and len(auto.status()["history"]) == 1
+    with engine.begin() as conn:
+        conn.exec_driver_sql("UPDATE accounts SET name='Updated'")
+    auto.snapshot(False)
+    saved = tmp_path / auto.status()["history"][0]["name"]
+    assert saved.exists() and not first.exists()
+    auto.verified(False)
+    assert not auto.command({"action": "now"})["running"]
+    auto.verified(True)
+    assert not auto.status()["paused"]
+    with backups.staged(base64.b64encode(saved.read_bytes())) as (stage, _):
+        backups.replace(engine, stage, {})
+    assert auto.status()["history"][0]["previous"]
+    auto.snapshot(False)
+    assert saved.exists() and len(auto.status()["history"]) == 2
+    backups.replace(engine)
+    assert not automatic.Automatic(engine).status()["enabled"]
+    assert saved.exists() and manual.read_bytes() == b"manual"
+
+
+def test_missing_vault_and_failed_publish_preserve_previous(engine, tmp_path, monkeypatch):
+    from app.services import automatic
+
+    auto = scheduled(engine, tmp_path)
+    auto.snapshot(False)
+    old = auto.status()["history"]
+    auto.commit(secret="unavailable")
+
+    class Locked:
+        def get_password(self, *_):
+            return None
+
+    monkeypatch.setattr(automatic, "vault", Locked)
+    with pytest.raises(ValueError, match="credential"):
+        auto.snapshot(True)
+    auto.commit(secret="")
+    monkeypatch.setattr(automatic, "publish", lambda *a: (_ for _ in ()).throw(OSError()))
+    with pytest.raises(OSError):
+        auto.snapshot(True)
+    assert auto.status()["history"] == old
+    assert (tmp_path / old[0]["name"]).is_file()
+
+
+def test_encrypted_automatic_frames(tmp_path):
+    import hashlib
+
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    from app.services.automatic import CHUNK, publish
+
+    plain = tmp_path / "source"
+    plain.write_bytes(os.urandom(CHUNK + 23))
+    output = tmp_path / "protected.lumen"
+    publish(plain, output, "passphrase")
+    data = output.read_bytes()
+    assert data[:8] == b"LUMEN02!"
+    key = hashlib.pbkdf2_hmac("sha256", b"passphrase", data[8:24], 600000, 32)
+    cipher = AESGCM(key)
+    chunks = [data[32 : 48 + CHUNK], data[48 + CHUNK :]]
+    result = b"".join(
+        cipher.decrypt(data[24:32] + i.to_bytes(4, "big"), chunk, data[:32] + bytes([i]))
+        for i, chunk in enumerate(chunks)
+    )
+    assert result == plain.read_bytes()
+
+
+def test_safety_copies(engine, tmp_path, monkeypatch):
+    from app.services import automatic
+
+    monkeypatch.setattr(automatic, "manager", scheduled(engine, tmp_path))
+    for reason in ("account-delete", "optimize"):
+        backups.checkpoint(engine, reason)
+    assert len(backups.recovery_files(engine)) == 2

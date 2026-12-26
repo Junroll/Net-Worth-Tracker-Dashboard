@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backup;
+mod escape;
 use serde_json::Value;
 use std::{
     io::{BufRead, BufReader, Write},
@@ -40,7 +41,10 @@ impl Drop for Ledger {
 type Local = Arc<Mutex<Ledger>>;
 
 #[tauri::command]
-async fn dashboard(state: tauri::State<'_, Local>, message: Value) -> Result<Value, String> {
+async fn dashboard(app: tauri::AppHandle, state: tauri::State<'_, Local>, mut message: Value) -> Result<Value, String> {
+    if !backup::destination(&app, &mut message).await? {
+        return Ok(serde_json::json!({"status":200,"body":r#"{"cancelled":true}"#}));
+    }
     let local = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || {
         local.lock().map_err(|_| "Local ledger unavailable".to_string())?.request(message)
@@ -130,10 +134,12 @@ fn main() {
                     observer.observe(document, {childList:true, subtree:true});
                 "#);
             }
-            window.build()?;
+            let _webview = window.build()?;
+            #[cfg(target_os = "macos")]
+            escape::install(_webview);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![dashboard, dashboard_ready, open_support_checkout, backup::choose_backup, backup::read_backup, backup::close_backup])
+        .invoke_handler(tauri::generate_handler![escape::panel_open, dashboard, dashboard_ready, open_support_checkout, backup::choose_backup, backup::read_backup, backup::close_backup])
         .run(tauri::generate_context!())
         .expect("Could not start Lumen");
 }

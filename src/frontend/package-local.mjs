@@ -22,7 +22,7 @@ try {
     'run', '--locked', '--with', 'pyinstaller==6.22.3', 'python', '-m', 'PyInstaller',
     '--noconfirm', '--onedir', '--exclude-module', 'pytest', '--name', name, '--collect-all', 'curl_cffi',
     '--collect-data', 'yfinance', '--copy-metadata', 'yfinance', '--collect-data', 'pytz',
-    '--copy-metadata', 'apscheduler',
+    '--copy-metadata', 'apscheduler', '--collect-all', 'keyring',
     ...(process.platform === 'win32' ? ['--collect-data', 'tzdata'] : []),
     '--workpath', join(temp, 'work'), '--specpath', join(temp, 'spec'),
     '--distpath', dist, 'desktop.py'

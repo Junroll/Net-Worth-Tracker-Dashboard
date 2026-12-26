@@ -72,10 +72,12 @@ export class BackupTransfer {
         this.report({label:password?'Encrypting and saving':'Saving backup',percent:80+Math.floor(offset/size*19)})
         if(sink)await sink.write(data)
         else{
-          const res=await localRequest('/api/dashboard/download',{token:this.token,offset:written,file:encode(data),last})
-          if(!res.ok)throw Error('Could not save to Downloads. Check disk space and permissions.')
+          const res=await localRequest('/api/dashboard/download',{token:this.token,offset:written,file:encode(data),last,suggestion:'Lumen-'+new Date().toISOString().slice(0,19).replaceAll(':','-')+'.lumen'})
+          if(!res.ok)throw Error('Could not save the backup. Check disk space and permissions.')
+          const reply=await res.json()
+          if(reply.cancelled){this.cancelled=true;this.check()}
           written+=data.length
-          if(last)return 'Saved '+(await res.json()).name+' in Downloads.'
+          if(last)return 'Saved '+reply.name+'.'
         }
       }
       await sink!.close()
