@@ -85,6 +85,7 @@ A failed verification or corrected balances pause automatic replacement. Review 
 
 ## Further reading
 
-- [Architecture and roadmap](ARCHITECTURE.md)
+- [Current architecture](ARCHITECTURE.md)
+- [3.12–4.1 migration roadmap](ROADMAP.md)
 - [Regression checks](TESTING.md)
 - [Changes](CHANGELOG.md)
