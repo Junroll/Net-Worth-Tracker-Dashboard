@@ -40,8 +40,9 @@ pub async fn install_update(
     app: AppHandle, state: tauri::State<'_, Local>, version: String,
 ) -> Result<(), String> {
     // Never accept a URL, signature or package from the webview.
-    let item = latest(&app).await?.filter(|u| u.version == version)
+    let mut item = latest(&app).await?.filter(|u| u.version == version)
         .ok_or_else(|| "changed".to_string())?;
+    item.timeout = Some(Duration::from_secs(300));
     let bytes = item.download(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
     let local = Arc::clone(state.inner());
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
@@ -49,10 +50,17 @@ pub async fn install_update(
         // locks before replacing the app. Download already checked the signature.
         let mut ledger = local.lock().map_err(|_| "Ledger unavailable".to_string())?;
         drop(ledger.child.stdin.take());
-        if ledger.child.wait().is_err() || item.install(bytes).is_err() {
-            // A cancelled installer must not leave the UI attached to a dead child.
+        if ledger.child.wait().is_err() {
             app.restart();
         }
+        if item.install(bytes).is_err() {
+            // Restore the ledger connection if authorization was denied or installation failed.
+            let Ok(mut child) = ledger.command.spawn() else { app.restart() };
+            ledger.replies = std::io::BufReader::new(child.stdout.take().expect("piped output"));
+            ledger.child = child;
+            return Err("install".into());
+        }
+        drop(ledger);
         app.restart();
     }).await.map_err(|e| e.to_string())??;
     Ok(())

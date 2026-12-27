@@ -32,6 +32,10 @@ export function updateStore(check: () => Promise<Release | null>, install: (vers
       try {
         await install(release.version)
       } catch (error) {
+        if (error === 'install') {
+          set({ release, message: 'Installation failed or was cancelled. Check permissions and try again.' })
+          return
+        }
         set(error === 'changed'
           ? { message: 'The release changed. Check again before installing.' }
           : { release, message: 'Update failed. Check your connection and try again.' })

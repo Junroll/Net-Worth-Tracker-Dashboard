@@ -25,19 +25,24 @@ export function UpdateSettings() {
   </div>
 }
 
+// The header is remounted on every navigation. Keep one clock for this webview.
+let monitoring = false
+function monitor() {
+  if (monitoring || !isTauri()) return
+  monitoring = true
+  void updates.check()
+  window.setInterval(() => {
+    if (!document.querySelector('#reviewUpdate[open]')) void updates.check()
+  }, 86400000)
+}
+
 export function UpdateNotice() {
   const { release, busy, message } = useUpdates()
   const planner = usePlannerStatus()
   const dialog = useRef<HTMLDialogElement>(null)
   const [dirty, setDirty] = useState(false)
   const installing = busy === 'installing'
-  useEffect(() => {
-    if (!isTauri()) return
-    const check = () => { if (!dialog.current?.open) void updates.check() }
-    check()
-    const timer = window.setInterval(check, 86400000)
-    return () => window.clearInterval(timer)
-  }, [])
+  useEffect(monitor, [])
   if (!release) return null
   return <>
     <button className="line updateNotice" disabled={!!busy} onClick={review}>

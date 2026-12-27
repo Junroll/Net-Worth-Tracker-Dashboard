@@ -12,6 +12,7 @@ use std::{
 use tauri::Manager;
 
 struct Ledger {
+    command: Command,
     child: Child,
     replies: BufReader<ChildStdout>,
 }
@@ -118,10 +119,10 @@ fn main() {
                 use std::os::windows::process::CommandExt;
                 command.creation_flags(0x08000000);
             }
-            let mut child = command.current_dir(data)
-                .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+            command.current_dir(data).stdin(Stdio::piped()).stdout(Stdio::piped());
+            let mut child = command.spawn()?;
             let replies = BufReader::new(child.stdout.take().expect("piped output"));
-            app.manage(Arc::new(Mutex::new(Ledger { child, replies })));
+            app.manage(Arc::new(Mutex::new(Ledger { command, child, replies })));
             // Overlap ledger initialization with native WebView startup.
             app.manage(WindowStart(app.state::<std::time::Instant>().elapsed().as_millis()));
             let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &app.config().app.windows[0])?;

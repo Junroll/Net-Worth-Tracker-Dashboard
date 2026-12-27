@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "updates:setup": "node setup-updates.mjs",
+    "updates:sign": "node release.mjs publish",
     "desktop:build": "node desktop-build.mjs",
     "desktop:prepare": "tauri icon src-tauri/lumen.svg && node package-local.mjs"
   },
