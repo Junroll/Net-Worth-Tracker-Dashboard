@@ -1,9 +1,10 @@
+import { EmptyTab } from './EmptyTab'
 import { useState } from 'react'
-import { A, db, converted, fmt, reporting as money, earnedTypes } from '../core/model'
+import { A, db, live, cash, converted, fmt, reporting as money, earnedTypes } from '../core/model'
 import { sources } from '../core/income'
 import { showPoint, activityWindow, activityBuckets, monthIndex } from './activity'
 import { historyPagination, timeframeTabs, openHistoryDates } from './history'
-import { drawer, trade } from './forms'
+import { create, drawer, trade } from './forms'
 import { commit } from './api'
 import { Icon } from './Icon'
 import '../styles/income.css'
@@ -68,6 +69,13 @@ export function Income(){
     const amount=converted(account,e.amount,e.date)
     return [{...e,index,source,account:account.name,value:Number.isFinite(amount)?amount:0,missing:!Number.isFinite(amount)}]
   }).sort((a,b)=>b.date.localeCompare(a.date)||b.index-a.index)
+  if(!rows.length)return live().some(cash)
+    ? <EmptyTab icon="banknote" title="Record your first income"
+        description="Record a paycheck or classify a deposit in Activity to see it here."
+        label="Record income" action={()=>trade(-1,'Paycheck')}/>
+    : <EmptyTab icon="banknote" title="Start tracking income"
+        description="Add a cash account to record paychecks and other income."
+        label="Add account" action={()=>create()}/>
   const period=activityWindow(range,undefined,custom,rows)
   const current=rows.filter(e=>e.date>=period.start && e.date<=period.end)
   const prior=rows.filter(e=>period.prior && e.date>=period.prior && e.date<=period.until)
@@ -124,8 +132,8 @@ export function Income(){
     </div>
     <div id="historyDates" popover="auto" role="dialog" aria-label="Custom date range"></div>
     {missing&&<p role="status">Totals exclude transactions with unavailable exchange rates.</p>}
-    {!current.length ? <section className="incCard incEmpty"><Icon name="banknote"/><h2>{rows.length?'No income in this period':'Record your first income'}</h2>
-      {rows.length?<button className="sub" onClick={()=>{setRange('All');clear()}}>View all dates</button>:<p>Record a paycheck or classify a deposit in Activity to see it here.</p>}</section> :
+    {!current.length ? <section className="incEmpty"><Icon name="banknote"/><h2>No income in this period</h2>
+      <button className="sub" onClick={()=>{setRange('All');clear()}}>View all dates</button></section> :
     <>
       <div className="incGrid">
         <section className="incCard incTrend">

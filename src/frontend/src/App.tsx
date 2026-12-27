@@ -1,3 +1,4 @@
+import { EmptyTab } from './ui/EmptyTab'
 import { IncomeSchedules } from './ui/IncomeSchedules'
 import { Income } from './ui/Income'
 import { SupportButton } from './ui/Support'
@@ -177,16 +178,6 @@ function Upcoming() {
   return upcoming()
 }
 
-function EmptyTab({icon,title,description,label,action,children}:{
-  icon:string; title:string; description:string; label:string; action:()=>void; children?:React.ReactNode
-}){
-  return <section className="setupEmpty">
-    <Icon name={icon}/><h2>{title}</h2>
-    <p>{description}</p>
-    <button className="primary" onClick={action}><Icon name="plus"/>{label}</button>
-    {children}
-  </section>
-}
 function Overview() {
   if(!A.length && !db.events.length)return <EmptyTab icon="wallet" title="Add your first account"
     description="Your net worth chart will appear here once you add a balance."

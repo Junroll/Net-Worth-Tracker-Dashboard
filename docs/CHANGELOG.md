@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.9.1] - 2026-12-26
+
+### Fixed
+- Income and Schedules are available as default landing pages. Both pages now use the shared empty view with an action to get started.
+
 ## [3.9.0] - 2026-12-26
 
 ### Added

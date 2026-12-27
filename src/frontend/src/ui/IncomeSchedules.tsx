@@ -1,3 +1,4 @@
+import { EmptyTab } from './EmptyTab'
 import { useState } from 'react'
 import { A, db, fmt, TODAY, ago, live, cash, nativeMoney, reporting, converted, earnedTypes } from '../core/model'
 import { currencyOf } from '../core/fx'
@@ -121,11 +122,17 @@ export function IncomeSchedules(){
   const payments=active.flatMap(o=>forecast(o,TODAY,ago(-29)).map(date=>({o,date}))).sort((a,b)=>a.date.localeCompare(b.date))
   const sum=payments.reduce((n,{o})=>n+converted(account(o),o.amount),0)
   const visible=rows.filter(o=>tab==='All'||(tab==='Paused'?o.paused:!o.paused))
-  const hasAccount=live().some(cash)
+  if(!rows.length)return live().some(cash)
+    ? <EmptyTab icon="calendar-days" title="Schedule your first deposit"
+        description="Set up fixed or variable income to see upcoming deposits and your 30-day forecast."
+        label="New schedule" action={newSchedule}/>
+    : <EmptyTab icon="calendar-days" title="Start scheduling income"
+        description="Add a cash account to schedule recurring deposits."
+        label="Add account" action={()=>create()}/>
   return <div className="incomeSchedules">
     <div className="heading between">
       <div><h1>Schedules</h1><small>Recurring income</small></div>
-      <button className="primary" onClick={newSchedule}><Icon name="plus"/>{hasAccount?'New schedule':'Add account'}</button>
+      <button className="primary" onClick={newSchedule}><Icon name="plus"/>New schedule</button>
     </div>
     <section className="orbHero">
       <div className="orbForecast">
@@ -140,7 +147,7 @@ export function IncomeSchedules(){
           {payments.slice(0,expanded?payments.length:4).map(({o,date})=>
             <button key={o.id+date} onClick={()=>details(o)}><i style={{background:color(o)}}/><span>{when(date)}</span><b>{o.source}</b><em>{amount(o)}</em></button>)}
           {payments.length>4&&<button className="orbExpand" onClick={()=>setExpanded(!expanded)}>{expanded?'Show fewer':'Show all '+payments.length+' deposits'}</button>}
-        </> : <p className="orbEmpty">{!hasAccount?'Add a cash account to schedule your income.':!rows.length?'Schedule a paycheck or regular client payment to see it here.':'No deposits expected in this period.'}</p>}
+        </> : <p className="orbEmpty">No deposits expected in this period.</p>}
       </div>
     </section>
     {!!due.length&&<section className="orbDue">
@@ -160,7 +167,7 @@ export function IncomeSchedules(){
       <span className={'orbMode '+(o.paused?'paused':o.auto?'auto':'')}>{o.paused?'Paused':o.auto?'Automatic':'Confirm'}</span>
       <strong>{amount(o)}</strong><Icon name="chevron-right"/>
     </button>)}
-    {!visible.length&&<p className="orbEmpty">{rows.length?'No '+tab.toLowerCase()+' schedules.':'Your recurring income schedules will appear here.'}</p>}
+    {!visible.length&&<p className="orbEmpty">No {tab.toLowerCase()} schedules.</p>}
     <small className="orbNote">Sample ledger · {fmt(TODAY)}. Deposits update Lumen only. No bank transfers are made.</small>
   </div>
 }

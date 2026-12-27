@@ -1,6 +1,8 @@
 import { currencyCodes } from './fx'
 export const preferenceKey = 'lumen.display.v1'
-export const landingPages = ['Overview', 'Accounts', 'Investments', 'Activity', 'Goals', 'Constellations', 'Tasks']
+// Route indices are stable even when navigation order changes.
+export const routePages = ['Overview', 'Accounts', 'Investments', 'Activity', 'Goals', 'Constellations', 'Tasks', 'Settings', 'Income', 'Schedules']
+export const landingPages = [0, 1, 2, 8, 9, 3, 4, 5, 6].map(index => routePages[index])
 export const choices = {
   date: ['System', 'MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD'],
   number: ['System', '1,234,567.89', '1.234.567,89', '12,34,567.89', '1 234 567,89'],

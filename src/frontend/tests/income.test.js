@@ -57,3 +57,21 @@ test('Income paginates read-only rows and resets the page when searching',()=>{
  view.control('Search income').onChange({target:{value:''}})
  assert.match(render().html,/Showing 1–25 of 101/)
 })
+
+test('empty Income and Schedules offer the next action without empty reports', () => {
+  for (const [name, action] of [['Income', 'Record income'], ['IncomeSchedules', 'New schedule']]) {
+    const accounts = []
+    const ctx = vm.createContext({
+      ...renderer, db: {events: [], orbits: []}, earnedTypes: ['Paycheck'], sources: () => [],
+      useState: value => [value], live: () => accounts, cash: a => a.type === 'Checking',
+    })
+    for (const file of ['EmptyTab', name]) vm.runInContext(sourceFor(file), ctx)
+    for (const label of ['Add account', action]) {
+      const html = markup(ctx[name]())
+      assert.match(html, /class="setupEmpty"/)
+      assert.ok(html.includes(label))
+      assert.doesNotMatch(html, /incCard|orbHero|Upcoming deposits/)
+      accounts.push({type:'Checking'})
+    }
+  }
+})

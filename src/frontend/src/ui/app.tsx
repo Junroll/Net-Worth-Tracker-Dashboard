@@ -1,6 +1,6 @@
 import { currencyOf } from '../core/fx'
 import { currencyText } from '../core/preferences'
-import { decimalText, display, landingPages, moneyUSD, regionalDate } from '../core/preferences'
+import { decimalText, display, routePages, moneyUSD, regionalDate } from '../core/preferences'
 import { sequence, mountContent, insertContent } from './render'
 import {
   sessionOpen,
@@ -20,7 +20,7 @@ import { Icon } from './Icon'
 const $ = (s) => document.querySelector(s),
   icon = (n) => <Icon name={n} />,
   usd = moneyUSD,
-  pages = [...landingPages, 'Settings', 'Income', 'Schedules'],
+  pages = routePages,
   icons = ['house', 'wallet', 'chart-no-axes-combined', 'arrow-left-right', 'target', 'waypoints', 'list-checks', 'settings', 'banknote', 'calendar-days'],
   colors = ['#b5a1ff', '#79c7ff', '#62dfbf', '#ffc080'],
   ranges = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', '15Y'],
