@@ -1,3 +1,4 @@
+import { dueDeposits, IncomeNotices } from './IncomeSchedules'
 import { currencyOf } from '../core/fx'
 import { nativeMoney, converted, reporting } from '../core/model'
 import { weekdays, weekIndex, regionalDate } from '../core/preferences'
@@ -594,7 +595,7 @@ export function Tasks() {
     </div>
     <div className="tBar">
       <div className="gTabs">
-        {['Upcoming', 'Recurring', 'Completed', 'Templates'].map(n => <button key={n} aria-pressed={tab === n} onClick={() => {
+        {['Upcoming', 'Repeating', 'Completed', 'Templates'].map(n => <button key={n} aria-pressed={tab === n} onClick={() => {
           tab = n;
           filter = '';
           render();
@@ -624,12 +625,12 @@ export function Tasks() {
         {matches.map(t => <Row key={t.id} t={t} />)}
       </details> : null;
       })}
-    </> : list.length && tab === 'Recurring' ? <Schedules list={list} /> : list.length ? list.map(t => <Row key={t.id} t={t} rec={tab === 'Recurring'} />) : <p>No {tab.toLowerCase()} tasks yet.</p>}
+    </> : list.length && tab === 'Repeating' ? <Schedules list={list} /> : list.length ? list.map(t => <Row key={t.id} t={t} rec={tab === 'Repeating'} />) : <p>No {tab.toLowerCase()} tasks yet.</p>}
   </div>;
 }
 
 export function pendingActions() {
-  return reminders().length > 0 || personal(true).length > 0;
+  return dueDeposits().length > 0 || reminders().length > 0 || personal(true).length > 0;
 }
 
 function personal(bell: boolean) {
@@ -641,17 +642,19 @@ function personal(bell: boolean) {
 export function taskSummary(bell: boolean) {
   const reviews = accountReviews(),
     tasks = personal(bell);
-  if (!reviews.length && !tasks.length) return empty(bell ? 'No pending notifications.' : 'Nothing upcoming.');
+  const deposits = bell ? dueDeposits() : []
+  if (!reviews.length && !tasks.length && !deposits.length) return empty(bell ? 'No pending notifications.' : 'Nothing upcoming.');
   const hide = () => {
     if (bell) document.querySelector<HTMLElement>('#notifications')?.hidePopover();
   };
   return <div className={bell ? 'notices' : ''}>
+    <IncomeNotices rows={deposits} hide={hide}/>
     {!!reviews.length && <div className="reviewLabel">Account reviews <b>System</b></div>}
     {reviews.map(r => <button key={'account' + r.id} className="line" onClick={() => {
       hide();
       confirmCurrent(r.id);
     }}>{tile('clock', '#ffc080')}<span>{r.name}<small>Last checked {r.elapsed} days ago</small></span>Review</button>)}
-    {!!reviews.length && !!tasks.length && <div className="reviewLabel">My tasks</div>}
+    {!!(reviews.length || deposits.length) && !!tasks.length && <div className="reviewLabel">My tasks</div>}
     {tasks.map(t => <div key={t.id} className="tNotice">
       <button className="line" onClick={() => {
         hide();
@@ -673,12 +676,19 @@ export function newTask() {
 }
 
 export function more() {
+  const link = (i:number, glyph:string) => (
+    <button className={i === page ? 'active' : ''} aria-current={i === page ? 'page' : undefined}
+      onClick={() => nav(i)}>
+      <I n={glyph} />{pages[i]}<I n="chevron-right" />
+    </button>
+  )
   open('More', <div className="moreList">
-    {[3, 8, 6].map(i => <button key={i} className={i === page ? 'active' : ''} onClick={() => nav(i)}>
-      <I n={i === 3 ? 'arrow-left-right' : i === 8 ? 'banknote' : 'list-checks'} />
-      {pages[i]}
-      <I n="chevron-right" />
-    </button>)}
+    {link(3,'arrow-left-right')}
+    <div className="moreGroup" role="group" aria-label="Goals">
+      {link(4,'target')}
+      <div className="moreChild">{link(5,'waypoints')}</div>
+    </div>
+    {link(6,'list-checks')}
     <button onClick={() => dismissDialog(quick)}><I n="plus" />Quick add</button>
   </div>);
   slideInSheet();

@@ -13,6 +13,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.9.0] - 2026-12-26
+
+### Added
+- Income now has its own navigation entry with Schedules for fixed and variable deposits, a 30-day forecast, and reminders. Fixed deposits can be recorded automatically. Variable deposits ask for the actual amount.
+- Quick Add opens a new income schedule with ⌘K or Ctrl+K followed by 8.
+
+### Changed
+- Mobile navigation follows desktop order. More groups Constellations under Goals, and Tasks labels recurring items Repeating.
+
 ## [3.8.5] - 2026-12-26
 
 ### Fixed

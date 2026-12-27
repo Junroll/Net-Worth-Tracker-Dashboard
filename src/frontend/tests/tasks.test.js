@@ -37,7 +37,7 @@ test('account review interval is inclusive and zero disables reviews', () => {
 test('empty dashboard has no sample actions and system reviews stay separate', () => {
   const context = vm.createContext({
     ...renderer, upcomingPayments, nextDate, usd: String, useState: v => [v],
-    reminders: () => [], empty: x => x, tile: () => null,
+    dueDeposits: () => [], IncomeNotices: () => null, reminders: () => [], empty: x => x, tile: () => null,
   })
   const run = code => vm.runInContext(code, context)
   run(sourceFor('model'))
@@ -111,7 +111,7 @@ test('tasks use the shared calendar for past and future dates, including on edit
 
 test('bell and red dot include overdue tasks and exclude reminders a week or more away', () => {
   const context = vm.createContext({
-    ...renderer, reminders: () => [], empty: x => x, tile: () => null,
+    ...renderer, dueDeposits: () => [], IncomeNotices: () => null, reminders: () => [], empty: x => x, tile: () => null,
     regionalDate: date => date.toISOString().slice(0, 10),
   })
   const run = code => vm.runInContext(code, context)

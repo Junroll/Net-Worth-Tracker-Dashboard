@@ -9,6 +9,7 @@ type Transaction = LedgerEntry & {
   note?: string
   source?: string
   recurring?: boolean
+  orbitId?: string
   canClassify?: boolean
 }
 type Snapshot = {
@@ -29,6 +30,7 @@ type Snapshot = {
   simulatedRefresh?: boolean
   quoteVersion: string
   goals: { id: number; revision: number; pending?: Promise<unknown> }[]
+  orbits?: import('./orbits').Orbit[]
   tasks: import('./tasks').TaskRecord[]
   windows?: Record<string, { start: number; end: number; prices: Record<string, [number, number][]> }>
   constellations: {

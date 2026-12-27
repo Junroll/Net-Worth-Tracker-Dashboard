@@ -1,3 +1,4 @@
+import { IncomeSchedules } from './ui/IncomeSchedules'
 import { Income } from './ui/Income'
 import { SupportButton } from './ui/Support'
 import { displayTour, startTour } from './ui/Tour'
@@ -82,17 +83,23 @@ function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transi
       </button>
       <nav>
         {[0, 1, 2].map(item)}
-        <div className="deskLinks">{[3,8].includes(page) ? <div className={'stNav incomeNav '+transition}>{item(3)}{item(8)}</div> : item(3)}</div>
-        {[4,5].includes(page) ? (
-          <div className={'stNav ' + transition}>
-            {item(4)}
-            {item(5)}
+        {[8,9].includes(page) ? (
+          <div className={'stNav incomeNav '+transition}>
+            {item(8)}
+            {item(9)}
           </div>
-        ) : (
-          item(4)
-        )}
-        <div className="deskLinks">{item(6)}</div>
-        <button className={'mobileMore '+([3,6,8].includes(page)?'active':'')} aria-label="More" onClick={more}>
+        ) : item(8)}
+        <div className="deskLinks">
+          {item(3)}
+          {[4,5].includes(page) ? (
+            <div className={'stNav ' + transition}>
+              {item(4)}
+              {item(5)}
+            </div>
+          ) : item(4)}
+          {item(6)}
+        </div>
+        <button className={'mobileMore '+([3,4,5,6].includes(page)?'active':'')} aria-label="More" onClick={more}>
           <Icon name="ellipsis"/><span>More</span>
         </button>
       </nav>
@@ -144,7 +151,7 @@ let navigationVersion = 0
 export function mountNavigation(props: Navigation) {
   const old = document.querySelector('.stNav')
   const prior = old?.querySelector('.active')?.getAttribute('aria-label')
-  const transition = !old && [3,4].includes(props.page) ? 'expand' : prior !== props.pages[props.page] ? 'slide' : ''
+  const transition = !old && [4,8].includes(props.page) ? 'expand' : prior !== props.pages[props.page] ? 'slide' : ''
   navigationVersion++
   flushSync(() => {
     sidebar.render(<Sidebar key={navigationVersion} {...props} transition={transition} />)
@@ -434,7 +441,7 @@ function TasksPage() {
   return <Tasks />
 }
 
-const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap, TasksPage, Settings, Income]
+const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap, TasksPage, Settings, Income, IncomeSchedules]
 
 type Route = { page: number; ticker: string; selected: number; accent: string; date: string }
 function RateNotice() {
@@ -462,6 +469,6 @@ function Page({ page, ticker, selected, accent }: Route) {
 let pageVersion = 0
 export function mountPage(props: Route) {
   if (props.page === 3) prepareActivity()
-  flushSync(() => content.render(<Page key={props.page === 7 ? 'settings' : props.page === 8 ? 'income' : ++pageVersion} {...props} />))
+  flushSync(() => content.render(<Page key={props.page === 7 ? 'settings' : props.page === 8 ? 'income' : props.page === 9 ? 'schedules' : ++pageVersion} {...props} />))
   displayTour(props.page)
 }

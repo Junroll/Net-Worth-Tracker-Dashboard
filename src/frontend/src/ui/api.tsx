@@ -27,7 +27,7 @@ import { notifySaved, done } from './forms'
 import { Buckets } from './buckets'
 let writing = false,
   revision = 0
-async function request(payload?, since?, path = '', desktopStartup = false) {
+async function request(payload?, since?, path = '', desktopStartup = false, processDue = true) {
   if ((path === '/goals' && payload) || payload?.create?.action === 'save') {
     await syncRates(A, 'USD', TODAY)
     const rates = Object.fromEntries(requiredCodes(A,'USD').map(code => [code,rateOn(code,TODAY)?.rate]))
@@ -45,6 +45,17 @@ async function request(payload?, since?, path = '', desktopStartup = false) {
     )
   }
   const data = await res.json()
+  if (processDue && data.orbits?.some(o => o.auto && !o.variable && !o.paused && o.date <= data.today)) {
+    try {
+      await request({op: 'process_orbits'})
+    } catch (err) {
+      // A failed deposit must not prevent the user from opening and fixing a schedule.
+      notifySaved('Income schedule needs attention. Check Income → Schedules.')
+      console.error(err)
+      return request(null, null, '', desktopStartup, false)
+    }
+    return request(null, null, '', desktopStartup, false)
+  }
   if (data.accounts && data.today) {
     await syncRates(data.accounts, display.currency, data.today, !!data.goals?.length, false, desktopStartup || !!since)
   }

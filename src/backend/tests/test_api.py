@@ -1067,3 +1067,73 @@ def test_dashboard_quote_time_matches_live_price_not_daily_chart(api, monkeypatc
     assert data["latest"] == live.isoformat() + "Z"
     assert data["quotes"]["TEST"] == 105
     assert data["prices"]["TEST"][-1] == [day.date().isoformat(), 102]
+
+
+def test_income_schedule_lifecycle(api):
+    client, _ = api
+    url = "/api/dashboard"
+
+    def write(**fields):
+        response = client.post(url, json=fields)
+        assert response.is_success, response.text
+        return response.json()["key"]
+
+    def read():
+        return client.get(url).json()
+
+    key = write(op="create", name="Bank", type="Checking")
+    day = read()["today"]
+    draft = dict(account=key, date=day, source="Work", type="Paycheck",
+                 amount=100, variable=True, repeat="Monthly")
+    for bad in [dict(auto=True), dict(amount=0), dict(source=" "), dict(type="Interest")]:
+        assert client.post(url, json=dict(op="save_orbit", schedule={**draft, **bad})).is_error
+    write(op="save_orbit", schedule=draft)
+    data = read()
+    assert not data["tasks"] and not data["events"]
+    schedule, = data["orbits"]
+    link = dict(scheduleId=schedule["id"], expected=day)
+    assert client.post(url, json=dict(op="archive_account", key=key, closed=True)).is_error
+    assert client.post(url, json=dict(op="record_orbit", **link)).is_error
+    write(op="record_orbit", actual=87.54, **link)
+    assert client.post(url, json=dict(op="record_orbit", actual=87.54, **link)).is_error
+    write(**{"op": "rename_source", "from": "Work", "to": "Company"})
+    data = read()
+    event, = data["events"]
+    schedule, = data["orbits"]
+    assert event["amount"] == 87.54 and schedule["amount"] == 100
+    assert event["source"] == schedule["source"] == "Company"
+    assert event["recurring"] and event["orbitId"] == schedule["id"]
+    link["expected"] = schedule["date"]
+    write(op="pause_orbit", paused=True, **link)
+    assert read()["orbits"][0]["paused"]
+    write(op="pause_orbit", paused=False, **link)
+    write(op="skip_orbit", **link)
+    link["expected"] = read()["orbits"][0]["date"]
+    assert link["expected"] > schedule["date"]
+    write(op="delete_orbit", **link)
+    assert not read()["orbits"] and read()["events"] == [event]
+
+
+def test_auto_income_catchup(api, monkeypatch):
+    from app.services import income_schedules
+
+    client, _ = api
+    url = "/api/dashboard"
+    def write(**fields):
+        response = client.post(url, json=fields)
+        assert response.is_success, response.text
+        return response.json()["key"]
+
+    start = datetime(2024, 1, 31).date()
+    monkeypatch.setattr(income_schedules, "today", lambda: start)
+    key = write(op="create", name="Savings", type="Savings", day=str(start))
+    draft = dict(account=key, date=str(start), source="Job", type="Paycheck",
+                 amount=50, auto=True, repeat="Monthly")
+    write(op="save_orbit", schedule=draft)
+    assert len(client.get(url).json()["events"]) == 1
+    monkeypatch.setattr(income_schedules, "today", lambda: datetime(2024, 3, 31).date())
+    write(op="process_orbits")
+    write(op="process_orbits")
+    data = client.get(url).json()
+    assert sorted(e["date"] for e in data["events"]) == ["2024-01-31", "2024-02-29", "2024-03-31"]
+    assert data["orbits"][0]["date"] == "2024-04-30"

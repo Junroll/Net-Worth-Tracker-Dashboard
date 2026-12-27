@@ -1,5 +1,5 @@
 import {
-  UserRound, CircleHelp, Copy, ListChecks, CircleMinus,
+  Pause, Play, SkipForward, UserRound, CircleHelp, Copy, ListChecks, CircleMinus,
   Circle,
   CircleCheck,
   CircleX,
@@ -132,6 +132,7 @@ const symbols: Record<string, LucideIcon> = {
   save: Save,
   currency: Currency,
   house: House,
+  pause: Pause, play: Play, 'skip-forward': SkipForward,
   wallet: Wallet,
   'chart-no-axes-combined': ChartNoAxesCombined,
   'arrow-left-right': ArrowLeftRight,

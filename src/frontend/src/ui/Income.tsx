@@ -11,6 +11,7 @@ import '../styles/income.css'
 function SourceEditor({names}:{names:string[]}) {
   const [from,setFrom]=useState(names[0])
   const [merge,setMerge]=useState(false)
+  const scheduled=(db.orbits||[]).filter(o=>o.source===from).length
   const count=db.events.filter(e=>earnedTypes.includes(e.type)&&e.source===from).length
   return <>
     <label>Income source<select name="from" value={from} onChange={e=>setFrom(e.target.value)}>
@@ -23,7 +24,7 @@ function SourceEditor({names}:{names:string[]}) {
       <option value="" disabled>Choose a source</option>
       {names.filter(n=>n!==from).map(n=><option key={n}>{n}</option>)}
     </select></label> : <label>New name<input name="to" key={from} defaultValue={from} required maxLength={100}/></label>}
-    <small>This updates {count} {count===1?'transaction':'transactions'} across all accounts and dates. Interest and dividends are grouped automatically.</small>
+    <small>This updates {count} {count===1?'transaction':'transactions'} across all accounts and dates.{scheduled>0&&(' This also updates '+scheduled+(scheduled===1?' schedule.':' schedules.'))} Interest and dividends are grouped automatically.</small>
     {merge && <label className="incCheck"><input type="checkbox" required/>I understand that merging cannot be undone automatically.</label>}
   </>
 }
@@ -41,7 +42,7 @@ export function Income(){
   const [size,setSize]=useState(50)
   const update=(patch:Partial<typeof filter>)=>{setFilter({...filter,...patch});setPage(1)}
   const clear=()=>{setFilter({source:'',type:'',query:'',bucket:'',frequency:''});setPage(1)}
-  const names=sources(db.events)
+  const names=sources([...db.events,...(db.orbits || [])])
   function manage(){
     drawer('Manage sources',<SourceEditor names={names}/>,'Save changes',d=>{
       const merge=d.action==='merge'

@@ -251,3 +251,23 @@ def test_fx_round_trip_and_legacy_classification(source_path, tmp_path):
     with closing(sqlite3.connect(target)) as db:
         restore_snapshot(db, snap)
         assert export_snapshot(db)["fx"] == [["INR", "2026-01-01", 90]]
+
+
+def test_income_schedule_restore_preserves_destination_and_identity(source_path, tmp_path):
+    from app.services.portable import export_snapshot, restore_snapshot
+
+    details = dict(account="i12", incomeId="stable-id", type="Paycheck", repeat="Biweekly",
+                   anchor=12, paused=False, variable=False, auto=True, last="2026-06-28")
+    with closing(sqlite3.connect(source_path)) as db:
+        with db:
+            db.execute("""INSERT INTO scheduled_tasks
+                (user_id,title,recurrence,next_due,asset_id,amount,details)
+                VALUES (1,'Work','ONE_TIME','2026-07-12',12,200,?)""", (json.dumps(details),))
+        payload = export_snapshot(db)
+    target = tmp_path / "income.db"
+    setup_database(target)
+    with closing(sqlite3.connect(target)) as db:
+        restore_snapshot(db, payload)
+        asset, data = db.execute("SELECT asset_id,details FROM scheduled_tasks").fetchone()
+        assert asset == 2
+        assert json.loads(data) == {**details, "account": "i2"}

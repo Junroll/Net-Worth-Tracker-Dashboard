@@ -1,0 +1,79 @@
+.incomeSchedules{font-variant-numeric:tabular-nums}
+.incomeSchedules h2{font:1.85rem News,serif;margin:0}
+.incomeSchedules .heading{margin-bottom:24px}
+.incomeSchedules .heading h1{margin-bottom:2px}
+.incomeSchedules .heading small{font-size:1rem;color:var(--purple)}
+.orbHero{display:grid;grid-template-columns:minmax(0, .9fr) minmax(0,1.2fr);align-items:center;padding:28px 0;border-block:1px solid var(--line)}
+.orbForecast{min-width:0;padding-right:24px}
+.orbLink svg{width:16px}
+.orbForecast>small{color:#cec5ee;font-size:.94rem}
+.orbForecast>strong{display:block;font:clamp(2.3rem,4vw,4.25rem) News,serif;margin:9px 0 0;letter-spacing:-.04em;overflow-wrap:anywhere}
+.orbForecast p,.orbEmpty{color:var(--mute);font-size:.87rem;line-height:1.5;margin:6px 0 16px}
+.orbTimeline{min-width:0;padding-left:clamp(22px,3vw,48px);border-left:1px solid var(--line)}
+.incomeSchedules .orbTimeline h2{font-size:1.45rem;margin:0 0 8px}
+.orbTimeline button{display:grid;align-items:center;grid-template-columns:8px clamp(84px,36%,15rem) minmax(0,1fr) auto;gap:10px;text-align:left;padding:10px 3px;width:100%;font-size:.86rem;border-radius:8px}
+.orbTimeline b,.orbRow b,.orbDue b{font-weight:500;color:#f0eefc;overflow-wrap:anywhere}
+.orbTimeline em{text-align:right;overflow-wrap:anywhere;font-style:normal;color:#e5e2ef}
+.orbTimeline i{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.orbLink{color:var(--purple);padding:0;margin-top:15px;font-size:.85rem}
+.orbDue{padding:26px 0 0;border:0}
+.orbDue h2 small{display:inline-block;margin:0 0 0 5px;vertical-align:middle;font: .86rem Inter;color:#81dfc1}
+.orbDue>div{display:flex;align-items:center;gap:10px;padding:14px 16px;margin-top:12px;border:1px solid #72dfbb30;border-radius:16px;background:#72dfbb09}
+.orbDue>div>div{margin-right:auto;min-width:0}
+.orbDue small,.orbRow small{display:block;margin-top:5px;font-size:.79rem;font-weight:400}
+.orbDue .primary,.orbRecord{background:#85e1c0;color:#10251f;font-weight:500}
+.orbDue .primary:hover,.orbRecord:hover{color:#10251f;background:#a3f0d4}
+.orbRecord{padding:7px 11px;font-size:.79rem;margin-inline:6px}
+.orbTitle{margin:30px 0 16px}
+.orbRow{display:grid;width:calc(100% + 20px);margin-inline:-10px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 110px minmax(75px,.7fr) 18px;gap:18px;text-align:left;padding:20px 10px;border-top:1px solid var(--line);border-radius:0;color:#e3e0f1;overflow-wrap:anywhere}
+.orbMode{font-size:.76rem;border-radius:20px;padding:6px 10px;justify-self:start;color:#cabbff;background:#b099ff19}
+.orbMode.auto{color:#80e3c1;background:#74deb813}
+.orbMode.paused{color:var(--mute);background:#ffffff09}
+.orbRow b,.orbRow strong{font-size:1rem;font-weight:500}
+.orbRow strong{text-align:right}
+.orbRow svg{color:var(--mute);width:16px}
+.orbNote{display:block;padding-top:18px;border-top:1px solid var(--line);line-height:1.6}
+.orbDetails{display:flex;flex-direction:column;gap:7px;overflow-wrap:anywhere}
+.orbDetails h3{font:1.6rem News,serif;margin:12px 0 0}
+.orbDetails strong{font-size:1.4rem;color:#84e5c6}
+.orbDetails p{margin:4px 0;font-size:.88rem}
+.orbDetails small{line-height:1.55;margin-bottom:8px}
+.orbDetails button{justify-content:flex-start;color:#efecfc}
+.orbDetails .primary{justify-content:center;color:#15121d}
+.orbDetails .orbRemove{color:#ff9fae}
+.orbDates{padding:10px 0;border-block:1px solid var(--line);margin-bottom:8px}
+.orbDates>div{display:flex;justify-content:space-between;font-size:.85rem;padding:6px}
+.orbDates span{color:var(--mute)}
+@media(max-width:960px){
+.orbHero{column-gap:2%;padding:24px 0}
+.orbTimeline button{font-size:.79rem;gap:7px}
+.orbRow{gap:12px;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 90px 90px 16px}
+}
+@media(max-width:780px){
+.orbHero{grid-template-columns:1fr;gap:22px;padding:22px 0}
+.orbTimeline{padding:20px 0 0;border-left:0;border-top:1px solid var(--line)}
+.orbForecast{padding:0}
+.orbLink{margin-top:0}
+.incomeSchedules .heading{flex-wrap:wrap;gap:14px}
+.incomeSchedules .heading h1{font-size:clamp(2rem,9vw,3rem)}
+.orbForecast>strong{font-size:2.6rem}
+.orbRow{grid-template-columns:minmax(0,1fr) auto 14px;gap:7px 10px;padding-block:17px}
+.orbRow>span:nth-child(2){grid-column:1;grid-row:2;font-size:.78rem;color:var(--mute)}
+.orbRow>span:nth-child(3){grid-column:2;grid-row:2;justify-self:end}
+.orbRow strong{grid-column:2;grid-row:1}
+.orbRow svg{grid-column:3;grid-row:1/3}
+.orbTitle{flex-wrap:wrap;gap:14px}
+.orbTitle .ranges{width:auto}
+.orbTitle .ranges button{padding:7px 11px}
+.orbDue>div{flex-wrap:wrap;padding:14px}
+.orbDue>div>div{flex:1 0 100%;margin-bottom:5px}
+.orbDue button{flex:auto}
+.incomeSchedules .heading button{padding:10px;font-size:.82rem}
+.orbTimeline button{grid-template-columns:7px 85px minmax(0,1fr) auto}
+}
+
+.incomeSchedules .orbTimeline .orbExpand{display:flex;justify-content:flex-start;color:var(--purple)}
+.incomeSchedules .heading{padding-bottom:0}
+.scheduleKind{display:grid;margin-bottom:18px;grid-template-columns:1fr 1fr;padding:4px;background:#101016;border:1px solid var(--line);border-radius:14px}
+.scheduleKind button{font-size:.88rem;color:var(--mute);padding:10px 3px;border-radius:10px;text-align:center;justify-content:center}
+.scheduleKind button[aria-pressed=true]{color:#e3dbff;background:#b39fff26}

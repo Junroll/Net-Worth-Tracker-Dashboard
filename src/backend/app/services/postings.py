@@ -96,8 +96,10 @@ def income_source(groups, kind, source):
     return groups.get(name.lower(), (name, []))[0]
 
 
-def rename_source(state, command: Command):
+def rename_source(state, command: Command, schedules=()):
     groups = source_groups(state)
+    for row in schedules:
+        groups.setdefault(row.title.lower(), (row.title, []))
     old = " ".join(command.from_source.split()).lower()
     name = " ".join(command.to.split())
     new = name.lower()
@@ -107,6 +109,9 @@ def rename_source(state, command: Command):
         name = groups[new][0]
     else:
         require(new == old or new not in groups, "Name already exists. Use Merge instead.")
+    for row in schedules:
+        if row.title.lower() == old:
+            row.title = name
     for tag in groups[old][1]:
         state[tag] = {**state[tag], "source": name}
 

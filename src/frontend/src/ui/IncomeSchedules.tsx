@@ -1,0 +1,166 @@
+import { useState } from 'react'
+import { A, db, fmt, TODAY, ago, live, cash, nativeMoney, reporting, converted, earnedTypes } from '../core/model'
+import { currencyOf } from '../core/fx'
+import { frequencies, forecast, advanceOrbit, type Orbit } from '../core/orbits'
+import { commit } from './api'
+import { nav, show } from './app'
+import { create, drawer, deleteDrawer } from './forms'
+import { dateField, searchField } from './pickers'
+import { Icon } from './Icon'
+import '../styles/schedules.css'
+
+const palette=['#b6a2ff','#77dfc4','#ffbf8e','#94c9ff','#f69fc7']
+const account=(o:Orbit)=>A.find(a=>a.key===o.account)
+const amount=(o:Orbit)=> (o.variable?'≈ ':'')+nativeMoney(account(o),o.amount)
+const when=(date:string)=>date===TODAY?'Today':date===ago(-1)?'Tomorrow':fmt(date)
+const color=(o:Orbit)=>palette[db.orbits.indexOf(o)%palette.length]
+const cadence=(r:string)=>r==='Biweekly'?'Every 2 weeks':r==='Semiannually'?'Every 6 months':r
+const sorted=()=>[...(db.orbits||[])].sort((a,b)=>Number(a.paused)-Number(b.paused)||a.date.localeCompare(b.date))
+export const dueDeposits=()=>sorted().filter(o=>!o.paused&&!o.auto&&o.date<=TODAY)
+
+function send(o:Orbit,op:string,message:string){
+  return commit({op,scheduleId:o.id,expected:o.date,paused:!o.paused},message)
+}
+function record(o:Orbit){
+  if(o.variable)return drawer('Record deposit',<>
+    <p>{o.source} · {account(o).name} · {fmt(o.date)}</p>
+    <label>Amount received ({currencyOf(account(o))})<input name="actual" type="number" step="0.01" min="0.01" required placeholder="0.00"/></label>
+    <small>Estimated {nativeMoney(account(o),o.amount)}. This entry only affects this deposit.</small>
+  </>,'Record deposit',d=>{
+    const actual=Number(d.actual)
+    commit({op:'record_orbit',scheduleId:o.id,expected:o.date,actual},nativeMoney(account(o),actual)+' recorded in '+account(o).name)
+  })
+  return send(o,'record_orbit',amount(o)+' recorded in '+account(o).name)
+}
+function skip(o:Orbit){
+  drawer('Skip deposit',<p>Skip {amount(o)} from {o.source} on {fmt(o.date)}? The next deposit will be due {fmt(advanceOrbit(o))}.</p>,
+    'Skip this deposit',()=>send(o,'skip_orbit','Deposit skipped'))
+}
+function remove(o:Orbit){
+  deleteDrawer('Delete schedule',<p>Stop future deposits from {o.source}? Recorded transactions will stay in your history.</p>,
+    'Delete schedule',()=>send(o,'delete_orbit','Schedule deleted'))
+}
+function ScheduleFields({o}:{o?:Orbit}){
+  const accounts=live().filter(cash)
+  const [key,setKey]=useState(o?.account||accounts[0].key)
+  const [variable,setVariable]=useState(!!o?.variable)
+  const [auto,setAuto]=useState(!!o?.auto)
+  const destination=accounts.find(a=>a.key===key)
+  return <>
+    {searchField('Income source','source',o?.source||'','Search or enter a name',100)}
+    <label>Income type<select name="type" defaultValue={o?.type||'Paycheck'}>
+      {earnedTypes.map(t=><option key={t}>{t}</option>)}
+    </select></label>
+    <label>Deposit into<select name="account" value={key} onChange={e=>setKey(e.target.value)}>
+      {accounts.map(a=><option key={a.key} value={a.key}>{a.name} · {currencyOf(a)}</option>)}
+    </select></label>
+    <div role="group" aria-label="Income amount" className="scheduleKind">
+      <input type="hidden" name="kind" value={variable?'variable':'fixed'}/>
+      <button type="button" aria-pressed={!variable} onClick={()=>setVariable(false)}>Fixed income</button>
+      <button type="button" aria-pressed={variable} onClick={()=>{setVariable(true);setAuto(false)}}>Variable income</button>
+    </div>
+    <label>{variable?'Estimated amount':'Amount'} ({currencyOf(destination)})<input type="number" name="amount" min="0.01" step="0.01" required placeholder="0.00" defaultValue={o?.amount}/></label>
+    <label>Frequency<select name="repeat" defaultValue={o?.repeat||'Monthly'}>
+      {frequencies.map(r=><option value={r} key={r}>{cadence(r)}</option>)}
+    </select></label>
+    {dateField(o?'Next deposit':'First deposit',o?.date||TODAY,true)}
+    {variable?<small>The estimate is used for forecasts. When a deposit is due, enter the actual amount to record it.</small>:<>
+    <label>Recording mode<select name="mode" value={auto?'auto':'confirm'} onChange={e=>setAuto(e.target.value==='auto')}>
+      <option value="confirm">Ask me to confirm</option><option value="auto">Record automatically</option>
+    </select></label>
+    <small>{auto?'Lumen records due deposits when the ledger opens or you save this schedule. No money moves at your bank.':'A reminder appears in the bell on the due date. Record the deposit once it arrives.'}</small></>}
+    {o?.paused&&<small>This schedule will remain paused.</small>}
+  </>
+}
+export function newSchedule(){ edit() }
+function edit(o?:Orbit){
+  if(!live().some(cash))return create()
+  drawer(o?'Edit schedule':'New schedule',<ScheduleFields o={o}/>,o?'Save changes':'Create schedule',d=>{
+    if(!d.source?.trim())throw Error('Enter an income source.')
+    const variable=d.kind==='variable'
+    const auto=!variable&&d.mode==='auto'
+    const draft={account:d.account,type:d.type,source:d.source,amount:Number(d.amount),date:d.date,repeat:d.repeat,auto,variable}
+    commit({op:'save_orbit',scheduleId:o?.id,expected:o?.date,schedule:draft},auto&&!o?.paused&&d.date<=TODAY?'Schedule saved and deposit recorded':'Schedule saved')
+  })
+}
+function details(o:Orbit){
+  const next=advanceOrbit(o)
+  const dates=o.paused?[]:[o.date,next,advanceOrbit({...o,date:next})]
+  show('Schedule details',<div className="orbDetails">
+    <h3>{o.source}</h3><strong>{amount(o)}</strong>
+    <p>{o.variable?'Variable':'Fixed'} · {o.type} · {cadence(o.repeat)} · {account(o).name}</p>
+    <small>{o.paused?'Paused. Resuming skips past dates.':o.variable?'Enter the amount received on each due date.':o.auto?'Recorded automatically in Lumen.':'Confirmation required on each due date.'}</small>
+    {!o.paused&&<div className="orbDates">{dates.map((date,i)=><div key={date}><span>{i===0?'Next deposit':'Then'}</span>{when(date)}</div>)}</div>}
+    {o.last&&<p>Last recorded · {fmt(o.last)}</p>}
+    {!o.paused&&o.date<=TODAY&&<button className="primary" onClick={()=>record(o)}>Record deposit</button>}
+    <button onClick={()=>edit(o)}><Icon name="pencil"/>Edit schedule</button>
+    {!o.paused&&<button onClick={()=>skip(o)}><Icon name="skip-forward"/>Skip next deposit</button>}
+    <button onClick={()=>send(o,'pause_orbit',o.paused?'Schedule resumed':'Schedule paused')}><Icon name={o.paused?'play':'pause'}/>{o.paused?'Resume':'Pause'} schedule</button>
+    <button className="orbRemove" onClick={()=>remove(o)}><Icon name="trash-2"/>Delete schedule</button>
+    <div role="alert"/>
+  </div>)
+}
+export function IncomeNotices({rows,hide}:{rows:Orbit[],hide:()=>void}){
+  if(!rows.length)return null
+  return <>
+    <div className="reviewLabel">Income due · {rows.length}</div>
+    {rows.map(o=><div key={o.id} className="tNotice">
+      <button className="line" onClick={()=>{hide();details(o)}}>
+        <Icon name="calendar-days"/><span>{o.source}<small>{amount(o)} · {account(o).name} · {when(o.date)}</small></span>
+      </button>
+      <button className="orbRecord" aria-label={'Record deposit from '+o.source} onClick={()=>{hide();record(o)}}>Record</button>
+    </div>)}
+  </>
+}
+export function IncomeSchedules(){
+  const rows=sorted()
+  const [tab,setTab]=useState('All')
+  const [expanded,setExpanded]=useState(false)
+  const due=dueDeposits()
+  const active=rows.filter(o=>!o.paused)
+  const payments=active.flatMap(o=>forecast(o,TODAY,ago(-29)).map(date=>({o,date}))).sort((a,b)=>a.date.localeCompare(b.date))
+  const sum=payments.reduce((n,{o})=>n+converted(account(o),o.amount),0)
+  const visible=rows.filter(o=>tab==='All'||(tab==='Paused'?o.paused:!o.paused))
+  const hasAccount=live().some(cash)
+  return <div className="incomeSchedules">
+    <div className="heading between">
+      <div><h1>Schedules</h1><small>Recurring income</small></div>
+      <button className="primary" onClick={newSchedule}><Icon name="plus"/>{hasAccount?'New schedule':'Add account'}</button>
+    </div>
+    <section className="orbHero">
+      <div className="orbForecast">
+        <small>Expected income · Next 30 days</small>
+        <strong>{reporting(sum)}</strong>
+        <p>{payments.length} {payments.length===1?'deposit':'deposits'} · {active.length} active {active.length===1?'schedule':'schedules'}{payments.some(({o})=>o.variable)&&' · Includes estimates'}</p>
+        <button className="orbLink" onClick={()=>nav(8)}>View recorded income <Icon name="arrow-right"/></button>
+      </div>
+      <div className="orbTimeline">
+        <h2>Upcoming deposits</h2>
+        {payments.length ? <>
+          {payments.slice(0,expanded?payments.length:4).map(({o,date})=>
+            <button key={o.id+date} onClick={()=>details(o)}><i style={{background:color(o)}}/><span>{when(date)}</span><b>{o.source}</b><em>{amount(o)}</em></button>)}
+          {payments.length>4&&<button className="orbExpand" onClick={()=>setExpanded(!expanded)}>{expanded?'Show fewer':'Show all '+payments.length+' deposits'}</button>}
+        </> : <p className="orbEmpty">{!hasAccount?'Add a cash account to schedule your income.':!rows.length?'Schedule a paycheck or regular client payment to see it here.':'No deposits expected in this period.'}</p>}
+      </div>
+    </section>
+    {!!due.length&&<section className="orbDue">
+      <h2>Ready to record <small>{due.length}</small></h2>
+      {due.map(o=><div key={o.id}>
+        <div><b>{o.source} · {amount(o)}</b><small>{when(o.date)} · {account(o).name}</small></div>
+        <button onClick={()=>skip(o)}>Skip</button>
+        <button className="primary" onClick={()=>record(o)}>Record deposit</button>
+      </div>)}
+    </section>}
+    <div className="between orbTitle"><h2>Income schedules</h2><div className="ranges">
+      {['All','Active','Paused'].map(t=><button key={t} className={t===tab?'active':''} aria-pressed={t===tab} onClick={()=>setTab(t)}>{t}</button>)}
+    </div></div>
+    {visible.map(o=><button className="orbRow" key={o.id} onClick={()=>details(o)}>
+      <span><b>{o.source}</b><small>{o.variable?'Variable':'Fixed'} · {o.type} · {account(o).name}</small></span>
+      <span>{cadence(o.repeat)}<small>{o.paused?'Paused':'Next · '+when(o.date)}</small></span>
+      <span className={'orbMode '+(o.paused?'paused':o.auto?'auto':'')}>{o.paused?'Paused':o.auto?'Automatic':'Confirm'}</span>
+      <strong>{amount(o)}</strong><Icon name="chevron-right"/>
+    </button>)}
+    {!visible.length&&<p className="orbEmpty">{rows.length?'No '+tab.toLowerCase()+' schedules.':'Your recurring income schedules will appear here.'}</p>}
+    <small className="orbNote">Sample ledger · {fmt(TODAY)}. Deposits update Lumen only. No bank transfers are made.</small>
+  </div>
+}

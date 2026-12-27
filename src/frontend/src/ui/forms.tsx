@@ -2,6 +2,7 @@ import { currencyOf, currencyCodes, currencyName, exchange } from '../core/fx'
 import { display } from '../core/preferences'
 import { nativeMoney, reporting, converted } from '../core/model'
 import { newTask } from './tasks'
+import { newSchedule } from './IncomeSchedules'
 import { mountContent, sequence, insertContent } from './render'
 import {
   typeLabel,
@@ -168,6 +169,7 @@ const quickActions: [string, string, () => void][] = [
   ['Liability', 'credit-card', () => create('liability')],
   ['Goal', 'target', () => plan(true)],
   ['Task', 'calendar', () => plan(false)],
+  ['Schedule', 'calendar-days', () => newSchedule()],
 ]
 function startQuick(index) {
   const menu = $('#createMenu')
@@ -966,7 +968,8 @@ document.onkeydown = (e) => {
     return
   }
   if (!$('#createMenu:popover-open')) return
-  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !/^[1-7]$/.test(e.key)) return
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !/^[1-9]$/.test(e.key)) return
+  if (Number(e.key) > quickActions.length) return
   if (
     e.target.isContentEditable ||
     e.target.closest('input,textarea,select,[role=textbox],[role=combobox],[role=spinbutton]')

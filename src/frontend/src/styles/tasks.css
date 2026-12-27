@@ -95,10 +95,10 @@
  aside nav .stNav{width:33.3333%;gap:0;--offset:translateX(100%);--rev:translateX(-100%)}
  aside nav .stNav:before{width:50%;height:54px}
  aside nav .stNav button{width:50%;height:54px;flex-direction:column;gap:5px;padding:0}
- aside nav:has(.stNav) button span,body.skyPage aside nav button span{font-size:clamp(8px,2.2vw,11px);letter-spacing:-.025em}
+ aside nav:has(> .stNav) button span,body.skyPage aside nav button span{font-size:clamp(8px,2.2vw,11px);letter-spacing:-.025em}
  aside nav .stNav button:last-child span{font-size:clamp(7px,1.95vw,11px)}
- aside nav:has(.stNav) .marketOpen span{font-size:0}
- aside nav:has(.stNav) .marketOpen span:after{font-size:clamp(8px,2.2vw,11px)}
+ aside nav:has(> .stNav) .marketOpen span{font-size:0}
+ aside nav:has(> .stNav) .marketOpen span:after{font-size:clamp(8px,2.2vw,11px)}
  aside nav .stNav.expand{animation-name:revealStars}
  aside nav .stNav.collapse{animation-name:foldStars}
  @keyframes revealStars{from{width:20%}to{width:33.3333%}}
@@ -150,3 +150,10 @@
     .taskDialog:has(.moreList)[open]::backdrop{opacity:0}
   }
 }
+
+.moreGroup{display:grid;gap:2px}
+.moreChild{position:relative;padding-left:32px}
+.moreChild::before{content:'';position:absolute;left:25px;top:-7px;height:calc(50% + 7px);width:14px;border-left:1px solid #bbaaff55;border-bottom:1px solid #bbaaff55;border-bottom-left-radius:8px}
+.moreChild button{width:100%;font-size:.94rem;padding-block:13px;color:#d4d0e0}
+.moreList button[aria-current=page]{color:#ede9ff;background:#bbaaff16}
+.moreList>button:last-child{margin-top:6px;border-top:1px solid var(--line);border-radius:0}

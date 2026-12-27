@@ -233,6 +233,8 @@ def snapshot(db, *, ledger_only=False):
             note=desc.get("note", ""),
             source=desc.get("source", ""),
         )
+        if desc.get("orbitId"):
+            e.update(recurring=True, orbitId=desc["orbitId"])
         if desc.get("parts"):
             e["parts"] = desc["parts"]
         if market:
@@ -278,6 +280,8 @@ def snapshot(db, *, ledger_only=False):
         for s, dt, price in quote_series(db, kind, tickers):
             prices[s].append([stamp(dt), price])
     goals = goal_tracking.rows(db, CURRENT_USER_ID, groups_by_key)
+    from app.services.income_schedules import schedules, serialize
+
     tasks = list(task_rows(db, groups_by_key))
     return dict(
         accounts=accounts,
@@ -290,6 +294,7 @@ def snapshot(db, *, ledger_only=False):
         goals=goals,
         constellations=constellations.snapshot(db, CURRENT_USER_ID),
         tasks=tasks,
+        orbits=[serialize(r) for r in schedules(db)],
         latest=latest.isoformat() + "Z" if latest else None,
         today=str(today()),
     )

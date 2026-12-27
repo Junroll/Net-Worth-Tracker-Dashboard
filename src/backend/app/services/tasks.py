@@ -24,6 +24,8 @@ def rows(db, groups):
     keys = {item.id: key for key, holdings in groups.items() for item in holdings}
     for row in owned(db).order_by(ScheduledTask.next_due, ScheduledTask.id):
         fields = row.details or {}
+        if fields.get("incomeId"):
+            continue
         yield {
             "account": keys.get(row.asset_id, ""),
             "repeat": next((k for k, v in REPEATS.items() if v == row.recurrence), "Never"),
@@ -54,6 +56,7 @@ def save(db, data: TaskChange, groups, delete=False):
     row = owned(db).filter_by(id=data.id).first() if data.id else None
     require(not data.id or row, "Task unavailable.")
     previous = row.details or {} if row else {}
+    require(not previous.get("incomeId"), "Task unavailable.")
     require(previous.get("revision", 0) == data.revision, "Task changed. Refresh and retry.")
     if delete and not data.preset:
         require(row, "Task unavailable.")

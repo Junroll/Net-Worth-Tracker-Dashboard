@@ -8,6 +8,17 @@ from app.schemas.task_change import TaskChange
 from app.services.books import today
 
 
+class IncomeSchedule(BaseModel):
+    account: str
+    source: str = Field(min_length=1, max_length=100)
+    type: str
+    amount: Decimal = Field(gt=0, le=10**12, decimal_places=2)
+    repeat: Literal["Weekly", "Biweekly", "Monthly", "Quarterly", "Semiannually", "Annually"]
+    auto: bool = False
+    variable: bool = False
+    date: date
+
+
 class Command(BaseModel):
     op: Literal[
         "bucket",
@@ -23,6 +34,7 @@ class Command(BaseModel):
         "archive_account",
         "goal",
         "task",
+        "save_orbit", "pause_orbit", "skip_orbit", "delete_orbit", "record_orbit", "process_orbits",
         "save_task",
         "delete_task",
         "complete",
@@ -56,6 +68,11 @@ class Command(BaseModel):
     payment: str = ""
     note: str = Field("", max_length=200)
     internal: bool = False
+    schedule: IncomeSchedule | None = None
+    scheduleId: str = ""
+    expected: date | None = None
+    actual: Decimal | None = Field(None, gt=0, le=10**12, decimal_places=2)
+    paused: bool = False
     draft: TaskChange | None = None
     task: int = 0
     completed: bool = False

@@ -33,7 +33,7 @@ function searchField(label, name, v, hint, max) {
 function suggestions(el, all = false) {
   const bank = el.name === 'bank' || el.name === 'source'
   const query = all ? '' : el.value.trim().replace(/\s+/g, ' ').toLowerCase()
-  const names = el.name === 'source' ? sources(db.events) : bank
+  const names = el.name === 'source' ? sources([...db.events,...(db.orbits || [])]) : bank
     ? [...new Set(A.map((a) => a.bank).filter((name): name is string => !!name))]
     : Object.keys(db.quotes)
   const menu = el.closest('.lookup').lastElementChild as HTMLElement

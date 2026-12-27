@@ -20,8 +20,8 @@ import { Icon } from './Icon'
 const $ = (s) => document.querySelector(s),
   icon = (n) => <Icon name={n} />,
   usd = moneyUSD,
-  pages = [...landingPages, 'Settings', 'Income'],
-  icons = ['house', 'wallet', 'chart-no-axes-combined', 'arrow-left-right', 'target', 'waypoints', 'list-checks', 'settings', 'banknote'],
+  pages = [...landingPages, 'Settings', 'Income', 'Schedules'],
+  icons = ['house', 'wallet', 'chart-no-axes-combined', 'arrow-left-right', 'target', 'waypoints', 'list-checks', 'settings', 'banknote', 'calendar-days'],
   colors = ['#b5a1ff', '#79c7ff', '#62dfbf', '#ffc080'],
   ranges = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', '15Y'],
   days = [1, 7, 30, 183, 1, 365, 1825, 5475],
@@ -489,7 +489,8 @@ function route() {
   const id = legacy ? sym : key
   if (legacy) history.replaceState(null, '', '#Investments/' + sym)
   const entering = page !== 2
-  page = pages.indexOf(p)
+  if (p === 'Orbits') history.replaceState(null, '', '#Schedules')
+  page = pages.indexOf(p === 'Orbits' ? 'Schedules' : p)
   if (page < 0) {
     page = 0
     if (p) history.replaceState(null, '', '#Overview')
@@ -534,7 +535,7 @@ window.onhashchange = async () => {
   if (animate && main && !modal.open) {
     exiting = true
     const group = $('aside .stNav')
-    if (group && !(group.classList.contains('incomeNav')?['Activity','Income']:['Goals','Constellations']).includes(location.hash.slice(1).split('/')[0])) {
+    if (group && !(group.classList.contains('incomeNav')?['Income','Schedules']:['Goals','Constellations']).includes(location.hash.slice(1).split('/')[0])) {
       group.classList.remove('expand','slide')
       group.classList.add('collapse')
       await Promise.allSettled(group.getAnimations().map(a => a.finished))

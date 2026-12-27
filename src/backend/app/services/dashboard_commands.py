@@ -16,6 +16,7 @@ from app.services import (
     buckets,
     constellations,
     goal_tracking,
+    income_schedules,
     postings,
     tasks,
 )
@@ -45,12 +46,23 @@ def change_map(db, command: constellations.MapCommand):
 
 
 def apply(db, command: Command, background_tasks: BackgroundTasks):
-    if command.op in ("save_task", "delete_task", "delete_account"):
+    if command.op.endswith(("_orbit", "_orbits")) or command.op in (
+        "save_task", "delete_task", "delete_account", "edit", "archive_account", "rename_source"
+    ):
         # Serialize before reading account links, revisions and template presets.
         reserve_write(db)
     ensure_owner(db)
     row, state = settings(db)
     parents, by_key = groups(db)
+    if command.op.endswith(("_orbit", "_orbits")):
+        income_schedules.apply(db, command, state, parents, by_key)
+        save_settings(db, row, state)
+        return ""
+    if command.op in ("edit", "archive_account") and command.closed:
+        require(
+            all(r.details["account"] != command.key for r in income_schedules.schedules(db)),
+            "Move or remove this account’s income schedules before closing it.",
+        )
     if command.op in ("save_task", "delete_task"):
         require(command.draft, "Task required.")
         tasks.save(db, command.draft, by_key, delete=command.op == "delete_task")
@@ -69,7 +81,7 @@ def apply(db, command: Command, background_tasks: BackgroundTasks):
     elif command.op == "link_payment":
         balance_events.link_payment(items, command)
     elif command.op == "rename_source":
-        postings.rename_source(state, command)
+        postings.rename_source(state, command, income_schedules.schedules(db))
     elif command.op == "classify":
         postings.classify(db, state, command)
     elif command.op == "delete":
