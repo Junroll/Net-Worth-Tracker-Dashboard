@@ -16,6 +16,7 @@ class IncomeSchedule(BaseModel):
     repeat: Literal["Weekly", "Biweekly", "Monthly", "Quarterly", "Semiannually", "Annually"]
     auto: bool = False
     variable: bool = False
+    ended: bool = False
     date: date
 
 
@@ -34,7 +35,7 @@ class Command(BaseModel):
         "archive_account",
         "goal",
         "task",
-        "link_orbit",
+        "link_orbit", "end_orbit", "reactivate_orbit",
         "save_orbit", "pause_orbit", "skip_orbit", "delete_orbit", "record_orbit", "process_orbits",
         "save_task",
         "delete_task",

@@ -142,7 +142,7 @@ export function NorthStar(){
     show(label,<div className="nsOptions"><p>{detail}</p><button className="primary" onClick={()=>{action();dismissDialog()}}>{label}</button></div>)
   }
   function apply(source:Budget){
-    const next={...source,rows:source.rows.map(r=>({...r,spent:0})),income:source.income.map(i=>{
+    const next={...source,rows:source.rows.map(r=>({...r,spent:0})),income:source.income.filter(i=>!i.orbit||!schedule(i.orbit)?.endedOn).map(i=>{
       if(!i.orbit)return {...i,received:0}
       const o=schedule(i.orbit)
       return o?linked(o,m,source.currency):{...i,orbit:undefined,received:0}
@@ -156,7 +156,7 @@ export function NorthStar(){
   function templates(){
     const prev=shift(m,-1)
     show('Budget templates',<div className="nsOptions">
-      <p>Reuse a plan with fresh spending totals and this month’s scheduled income. Manual receipts reset to zero.</p>
+      <p>Reuse a plan with fresh spending totals and this month’s scheduled income. Manual receipts reset to zero. Ended schedules are excluded.</p>
       {book.months[prev]&&<button onClick={()=>apply(book.months[prev])}>Copy {title(prev)}</button>}
       {book.templates.map(t=><div className="nsTemplateRow" key={t.id}><button onClick={()=>apply(t.budget)}>{t.name}</button>
         <button aria-label={'Delete '+t.name} onClick={()=>confirmAction('Delete template',t.name,()=>{book.templates=book.templates.filter(v=>v!==t);void savePlanner()})}><X/></button></div>)}
@@ -169,7 +169,7 @@ export function NorthStar(){
   }
   function choose(){
     show('Link income',<div className="nsOptions"><p>Planned amounts start from the schedule for {title(m)}. Adjust them here without changing the schedule. Received amounts follow linked deposits.</p>
-      {orbits.map(o=>{
+      {orbits.filter(o=>!o.endedOn).map(o=>{
         const item=linked(o,m,b.currency),exists=b.income.some(i=>i.orbit===o.id)
         return <button key={o.id} disabled={!available||exists||!Number.isFinite(item.plan)} onClick={()=>{b.income.push(item);save();dismissDialog()}}>
           {exists?<Check/>:<Link2/>}{o.source} · {o.paused?'Paused':o.repeat}<strong>{money(view(item.plan))}</strong></button>

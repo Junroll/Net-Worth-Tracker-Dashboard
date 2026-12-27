@@ -47,7 +47,7 @@ async function request(payload?, since?, path = '', desktopStartup = false, proc
     )
   }
   const data = await res.json()
-  if (processDue && data.orbits?.some(o => o.auto && !o.variable && !o.paused && o.date <= data.today)) {
+  if (processDue && data.orbits?.some(o => o.auto && !o.endedOn && !o.variable && !o.paused && o.date <= data.today)) {
     try {
       await request({op: 'process_orbits'})
     } catch (err) {

@@ -1205,3 +1205,59 @@ def test_north_star_budget_isolation_and_revision(api):
     assert saved["planner"] == {**payload, "revision": 1}
     assert saved["events"] == initial["events"]
     assert saved["accounts"] == initial["accounts"]
+
+
+def test_ended_schedules_preserve_history_without_catchup(api, monkeypatch):
+    from app.services import income_schedules
+
+    client, _ = api
+    url = "/api/dashboard"
+
+    def read():
+        return client.get(url).json()
+
+    def post(op, *, reject=False, **fields):
+        response = client.post(url, json=dict(op=op, **fields))
+        if reject:
+            assert response.status_code == 409, response.text
+        else:
+            assert response.is_success, response.text
+            return response.json()["key"]
+
+    day = read()["today"]
+    tomorrow = str(datetime.fromisoformat(day).date() + timedelta(days=1))
+    bank = post("create", name="Bank", type="Checking")
+    post("transaction", key=bank, type="Paycheck", amount=23, source="Former job")
+    before = read()
+    key = before["events"][0]["key"]
+    draft = dict(account=bank, type="Paycheck", source="Former job", amount=23,
+                 repeat="Weekly", ended=True, date="2021-04-01")
+    for bad in (dict(auto=True), dict(date=tomorrow)):
+        post("save_orbit", schedule={**draft, **bad}, reject=True)
+    post("save_orbit", schedule=draft)
+    old, = read()["orbits"]
+    assert old["endedOn"] == draft["date"] and not old["paused"] and not old["auto"]
+    ref = dict(scheduleId=old["id"], expected=old["date"])
+    post("process_orbits")
+    for op in ["record_orbit", "pause_orbit", "skip_orbit", "end_orbit"]:
+        post(op, **ref, reject=True)
+    assert read()["events"] == before["events"]
+    post("link_orbit", keys=[key], **ref)
+    linked = read()["events"]
+    assert linked[0]["orbitId"] == old["id"]
+    post("archive_account", key=bank, closed=True)
+    active = {**draft, "ended": False, "date": tomorrow, "auto": True}
+    post("reactivate_orbit", **ref, schedule=active, reject=True)
+    post("archive_account", key=bank, closed=False)
+    post("reactivate_orbit", **ref, schedule=active)
+    current, = read()["orbits"]
+    assert current["id"] == old["id"] and not current.get("endedOn")
+    assert current["date"] == tomorrow and read()["events"] == linked
+    ref["expected"] = tomorrow
+    post("end_orbit", **ref, day=tomorrow, reject=True)
+    post("end_orbit", **ref, day=day)
+    monkeypatch.setattr(income_schedules, "today", lambda: datetime.fromisoformat(tomorrow).date())
+    post("process_orbits")
+    assert read()["events"] == linked
+    post("link_orbit", unlinkKeys=[key], **ref)
+    assert read()["events"] == before["events"]

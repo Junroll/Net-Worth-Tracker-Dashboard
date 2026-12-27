@@ -62,7 +62,7 @@ test('empty Income and Schedules offer the next action without empty reports', (
   for (const [name, action] of [['Income', 'Record income'], ['IncomeSchedules', 'New schedule']]) {
     const accounts = []
     const ctx = vm.createContext({
-      ...renderer, db: {events: [], orbits: []}, earnedTypes: ['Paycheck'], sources: () => [],
+      ...renderer, A: accounts, db: {events: [], orbits: []}, earnedTypes: ['Paycheck'], sources: () => [],
       useState: value => [value], live: () => accounts, cash: a => a.type === 'Checking',
     })
     for (const file of ['EmptyTab', name]) vm.runInContext(sourceFor(file), ctx)
@@ -74,4 +74,25 @@ test('empty Income and Schedules offer the next action without empty reports', (
       accounts.push({type:'Checking'})
     }
   }
+})
+
+test('ended income stays accessible without due actions or forecast entries', () => {
+  const former = {id:'past',source:'Past job',type:'Paycheck',account:'bank',amount:100,
+    date:'2025-01-01',endedOn:'2025-01-01',repeat:'Weekly',paused:false,auto:false}
+  const ctx = vm.createContext({
+    ...renderer, db:{orbits:[former]}, TODAY:'2026-12-27', A:[{key:'bank',name:'Checking'}],
+    live:()=>[], cash:()=>true, fmt:String, nativeMoney:(_,n)=>String(n), reporting:String,
+    useState:v=>[v], forecast:()=>assert.fail('Ended income entered forecast'),
+    advanceOrbit:()=>'', show:(_,view)=>{ctx.detailsView=markup(view)},
+  })
+  vm.runInContext(sourceFor('IncomeSchedules'),ctx)
+  assert.equal(vm.runInContext('dueDeposits().length',ctx),0)
+  const html=markup(ctx.IncomeSchedules())
+  assert.match(html,/Past job/)
+  assert.match(html,/Ended · 2025-01-01/)
+  assert.doesNotMatch(html,/Ready to record|Next · /)
+  ctx.details(former)
+  assert.match(ctx.detailsView,/Link past transactions/)
+  assert.match(ctx.detailsView,/Add account to reactivate/)
+  assert.doesNotMatch(ctx.detailsView,/Record deposit|Skip next|Pause schedule/)
 })

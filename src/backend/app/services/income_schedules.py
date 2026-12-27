@@ -44,13 +44,18 @@ def advance(row):
 def save(db, row, data, rows, state, parents, groups):
     require(data and data.type in postings.EARNED, "Choose an income type.")
     require(not (data.variable and data.auto), "Variable income requires confirmation.")
+    if data.ended:
+        require(
+            not row and not data.auto and date(1900, 1, 1) <= data.date <= today(),
+            "Choose an end date no later than today.",
+        )
     key = data.account
     meta = state.get(key, {})
     require(
         key in parents
         and not parents[key].portfolio
         and groups[key][0].category in CASH
-        and not meta.get("closed"),
+        and (data.ended or not meta.get("closed")),
         "Choose an active cash account.",
     )
     names = postings.source_groups(state)
@@ -59,17 +64,22 @@ def save(db, row, data, rows, state, parents, groups):
     source = postings.income_source(names, data.type, data.source)
     require(source, "Enter an income source.")
     old = row.details if row else {}
-    unchanged = row and data.date == row.next_due.date()
+    unchanged = row and not old.get("endedOn") and data.date == row.next_due.date()
     require(
-        (unchanged or data.date >= today())
-        and data.date.year < 9998
-        and str(data.date) >= meta.get("start", "")
-        and str(data.date) > old.get("last", ""),
+        data.ended
+        or (
+            (unchanged or data.date >= today())
+            and str(data.date) > old.get("endedOn", "")
+            and data.date.year < 9998
+            and str(data.date) >= meta.get("start", "")
+            and str(data.date) > old.get("last", "")
+        ),
         "Choose a valid next deposit date.",
     )
     for other in rows:
         require(
             other is row
+            or other.details.get("endedOn")
             or other.title != source
             or other.details["account"] != key
             or other.next_due.date() != data.date
@@ -95,6 +105,10 @@ def save(db, row, data, rows, state, parents, groups):
         "variable": data.variable,
         "anchor": old["anchor"] if unchanged and data.repeat == old["repeat"] else data.date.day,
     }
+    if data.ended:
+        row.details["endedOn"] = str(data.date)
+    else:
+        row.details.pop("endedOn", None)
     return row
 
 
@@ -103,7 +117,10 @@ def deposit(db, row, state, groups, actual=None):
     key = fields["account"]
     day = row.next_due.date()
     require(
-        not fields["paused"] and day <= today() and str(day) > fields.get("last", ""),
+        not fields.get("endedOn")
+        and not fields["paused"]
+        and day <= today()
+        and str(day) > fields.get("last", ""),
         "This deposit is not due.",
     )
     require(
@@ -130,8 +147,10 @@ def link_history(db, command, state, rows):
         tag = f"tx{tx.id}"
         info = dict(state.get(tag, {}))
         require(
-            not info.get("hidden") and info.get("type") in postings.EARNED
-            and tx.date <= today() and can_classify(tx, tx.ledger_item),
+            not info.get("hidden")
+            and info.get("type") in postings.EARNED
+            and tx.date <= today()
+            and can_classify(tx, tx.ledger_item),
             "Choose recorded income transactions.",
         )
         if f"t{tx.id}" in unlink:
@@ -154,7 +173,16 @@ def apply(db, command, state, parents, groups):
     if op == "link_orbit":
         link_history(db, command, state, rows)
         return
-    if op == "save_orbit":
+    if op == "end_orbit":
+        require(not row.details.get("endedOn"), "This schedule has already ended.")
+        require(date(1900, 1, 1) <= command.day <= today(), "Choose today or an earlier date.")
+        row.details = {**row.details, "endedOn": str(command.day), "auto": False, "paused": False}
+        return
+    if op == "reactivate_orbit":
+        require(row.details.get("endedOn"), "Only ended schedules can be reactivated.")
+    elif row and row.details.get("endedOn") and op != "delete_orbit":
+        require(False, "Reactivate this schedule first.")
+    if op in ("save_orbit", "reactivate_orbit"):
         row = save(db, row, command.schedule, rows, state, parents, groups)
     elif op == "delete_orbit":
         db.delete(row)
@@ -173,7 +201,12 @@ def apply(db, command, state, parents, groups):
     changed = set()
     for schedule in rows if op == "process_orbits" else [row]:
         fields = schedule.details
-        if fields["auto"] and not fields["paused"] and not fields["variable"]:
+        if (
+            not fields.get("endedOn")
+            and fields["auto"]
+            and not fields["paused"]
+            and not fields["variable"]
+        ):
             while schedule.next_due.date() <= today():
                 deposit(db, schedule, state, groups)
                 changed.add(fields["account"])

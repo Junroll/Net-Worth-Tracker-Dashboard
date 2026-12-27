@@ -60,8 +60,9 @@ def apply(db, command: Command, background_tasks: BackgroundTasks):
         return ""
     if command.op in ("edit", "archive_account") and command.closed:
         require(
-            all(r.details["account"] != command.key for r in income_schedules.schedules(db)),
-            "Move or remove this account’s income schedules before closing it.",
+            all(r.details.get("endedOn") or r.details["account"] != command.key
+                for r in income_schedules.schedules(db)),
+            "End or move this account’s income schedules before closing it.",
         )
     if command.op in ("save_task", "delete_task"):
         require(command.draft, "Task required.")

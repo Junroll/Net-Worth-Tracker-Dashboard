@@ -13,6 +13,7 @@ export type Orbit = {
   variable?:boolean
   auto:boolean
   paused:boolean
+  endedOn?:string
   last?:string
 }
 export function advanceOrbit(o:Orbit){
@@ -20,7 +21,7 @@ export function advanceOrbit(o:Orbit){
 }
 export function forecast(o:Orbit,from:string,until:string){
   const dates:string[]=[]
-  if(o.paused)return dates
+  if(o.paused||o.endedOn)return dates
   for(let date=o.date;date<=until;date=advanceOrbit({...o,date})){
     if(date>=from)dates.push(date)
   }

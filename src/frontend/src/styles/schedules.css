@@ -28,6 +28,7 @@
 .orbRow{display:grid;width:calc(100% + 20px);margin-inline:-10px;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 110px minmax(75px,.7fr) 18px;gap:18px;text-align:left;padding:20px 10px;border-top:1px solid var(--line);border-radius:0;color:#e3e0f1;overflow-wrap:anywhere}
 .orbMode{font-size:.76rem;border-radius:20px;padding:6px 10px;justify-self:start;color:#cabbff;background:#b099ff19}
 .orbMode.auto{color:#80e3c1;background:#74deb813}
+.orbMode.ended{color:#d1cedb;background:#88839e21}
 .orbMode.paused{color:var(--mute);background:#ffffff09}
 .orbRow b,.orbRow strong{font-size:1rem;font-weight:500}
 .orbRow strong{text-align:right}

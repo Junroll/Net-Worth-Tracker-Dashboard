@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.10.2] - 2026-12-27
+
+### Added
+- End or reactivate an income schedule, or create an ended schedule for former employment. Ended schedules retain transaction links and saved budgets while dropping out of forecasts, reminders, automatic deposits and new North Star plans.
+
 ## [3.10.1] - 2026-12-27
 
 ### Fixed
