@@ -26,3 +26,6 @@ body.tourRunning .setupTour{visibility:hidden}
  body.tourRunning .stWelcome{bottom:calc(320px + env(safe-area-inset-bottom))}
 }
 @media(max-height:520px){#tabTour{max-height:calc(100dvh - 26px);overflow:auto}}
+#tabTour .tourKeys{display:block;margin-top:10px}
+#tabTour .tourKeys kbd{display:inline-block;padding:1px 6px;border:1px solid #b49aff44;border-radius:5px;background:#b49aff12;color:#ece5ff;font:500 .85rem Inter,sans-serif;white-space:nowrap}
+@media (any-pointer:coarse) and (not (any-pointer:fine)){#tabTour .tourKeys{display:none}}

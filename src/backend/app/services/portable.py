@@ -83,7 +83,9 @@ def mapped(data, table, lookup, *, exporting):
         data["config"] = {k: v for k, v in config.items() if k in Preferences.model_fields}
         if "dashboard" in config:
             data["config"]["dashboard"] = {
-                tag(k): v for k, v in config["dashboard"].items() if k != "preferences"
+                (k if k == "northStar" else tag(k)): v
+                for k, v in config["dashboard"].items()
+                if k != "preferences"
             }
     return data
 

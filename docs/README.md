@@ -45,7 +45,9 @@ Open Profile → Settings to preview regional formats, set the landing page, lim
 
 ### Currencies and account types
 
-Select a display currency in Settings and save to change how Lumen reports totals. Each cash, debt or asset account keeps the currency chosen at creation. Existing accounts, investment and crypto portfolios, and goal targets use USD. Enter transactions in the account currency. For transfers between currencies, check the suggested amount against the amount actually received and adjust it before saving. Later rate changes leave both recorded amounts intact.
+Select a display currency in Settings and save to change how Lumen reports totals. Each cash, debt or asset account keeps the currency chosen at creation. Legacy accounts, investment and crypto portfolios, and goal targets are stored in USD. Goals and Constellations display amounts in your selected currency. Enter transactions in the account currency. For transfers between currencies, check the suggested amount against the amount actually received and adjust it before saving. Later rate changes leave both recorded amounts intact.
+
+In **North Star**, choose a month and link an income schedule or enter income manually. Allocate fixed amounts or percentages of planned income. Turn on spending tracking to enter category totals by hand. Save a template to reuse the plan. Each budget retains its original currency when the display currency changes. Past months use month-end rates, while current and future months use the latest available rates.
 
 Lumen requests daily reference rates from [Frankfurter](https://frankfurter.dev/) using currency codes and date ranges. Requests omit balances and transaction amounts. Lumen stores rates in SQLite and includes them in portable snapshots. It uses the latest available rate on or before the valuation date, up to seven days earlier. Without a suitable rate, converted figures are unavailable. Historical reports use the rate for each valuation date and may differ from the rate your bank applied.
 
@@ -65,7 +67,7 @@ On first launch, Lumen infers missing account classifications from holdings and 
 
 Open Profile → Settings → Data & Storage. The size breakdown uses SQLite pages, including indexes. SQLite builds without dbstat show totals and row counts only. Export a complete backup before maintenance if you want a copy of every price.
 
-- Standard exports include the portable ledger, goals, tasks, constellations, saved display preferences and dated currency rates. Restore downloads market history in the background.
+- Standard exports include the portable ledger, goals, tasks, constellations, North Star budgets and templates, saved display preferences and dated currency rates. Restore downloads market history in the background.
 - Complete backups also include stored prices, alerts and historical projections. These support offline use. Both modes exclude login credentials. Files end in `.lumen`. Version 2 streams gzip-compressed JSON records in table order. Version 1 files remain readable with their original 256 MiB uncompressed limit. Use 3.5.2 or newer to open new exports.
 - Version 2 has no fixed total archive size limit. Individual records are limited to 16 MiB. Imports check storage, record boundaries, table definitions, row counts, expansion, links and integrity. Leave room for staging, the recovery copy and SQLite's transaction journal. Cancel before the final commit to leave the current ledger unchanged.
 - Optional password protection uses Web Crypto AES-256-GCM with a fresh salt and nonce prefix per file. Version 2 authenticates each 512 KiB frame with its index and final-frame flag. The key is derived using PBKDF2-HMAC-SHA256 with 600,000 iterations. Save the password separately. There is no password recovery.

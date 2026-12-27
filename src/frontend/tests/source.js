@@ -9,6 +9,8 @@ export function markup(value) {
     : value
 }
 export const renderer = {
+  installPlanner() {},
+  rateSources: accounts => accounts,
   useActionUpdates() {},
   React,
   markup,
@@ -52,7 +54,8 @@ function compile(path) {
 }
 
 export function sourceFor(name) {
+  if (name === 'plannerStore') return compile('ui/plannerStore.ts')
   return name === 'model'
-    ? compile('core/fx.ts') + '\n' + compile('core/preferences.ts') + '\n' + compile('core/ledger.ts') + '\n' + compile('core/model.ts')
+    ? compile('core/fx.ts') + '\n' + compile('core/preferences.ts') + '\n' + compile('core/ledger.ts') + '\n' + compile('core/model.ts') + '\n' + compile('core/planningFx.ts')
     : compile('ui/' + name + '.tsx')
 }

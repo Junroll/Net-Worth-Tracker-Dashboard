@@ -1,6 +1,6 @@
 import { currencyOf } from '../core/fx'
 import { currencyText } from '../core/preferences'
-import { decimalText, display, routePages, moneyUSD, regionalDate } from '../core/preferences'
+import { decimalText, display, routePages, pageLabel, moneyUSD, regionalDate } from '../core/preferences'
 import { sequence, mountContent, insertContent } from './render'
 import {
   sessionOpen,
@@ -21,7 +21,7 @@ const $ = (s) => document.querySelector(s),
   icon = (n) => <Icon name={n} />,
   usd = moneyUSD,
   pages = routePages,
-  icons = ['house', 'wallet', 'chart-no-axes-combined', 'arrow-left-right', 'target', 'waypoints', 'list-checks', 'settings', 'banknote', 'calendar-days'],
+  icons = ['house', 'wallet', 'chart-no-axes-combined', 'arrow-left-right', 'target', 'waypoints', 'list-checks', 'settings', 'banknote', 'calendar-days', 'star'],
   colors = ['#b5a1ff', '#79c7ff', '#62dfbf', '#ffc080'],
   ranges = ['1D', '1W', '1M', '6M', 'YTD', '1Y', '5Y', '15Y'],
   days = [1, 7, 30, 183, 1, 365, 1825, 5475],
@@ -54,7 +54,7 @@ const railLabel = (n, open) => (open ? n + ' · Market open' : n)
 function badge(index, open) {
   const marketOpen = index === 2 && open
   return {
-    label: railLabel(pages[index], marketOpen),
+    label: railLabel(pageLabel(pages[index]), marketOpen),
     marketOpen,
   }
 }
@@ -733,12 +733,12 @@ function animateMobileNav(before) {
 }
 function render() {
   const morphNav =
-    document.body.classList.contains('skyPage') !== (page === 5) &&
+    document.body.classList.contains('skyPage') !== (page === 5 || page === 10) &&
     $('aside nav') &&
     !paused &&
     matchMedia('(max-width:760px) and (prefers-reduced-motion:no-preference)').matches
   const before = morphNav && mobileNavFrame()
-  document.body.className = (page === 5 ? 'skyPage ' : '') + (paused ? 'paused' : '')
+  document.body.className = (page === 5 || page === 10 ? 'skyPage ' : '') + (paused ? 'paused' : '')
   shell()
   if (before) animateMobileNav(before)
   mountPage({

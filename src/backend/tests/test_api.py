@@ -1184,3 +1184,24 @@ def test_link_past_income_across_accounts(api):
     write(**link, unlinkKeys=[a])
     assert read()["events"] == before["events"]
     assert read()["orbits"] == before["orbits"]
+
+
+def test_north_star_budget_isolation_and_revision(api):
+    client, _ = api
+    url = "/api/dashboard"
+    initial = client.get(url).json()
+    assert initial["planner"] == {"revision": 0, "months": {}, "templates": []}
+    row = dict(id="r", name="Savings", value=20, percent=True, spent=12)
+    income = dict(id="p", name="Work", plan=200, received=0, orbit="stable")
+    budget = dict(currency="EUR", track=True, rows=[row], income=[income])
+    payload = dict(revision=0, months={"2026-11": budget}, templates=[
+        dict(id="template", name="Typical", budget=budget)
+    ])
+    assert client.post(url + "/planner", json=payload).json() == {"revision": 1}
+    assert client.post(url + "/planner", json=payload).status_code == 409
+    invalid = {**payload, "revision": 1, "months": {"2026-13": budget}}
+    assert client.post(url + "/planner", json=invalid).status_code == 422
+    saved = client.get(url).json()
+    assert saved["planner"] == {**payload, "revision": 1}
+    assert saved["events"] == initial["events"]
+    assert saved["accounts"] == initial["accounts"]

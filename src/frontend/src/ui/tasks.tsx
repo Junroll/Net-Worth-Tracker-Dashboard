@@ -1,3 +1,4 @@
+import { pageLabel } from '../core/preferences'
 import { dueDeposits, IncomeNotices } from './IncomeSchedules'
 import { currencyOf } from '../core/fx'
 import { nativeMoney, converted, reporting } from '../core/model'
@@ -679,7 +680,7 @@ export function more() {
   const link = (i:number, glyph:string) => (
     <button className={i === page ? 'active' : ''} aria-current={i === page ? 'page' : undefined}
       onClick={() => nav(i)}>
-      <I n={glyph} />{pages[i]}<I n="chevron-right" />
+      <I n={glyph} />{pageLabel(pages[i])}<I n="chevron-right" />
     </button>
   )
   open('More', <div className="moreList">
@@ -689,6 +690,7 @@ export function more() {
       <div className="moreChild">{link(5,'waypoints')}</div>
     </div>
     {link(6,'list-checks')}
+    {link(10,'star')}
     <button onClick={() => dismissDialog(quick)}><I n="plus" />Quick add</button>
   </div>);
   slideInSheet();

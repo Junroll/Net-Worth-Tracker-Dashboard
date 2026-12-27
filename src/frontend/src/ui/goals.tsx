@@ -1,7 +1,10 @@
+import { goalInput, goalStorage, goalText, ensureRates } from '../core/planningFx'
+import { display, currencyText } from '../core/preferences'
+import { exchange, rateOn } from '../core/fx'
 import { sequence } from './render'
 import { A, db, TODAY, live, inv, ago, round, totalAt, converted, book, age, fmt, debt } from '../core/model'
 import { request, commit } from './api'
-import { sum, usd, tile, icon, liveValue, button, show, modal, cardActions, $, render } from './app'
+import { sum, tile, icon, liveValue, button, show, modal, cardActions, $, render } from './app'
 import { Buckets } from './buckets'
 import { act, signed } from './views'
 import { cardFooter, drawer, deleteDrawer, money, pick, check, input, field } from './forms'
@@ -96,7 +99,7 @@ const Goals = (() => {
     )
   }
   const tint = (i) => ['#b4a0ff', '#7acaff', '#67dbb7', '#f7b980', '#f5a4bd'][list[i].color % 5]
-  const cashText = (n) => usd(n, Number.isInteger(n) ? 0 : 2)
+  const cashText = (n) => goalText(n,TODAY)
   function read(g) {
     const v = g.frozen ?? value(g),
       gap = Math.max(0, round(g.target - v)),
@@ -252,6 +255,8 @@ const Goals = (() => {
       (_, i) => value(g, age(end) + span - i),
     )
     if (g.fulfilled) vals[span] = g.frozen
+    for(let i=0;i<vals.length;i++) vals[i]=exchange(vals[i],'USD',display.currency,ago(age(end)+span-i))
+    if(vals.some(v=>!Number.isFinite(v)))return <p>Historical exchange rates unavailable for this chart.</p>
     const lo = Math.min(...vals),
       hi = Math.max(...vals)
     const line = vals
@@ -269,7 +274,7 @@ const Goals = (() => {
           className="gPlot"
           viewBox="0 0 400 120"
           role="img"
-          aria-label={`Balance from ${cashText(vals[0])} to ${cashText(vals.at(-1))}`}
+          aria-label={`Balance from ${currencyText(vals[0],display.currency)} to ${currencyText(vals.at(-1),display.currency)}`}
         >
           <path d={`${line}V120H0Z`} fill="currentColor" opacity=".08" />
           <path d={line} stroke="currentColor" strokeWidth="2" fill="none" strokeLinejoin="round" />
@@ -350,7 +355,7 @@ const Goals = (() => {
         <>
           {details}
           <h3>Contributions</h3>
-          {sequence([...g.entries].reverse().map((e) => row(fmt(e.date), signed(e.amount)))) || (
+          {sequence([...g.entries].reverse().map((e) => row(fmt(e.date), signed(exchange(e.amount,'USD',display.currency,e.date), undefined, display.currency)))) || (
             <small>No contributions yet.</small>
           )}
         </>
@@ -439,18 +444,34 @@ const Goals = (() => {
       'Record contribution',
       <>
         <p>{g.name} · Updates only this goal.</p>
-        {money('Amount ($)', 'amount', '', 0.01)}
+        {money('Amount ('+display.currency+')', 'amount', '', 0.01)}
         {dateField()}
       </>,
       'Record contribution',
       (d) => {
         if (d.date > TODAY) throw Error('Choose today or earlier.')
+        if(!rateOn(display.currency,d.date)){
+          const form=modal.querySelector('form')
+          const alert=form.querySelector('[role=alert]')
+          alert.textContent='Checking the exchange rate…'
+          const submit=form.querySelector('button[type=submit],button.primary')
+          if(submit)submit.disabled=true
+          ensureRates([display.currency],d.date).then(ok=>{
+            if(!modal.open||!form.isConnected)return
+            if(submit)submit.disabled=false
+            alert.textContent=''
+            if(field('date').value!==d.date||field('amount').value!==d.amount)return
+            if(ok)form.requestSubmit()
+            else alert.textContent='No exchange rate available for '+d.date+'.'
+          })
+          return
+        }
         saveGoal(
           g,
           'add',
           {
             day: d.date,
-            amount: d.amount,
+            amount: goalStorage(+d.amount,d.date),
           },
           'Contribution recorded',
         )
@@ -483,14 +504,14 @@ const Goals = (() => {
           {links || <p>No accounts available.</p>}
         </div>
         <div id="gManual">{check('Reset contributions each January', 'annual', g.annual)}</div>
-        {money('Target ($)', 'target', g.target || '', 0.01)}
+        {money('Target ('+display.currency+')', 'target', goalInput(g.target,TODAY), 0.01)}
         {pick(
           'Priority',
           'priority',
           priorities.map((n, i) => [i, n]),
           g.p ?? 1,
         )}
-        {input('Monthly target ($, optional)', 'pace', g.pace || '', 'number', {
+        {input('Monthly target ('+display.currency+', optional)', 'pace', goalInput(g.pace,TODAY), 'number', {
           min: '0',
           step: '.01',
         })}
@@ -512,7 +533,7 @@ const Goals = (() => {
     $('#gDated').hidden = manual && field('annual').checked
     $('#gDate').hidden = !field('dated').checked
   }
-  function goalDraft(data, validate = true) {
+  function goalDraft(data, validate = true, original?:{target?:number,pace?:number}) {
     const d = Object.fromEntries(data)
     const name = String(d.name).trim(),
       kind = d.kind,
@@ -530,8 +551,8 @@ const Goals = (() => {
       kind,
       links,
       annual,
-      target: +d.target,
-      pace: +d.pace,
+      target: goalStorage(+d.target,TODAY,original?.target,validate),
+      pace: goalStorage(Number(d.pace||0),TODAY,original?.pace,validate),
       p: +d.priority,
       due: !annual && d.dated ? d.date : null,
     }
@@ -558,7 +579,7 @@ const Goals = (() => {
       list[i] ? 'Save changes' : 'Create goal',
       () => {
         const { name, kind, links, annual, target, pace, p, due } = goalDraft(
-          new FormData(modal.querySelector('form')),
+          new FormData(modal.querySelector('form')), true, g,
         )
         if (g.entries.length && kind !== 'manual')
           throw Error('Keep manual tracking for recorded contributions.')

@@ -9,7 +9,7 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from app.database import get_db
 from app.schemas.dashboard import Command
-from app.services import constellations, dashboard_commands, goal_tracking
+from app.services import constellations, dashboard_commands, goal_tracking, planner
 from app.services.dashboard import quote_version, snapshot
 from app.services.fx import RateQuery, rates
 from app.services.snapshots import pending
@@ -63,3 +63,9 @@ def update_map(c: constellations.MapCommand, db: Session = Depends(get_db)):
 @router.post("/rates")
 def exchange_rates(q: RateQuery, db: Session = Depends(get_db)):
     return rates(db, q)
+
+
+@router.post("/planner")
+def update_planner(plan: planner.Planner, db: Session = Depends(get_db)):
+    with db.begin():
+        return planner.save(db, plan)

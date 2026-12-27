@@ -86,13 +86,36 @@ def rates(db, q):
 
 
 def refresh_fx(db, currency="USD"):
-    from app.services.dashboard import snapshot
+    from app.local import CURRENT_USER_ID
+    from app.services.dashboard import settings, snapshot
+    from app.services.goal_tracking import targets
 
     state = db.get(Maintenance, 1)
     starts = {}
     accounts = snapshot(db, ledger_only=True)["accounts"]
-    if currency != "USD" and accounts:
-        starts[currency] = min(date.fromisoformat(a["start"]) for a in accounts)
+    _, dashboard = settings(db)
+    book = dashboard.get("northStar", {})
+    first = min(
+        [today() - timedelta(days=180)]
+        + [date.fromisoformat(a["start"]) for a in accounts]
+        + [date.fromisoformat(m + "-01") for m in book.get("months", {})]
+    )
+    if currency != "USD":
+        # Desktop startup reads the cache before the background refresh finishes.
+        # A contribution can predate the earliest remaining account.
+        start = first
+        for goal in targets(db, CURRENT_USER_ID):
+            data = goal.tracking or {}
+            for entry in data.get("entries", []):
+                start = min(start, date.fromisoformat(entry["date"]))
+            if data.get("fulfilled"):
+                start = min(start, date.fromisoformat(data["fulfilled"]) - timedelta(days=180))
+        starts[currency] = max(start, date(1900, 1, 1))
+    for budget in list(book.get("months", {}).values()) + [
+        template["budget"] for template in book.get("templates", [])
+    ]:
+        if budget["currency"] != "USD":
+            starts[budget["currency"]] = first
     for a in accounts:
         code = a["currency"]
         if code != "USD":

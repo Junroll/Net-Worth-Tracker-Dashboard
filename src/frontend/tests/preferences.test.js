@@ -49,9 +49,9 @@ test('a failed write leaves preferences intact', () => {
 test('income and schedules reopen as landing pages without shifting existing routes', () => {
   const run = preferences('invalid')
   assert.deepEqual(Array.from(run('choices.landing')), [
-    'Overview', 'Accounts', 'Investments', 'Income', 'Schedules', 'Activity', 'Goals', 'Constellations', 'Tasks',
+    'Overview', 'Accounts', 'Investments', 'Income', 'Schedules', 'Activity', 'Goals', 'Constellations', 'Tasks', 'NorthStar',
   ])
-  for (const [landing, index] of [['Activity', 3], ['Tasks', 6], ['Income', 8], ['Schedules', 9]]) {
+  for (const [landing, index] of [['Activity', 3], ['Tasks', 6], ['Income', 8], ['Schedules', 9], ['NorthStar', 10]]) {
     run(`savePreferences({...defaults, landing:'${landing}'})`)
     assert.equal(run('routePages.indexOf(readPreferences().landing)'), index)
   }

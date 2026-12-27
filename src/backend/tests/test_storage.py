@@ -271,3 +271,25 @@ def test_income_schedule_restore_preserves_destination_and_identity(source_path,
         asset, data = db.execute("SELECT asset_id,details FROM scheduled_tasks").fetchone()
         assert asset == 2
         assert json.loads(data) == {**details, "account": "i2"}
+
+
+@pytest.mark.parametrize("complete", [False, True])
+def test_planner_backup_round_trip(source_path, tmp_path, complete):
+    from app.services import archive
+
+    budget = dict(currency="INR", track=True, rows=[], income=[
+        dict(id="i", name="Studio", orbit="schedule-key", plan=2300, received=0)
+    ])
+    plan = dict(revision=3, months={"2026-12": budget},
+                templates=[dict(id="a", name="Plan", budget=budget)])
+    output = tmp_path / "plan.lumen"
+    target = tmp_path / "restored.db"
+    with closing(sqlite3.connect(source_path)) as db:
+        db.execute("UPDATE user_settings SET config=json_set(config,'$.dashboard.northStar',json(?))",
+                   (json.dumps(plan),))
+        db.commit()
+        archive.write(db, output, complete, {}, lambda *_: None)
+    archive.stage(output, target, lambda *_: None, lambda: False)
+    with closing(sqlite3.connect(target)) as db:
+        config = json.loads(db.execute("SELECT config FROM user_settings").fetchone()[0])
+        assert config["dashboard"]["northStar"] == plan

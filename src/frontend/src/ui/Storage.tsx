@@ -19,7 +19,7 @@ const details = {
   optimize:'Remove duplicate and expired prices where daily coverage exists, then reclaim unused disk space. No downloads required.',
   rebuild:'Download up to 15 years of daily prices, 30 days of hourly prices and 5 days of five-minute prices. Lumen keeps existing prices if a download fails.',
   reset:'Return regional formats, appearance and startup options to their defaults. Your financial records stay intact.',
-  delete:'Permanently erase accounts, transactions, goals, tasks, constellations, settings and cached prices on this device. Files already exported and recovery copies remain on disk. Lumen will return to the welcome screen.',
+  delete:'Permanently erase accounts, transactions, goals, tasks, constellations, budgets, settings and cached prices on this device. Files already exported and recovery copies remain on disk. Lumen will return to the welcome screen.',
 }
 const colors=['#b29bff','#74c8ff','#69d8b8','#e1b079','#ed9fc3','#535264']
 const size=(value:number)=>value<1024 ? value+' B' : value<1048576 ? (value/1024).toFixed(1)+' KB' : (value/1048576).toFixed(2)+' MB'

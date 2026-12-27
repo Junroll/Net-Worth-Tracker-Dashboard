@@ -61,6 +61,7 @@ async def dispatch(client, message):
         not in {
             "/api/dashboard",
             "/api/dashboard/goals",
+            "/api/dashboard/planner",
             "/api/dashboard/rates",
             "/api/dashboard/storage",
             "/api/dashboard/constellations",

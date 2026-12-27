@@ -16,7 +16,7 @@ from app.models.market import MarketRefresh
 from app.models.setting import UserSettings
 from app.models.snapshots import Maintenance
 from app.models.transaction import TradeType
-from app.services import constellations, goal_tracking
+from app.services import constellations, goal_tracking, planner
 from app.services.books import history_for, today, trade_amount
 from app.services.intraday import intraday, weekly
 from app.services.portfolio import CASH, MARKETS, positions
@@ -292,6 +292,7 @@ def snapshot(db, *, ledger_only=False):
         refreshed=refreshed,
         historyCache=cached_history(db),
         goals=goals,
+        planner=planner.read(state),
         constellations=constellations.snapshot(db, CURRENT_USER_ID),
         tasks=tasks,
         orbits=[serialize(r) for r in schedules(db)],

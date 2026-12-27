@@ -48,7 +48,7 @@ export function exchange(value: number, source: string, target: string, date: st
 async function updateSeries(code: string, start: string, today: string, force: boolean, cachedOnly: boolean) {
   if (code === 'USD' || !currencyCodes.includes(code)) return
   const pending = busyRates.get(code)
-  if (pending) return pending
+  if (pending) { await pending; if(rateOn(code,start) && rateOn(code,today)) return }
   const key = [code, start, today].join('/')
   if (!cachedOnly && !force && Date.now() - (checkedRates.get(key) || 0) < 3600000) return
   const run = async () => {

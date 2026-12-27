@@ -1,6 +1,7 @@
 const key = 'lumen.setup.completed'
 
 interface Ledger {
+  planner?: {months: Record<string, unknown>, templates: unknown[]}
   accounts: unknown[]
   events: unknown[]
   goals: unknown[]
@@ -10,6 +11,7 @@ interface Ledger {
 
 // An existing ledger must never be treated as a new install after an upgrade.
 export function needsSetup(data: Ledger) {
+  if (data.planner && (Object.keys(data.planner.months).length || data.planner.templates.length)) return false
   const graph = data.constellations?.graph
   if ([data.accounts, data.events, data.goals, data.tasks, graph?.nodes ?? [], graph?.paths ?? []]
     .some(rows => !Array.isArray(rows) || rows.length)) return false

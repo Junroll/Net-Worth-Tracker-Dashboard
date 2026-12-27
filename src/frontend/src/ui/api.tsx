@@ -1,3 +1,5 @@
+import { installPlanner } from './plannerStore'
+import { rateSources } from './planningRates'
 import { notifyActionUpdates } from './actionUpdates'
 import { rateOn, requiredCodes, syncRates } from '../core/fx'
 import { display } from '../core/preferences'
@@ -57,11 +59,12 @@ async function request(payload?, since?, path = '', desktopStartup = false, proc
     return request(null, null, '', desktopStartup, false)
   }
   if (data.accounts && data.today) {
-    await syncRates(data.accounts, display.currency, data.today, !!data.goals?.length, false, desktopStartup || !!since)
+    await syncRates(rateSources(data.accounts,data.goals,data.today,data.planner), display.currency, data.today, true, false, desktopStartup || !!since)
   }
   return data
 }
 function install(data) {
+  installPlanner(data.planner)
   setDb(data)
   setA(data.accounts)
   setTODAY(data.today)

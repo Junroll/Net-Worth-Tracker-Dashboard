@@ -1,3 +1,5 @@
+import { rateSources } from './ui/planningRates'
+import { NorthStar } from './ui/NorthStar'
 import { EmptyTab } from './ui/EmptyTab'
 import { IncomeSchedules } from './ui/IncomeSchedules'
 import { Income } from './ui/Income'
@@ -99,8 +101,9 @@ function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transi
             </div>
           ) : item(4)}
           {item(6)}
+          {item(10)}
         </div>
-        <button className={'mobileMore '+([3,4,5,6].includes(page)?'active':'')} aria-label="More" onClick={more}>
+        <button className={'mobileMore '+([3,4,5,6,10].includes(page)?'active':'')} aria-label="More" onClick={more}>
           <Icon name="ellipsis"/><span>More</span>
         </button>
       </nav>
@@ -432,11 +435,11 @@ function TasksPage() {
   return <Tasks />
 }
 
-const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap, TasksPage, Settings, Income, IncomeSchedules]
+const routes = [Overview, Accounts, Investments, Activity, GoalsPage, ConstellationMap, TasksPage, Settings, Income, IncomeSchedules, NorthStar]
 
 type Route = { page: number; ticker: string; selected: number; accent: string; date: string }
 function RateNotice() {
-  const codes = requiredCodes(A, display.currency, !!db.goals?.length)
+  const codes = requiredCodes(rateSources(), display.currency)
   const warnings = codes.flatMap(code => {
     const row = rateOn(code, TODAY)
     return !row ? [code + ' unavailable'] : row.date < TODAY ? [code + ' as of ' + row.date] : []
@@ -452,7 +455,7 @@ function Page({ page, ticker, selected, accent }: Route) {
     <main style={style}>
       {page !== 7 && <RateNotice/>}
       {ticker || selected >= 0 ? ticker ? security() : details() : <Screen />}
-      {page !== 7 && <footer>Lumen &nbsp; · &nbsp; <SupportButton where="footer"/></footer>}
+      {page !== 7 && page !== 10 && <footer>Lumen &nbsp; · &nbsp; <SupportButton where="footer"/></footer>}
     </main>
   )
 }
@@ -460,6 +463,6 @@ function Page({ page, ticker, selected, accent }: Route) {
 let pageVersion = 0
 export function mountPage(props: Route) {
   if (props.page === 3) prepareActivity()
-  flushSync(() => content.render(<Page key={props.page === 7 ? 'settings' : props.page === 8 ? 'income' : props.page === 9 ? 'schedules' : ++pageVersion} {...props} />))
+  flushSync(() => content.render(<Page key={props.page === 10 ? 'north' : props.page === 7 ? 'settings' : props.page === 8 ? 'income' : props.page === 9 ? 'schedules' : ++pageVersion} {...props} />))
   displayTour(props.page)
 }

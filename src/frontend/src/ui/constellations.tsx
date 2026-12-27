@@ -1,9 +1,10 @@
+import { goalText } from '../core/planningFx'
 import { sequence, replaceContent, mountContent, region } from './render'
 import { orderMilestones, arrangeMilestones } from '../core/constellations.ts'
 import { db, TODAY, fmt } from '../core/model'
 import { Goals } from './goals'
 import { request, install, bumpRevision } from './api'
-import { modal, dismissDialog, render, show, paused, icon, $, button, cardActions, usd, tile } from './app'
+import { modal, dismissDialog, render, show, paused, icon, $, button, cardActions, tile } from './app'
 import { notifySaved, drawer, deleteDrawer, input, field, cardFooter, pick, check } from './forms'
 import { act } from './views'
 import { fadeCards } from './accounts'
@@ -1693,11 +1694,11 @@ const Constellations = (() => {
     ) : (
       <>
         <h2>
-          {usd(v)} <small>of {usd(target, 0)}</small>
+          {goalText(v, TODAY)} <small>of {goalText(target, TODAY)}</small>
         </h2>
         <p>
           {Math.floor(progress * 100)}%{' '}
-          {base ? 'from ' + usd(base, 0) + ' to ' + usd(target, 0) : 'of target'}
+          {base ? 'from ' + goalText(base, TODAY) + ' to ' + goalText(target, TODAY) : 'of target'}
         </p>
       </>
     )
@@ -1872,7 +1873,7 @@ const Constellations = (() => {
                 {icon('circle-check')}
               </span>
               <span className="between">
-                <strong>{usd(v)}</strong>
+                <strong>{goalText(v, TODAY)}</strong>
                 <small>{Number.isFinite(pct) ? pct + '%' : '—'}</small>
               </span>
               <span className="gMeter">
@@ -1883,7 +1884,7 @@ const Constellations = (() => {
                 ></i>
               </span>
               <small>
-                {g.archived ? 'Archived · ' : ''}Target {usd(g.target, 0)}
+                {g.archived ? 'Archived · ' : ''}Target {goalText(g.target, TODAY)}
               </small>
             </span>
           </label>

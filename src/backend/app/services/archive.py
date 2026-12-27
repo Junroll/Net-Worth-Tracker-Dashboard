@@ -98,6 +98,10 @@ def write(db, path, complete, prefs, progress):
 
 
 def validate(db, complete):
+    from app.services import planner
+
+    for (config,) in db.execute("SELECT config FROM user_settings"):
+        planner.read(json.loads(config).get("dashboard", {}))
     if (
         db.execute("PRAGMA foreign_key_check").fetchone()
         or db.execute("PRAGMA quick_check").fetchone()[0] != "ok"

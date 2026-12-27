@@ -13,6 +13,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-27
+
+### Added
+- North Star monthly budgets with scheduled or manual income, fixed and percentage allocations, optional manual spending, reusable templates and backup support.
+
+### Changed
+- Goals, Constellations and North Star use the selected display currency and dated exchange rates. Budgets retain their original currency.
+- Updated navigation, empty states, large amount formatting and the guided tour. Quick add follows North Star and shows its keyboard shortcut.
+
 ## [3.9.2] - 2026-12-26
 
 ### Added

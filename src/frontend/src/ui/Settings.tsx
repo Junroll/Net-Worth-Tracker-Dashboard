@@ -1,12 +1,13 @@
+import { rateSources } from './planningRates'
 import { SupportButton } from './Support'
-import { startTour, cancelPendingTour } from './Tour'
+import { startTour, cancelPendingTour, tourLength } from './Tour'
 import { Storage } from './Storage'
 import { currencyName, requiredCodes, rateOn, syncRates } from '../core/fx'
-import { A, TODAY, db } from '../core/model'
+import { TODAY } from '../core/model'
 import { currencyText } from '../core/preferences'
 import { useEffect, useRef, useState } from 'react'
 import { version } from '../../package.json'
-import { choices, display, regionalDate, regionalTime, savePreferences, weekStart } from '../core/preferences'
+import { choices, pageLabel, display, regionalDate, regionalTime, savePreferences, weekStart } from '../core/preferences'
 import { Icon } from './Icon'
 import { applyMotion } from './app'
 import '../styles/settings.css'
@@ -54,8 +55,8 @@ export function Settings() {
   const [rateInfo, setRateInfo] = useState('')
   async function refresh(currency: string, force = false) {
     setRefreshing(true)
-    const ok = await syncRates(A, currency, TODAY, !!db.goals.length, force)
-    setRateInfo(ok && requiredCodes(A,currency,!!db.goals.length).every(code => rateOn(code,TODAY)) ? 'Rate check complete' : 'Offline or unavailable · showing cached rates')
+    const ok = await syncRates(rateSources(), currency, TODAY, true, force)
+    setRateInfo(ok && requiredCodes(rateSources(),currency).every(code => rateOn(code,TODAY)) ? 'Rate check complete' : 'Offline or unavailable · showing cached rates')
     setRefreshing(false)
   }
   const [draft, setDraft] = useState(display)
@@ -87,7 +88,7 @@ export function Settings() {
         setFeedback('')
         setDraft({ ...draft, [key]: e.target.value })
       }}>
-        {choices[key].map(option => <option key={option} value={option}>{key === 'currency' ? currencyName(option) : option}</option>)}
+        {choices[key].map(option => <option key={option} value={option}>{key === 'currency' ? currencyName(option) : key === 'landing' ? pageLabel(option) : option}</option>)}
       </select></label>
   }
   function toggle(key: 'reduce' | 'privateStart', label: string, hint: string) {
@@ -129,18 +130,18 @@ export function Settings() {
       </div>
     </section>
     <section tabIndex={-1}>
-      <div><h2>Currency</h2><small>Changes reporting totals and historical net worth. Account balances stay in their original currency.</small></div>
+      <div><h2>Currency</h2><small>Applies to reporting totals, historical net worth, goals, milestones and budgets. Account balances stay in their original currency.</small></div>
       <div className="prefCard">
         {field('currency', 'Display currency')}
         <div className="fxDetails">
           <strong>Frankfurter · Daily reference rates</strong>
-          <small>Rates are cached on this device. Gaps use the last available rate for up to seven days. Investments and goal targets use USD.</small>
+          <small>Rates are cached on this device. Gaps use the last available rate for up to seven days. Investment quotes use USD. Changing display currency preserves stored amounts.</small>
           {draft.currency !== display.currency ? <small>Save to load rates for {draft.currency}.</small> : <>
-            {requiredCodes(A, display.currency, !!db.goals.length).map(code => {
+            {requiredCodes(rateSources(), display.currency).map(code => {
               const row = rateOn(code, TODAY)
               return <div key={code}><span>1 USD · {code}</span><span>{row ? row.rate + ' · ' + regionalDate(new Date(row.date)) : 'Unavailable'}</span></div>
             })}
-            {requiredCodes(A, display.currency, !!db.goals.length).length > 0 ?
+            {requiredCodes(rateSources(), display.currency).length > 0 ?
               <button type="button" disabled={refreshing} className="sub" onClick={() => refresh(display.currency, true).then(() => window.dispatchEvent(new Event('lumen-rates')))}>
                 <Icon name="rotate-ccw"/>{refreshing ? 'Checking…' : 'Refresh rates'}
               </button> : <small>No conversion needed.</small>}
@@ -161,7 +162,7 @@ export function Settings() {
     <section tabIndex={-1} id="aboutLumen"><div><h2>About</h2></div>
       <div className="prefCard"><div className="prefRow"><span>Lumen Local<small>Your ledger is stored on this device.</small></span>
         <span>v{version}</span></div>
-        <div className="prefRow"><span>Guided tour<small>Explore Lumen in nine steps.</small></span>
+        <div className="prefRow"><span>Guided tour<small>Explore Lumen in {tourLength} steps.</small></span>
           <button type="button" className="storageButton" onClick={startTour}><Icon name="book-open" />Take a tour</button>
         </div>
         <div className="prefRow supportAbout"><span>Independent development<small>Help keep Lumen Local free.</small></span><SupportButton where="about"/></div>
