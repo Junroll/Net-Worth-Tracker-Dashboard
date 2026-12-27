@@ -11,6 +11,7 @@
     "tauri": "tauri",
     "updates:setup": "node setup-updates.mjs",
     "updates:sign": "node release.mjs publish",
+    "desktop:check": "tauri icon src-tauri/lumen.svg && cargo test --manifest-path src-tauri/Cargo.toml",
     "desktop:build": "node desktop-build.mjs",
     "desktop:prepare": "tauri icon src-tauri/lumen.svg && node package-local.mjs"
   },

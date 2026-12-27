@@ -1,0 +1,99 @@
+name: Package desktop installers
+on:
+  workflow_call:
+    inputs:
+      edition:
+        type: string
+        required: true
+      source:
+        type: string
+        required: true
+      platforms:
+        type: string
+        required: true
+      built:
+        type: string
+        required: true
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: inputs.edition == 'lab' || (inputs.edition == 'production' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.source == github.sha)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.platforms) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: src/frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: '3.12'
+      - name: Check source and native architecture
+        shell: bash
+        env:
+          SOURCE: ${{ inputs.source }}
+          RUNNER_LABEL: ${{ matrix.os }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          arch=x86_64
+          if [[ "$RUNNER_LABEL" == macos-26 ]]; then arch=arm64; fi
+          test "$(node -p "process.arch === 'x64' ? 'x86_64' : process.arch")" = "$arch"
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            test "$(uname -m)" = "$arch"
+            test "$(uv run --project ../backend --locked python -c 'import platform; print(platform.machine())')" = "$arch"
+          fi
+      - name: Linux webview and bundle dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth
+      - run: rustup default stable
+      - run: npm ci
+      - run: npm test
+      - run: uv run --locked python -m pytest -W error
+        working-directory: src/backend
+      - name: Build, inspect and launch the packaged application twice
+        shell: bash
+        env:
+          EDITION: ${{ inputs.edition }}
+          LUMEN_BUILT: ${{ inputs.built }}
+          LUMEN_VERIFY_DESKTOP: '1'
+          LUMEN_UPDATE_PUBLIC_KEY: ${{ inputs.edition == 'production' && vars.LUMEN_UPDATE_PUBLIC_KEY || '' }}
+        run: |
+          if [[ "$EDITION" == lab ]]; then
+            test -f src/edition.ts
+            unset LUMEN_UPDATE_PUBLIC_KEY
+          else
+            test -n "$LUMEN_UPDATE_PUBLIC_KEY"
+          fi
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a npm run desktop:build -- "$EDITION"
+          else
+            npm run desktop:build -- "$EDITION"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: inputs.edition == 'lab'
+        with:
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+          path: src/frontend/src-tauri/target/lab/installers/Lumen_Lab_*
+      - uses: actions/upload-artifact@v7
+        if: inputs.edition == 'production'
+        with:
+          name: update-${{ matrix.os }}
+          if-no-files-found: error
+          retention-days: 7
+          path: src/frontend/src-tauri/target/production/installers/*

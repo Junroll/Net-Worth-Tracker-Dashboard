@@ -4,8 +4,10 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 export function assets(files, version) {
+  if (files.length !== 6 || files.some(name => !name.startsWith('Lumen_' + version + '_')))
+    throw Error('Expected only six production assets')
   function one(suffix) {
-    const hits = files.filter(name => name.endsWith(suffix) && name.includes('_' + version + '_'))
+    const hits = files.filter(name => name === 'Lumen_' + version + suffix)
     if (hits.length !== 1) throw Error('Expected exactly one ' + suffix + ' for ' + version)
     return hits[0]
   }
@@ -41,6 +43,13 @@ function prepare(dir) {
     execFileSync(process.execPath, ['node_modules/@tauri-apps/cli/tauri.js', 'signer', 'sign', '--app-version', version, path])
     const signature = readFileSync(path + '.sig', 'utf8').trim()
     if (keyId(signature) !== keyId(LUMEN_UPDATE_PUBLIC_KEY)) throw Error('Signing key mismatch')
+    const decoded = Buffer.from(signature, 'base64').toString()
+    if (!decoded.split('\n')[2]?.endsWith('\tfile:' + file + '\tversion:' + version))
+      throw Error('Unexpected signed file or version')
+    const key = Buffer.from(LUMEN_UPDATE_PUBLIC_KEY, 'base64').toString().split('\n')[1].trim()
+    const proof = join(dir, '..', file + '.minisig')
+    writeFileSync(proof, decoded)
+    execFileSync('minisign', ['-V', '-H', '-P', key, '-m', path, '-x', proof], { env: { PATH: process.env.PATH } })
     const url = 'https://github.com/' + GH_REPO + '/releases/download/v' + version + '/' + file
     manifest.platforms[target] = { url, signature }
   }

@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, mkdtempSync, readdirSync, readlinkSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, mkdtempSync, readdirSync, readlinkSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -10,6 +11,13 @@ import { verifyLedger } from './verify-local.mjs'
 const target = { darwin: 'dmg', win32: 'nsis', linux: 'deb' }[process.platform]
 if (!target) throw new Error('Unsupported desktop build host')
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version
+const identity = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'))
+assert.equal(identity.productName, 'Lumen')
+assert.equal(identity.identifier, 'app.lumen.local')
+assert.equal(identity.app.windows[0].title, identity.productName)
+if (process.argv[2] && process.argv[2] !== 'production') throw Error('Build Lab only from lumen-dev')
+const output = resolve('src-tauri/target/production/installers')
+await rm(output, { recursive: true, force: true })
 const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' })
 // Tauri's recursive signing can give an ad-hoc Python bootloader the
 // hardened runtime without an Apple team to sign its embedded libraries.
@@ -55,6 +63,12 @@ try {
     } finally {
       run('hdiutil', ['detach', mount])
     }
+    const plist = field => execFileSync('plutil', ['-extract', field, 'raw', '-o', '-', join(app, 'Contents', 'Info.plist')], {encoding:'utf8'}).trim()
+    assert.equal(plist('CFBundleIdentifier'), identity.identifier)
+    assert.equal(plist('CFBundleName'), identity.productName)
+    assert.equal(plist('CFBundleExecutable'), 'lumen')
+    assert.equal(plist('CFBundleShortVersionString'), version)
+    assert.ok(existsSync(join(app, 'Contents', 'Resources', 'icon.icns')))
     folder = join(app, 'Contents', 'MacOS')
     const ledger = join(folder, '..', 'Resources', 'ledger', 'lumen-local')
     run('cmp', [frozen, ledger])
@@ -74,11 +88,22 @@ try {
     if (target === 'deb') {
       run('dpkg-deb', ['--extract', artifact, scratch])
       folder = join(scratch, 'usr', 'bin')
+      const field = key => execFileSync('dpkg-deb', ['-f', artifact, key], {encoding:'utf8'}).trim()
+      assert.equal(field('Package'), 'lumen')
+      assert.equal(field('Version'), version)
+      assert.equal(field('Architecture'), 'amd64')
       const share = join(scratch, 'usr', 'share')
       const desktop = readdirSync(join(share, 'applications')).find(file => file.endsWith('.desktop'))
       const meta = readFileSync(join(share, 'metainfo', 'app.lumen.local.metainfo.xml'), 'utf8')
+      const launcher = readFileSync(join(share, 'applications', desktop), 'utf8').split(/\r?\n/)
+      assert.ok(launcher.includes('Name=Lumen') && launcher.includes('Exec=lumen') && launcher.includes('Icon=lumen'))
+      assert.ok(readdirSync(join(share, 'icons'), {recursive:true}).some(path => basename(path) === 'lumen.png'))
       if (!desktop || !meta.includes('>' + desktop + '<')) throw new Error('Mismatched Linux launcher')
     } else {
+      const product = execFileSync('powershell.exe', ['-NoProfile', '-Command',
+        '(Get-Item -LiteralPath $env:LUMEN_INSTALLER).VersionInfo.ProductName'],
+        {encoding:'utf8', env:{...process.env, LUMEN_INSTALLER:artifact}}).trim()
+      assert.equal(product, identity.productName)
       run('7z', ['x', '-y', '-o' + scratch, artifact])
       const shell = readdirSync(scratch, { recursive: true })
         .find(file => basename(file).toLowerCase() === 'lumen.exe')
@@ -115,6 +140,12 @@ try {
       console.log('Desktop startup', launch, readFileSync(join(data, 'dashboard-ready-ms'), 'utf8'))
     }
     console.log('Verified desktop launch, local ledger connection, rendered overview and version', version)
+  }
+  mkdirSync(output, {recursive:true})
+  copyFileSync(artifact, join(output, basename(artifact)))
+  if (target === 'dmg') {
+    const archive = artifact.replace(/\.dmg$/, '.app.tar.gz')
+    copyFileSync(archive, join(output, basename(archive)))
   }
 } finally {
   // Windows can keep the extracted EXE or the test profile locked while

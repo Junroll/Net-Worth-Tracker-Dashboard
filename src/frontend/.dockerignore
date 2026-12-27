@@ -1,5 +1,6 @@
 # Only the browser development server is built in Docker.
 **
+!release.mjs
 !package.json
 !package-lock.json
 !index.html
