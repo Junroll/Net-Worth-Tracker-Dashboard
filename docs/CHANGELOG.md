@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.10.1] - 2026-12-27
+
+### Fixed
+- Removed the sample ledger label and date from the Schedules footer.
+
 ## [3.10.0] - 2026-12-27
 
 ### Added

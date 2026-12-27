@@ -232,6 +232,6 @@ export function IncomeSchedules(){
       <strong>{amount(o)}</strong><Icon name="chevron-right"/>
     </button>)}
     {!visible.length&&<p className="orbEmpty">No {tab.toLowerCase()} schedules.</p>}
-    <small className="orbNote">Sample ledger · {fmt(TODAY)}. Deposits update Lumen only. No bank transfers are made.</small>
+    <small className="orbNote">Deposits update Lumen only. No bank transfers are made.</small>
   </div>
 }
