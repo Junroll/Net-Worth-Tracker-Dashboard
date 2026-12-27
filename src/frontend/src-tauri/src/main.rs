@@ -2,6 +2,7 @@
 
 mod backup;
 mod escape;
+mod updates;
 use serde_json::Value;
 use std::{
     io::{BufRead, BufReader, Write},
@@ -88,6 +89,7 @@ async fn open_support_checkout() -> Result<(), String> {
 fn main() {
     let started = std::time::Instant::now();
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().pubkey(option_env!("LUMEN_UPDATE_PUBLIC_KEY").unwrap_or("").trim()).build())
         .manage(started)
         .manage(Mutex::new(backup::Selection::default()))
         .setup(|app| {
@@ -139,7 +141,7 @@ fn main() {
             escape::install(_webview);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![escape::panel_open, dashboard, dashboard_ready, open_support_checkout, backup::choose_backup, backup::read_backup, backup::close_backup])
+        .invoke_handler(tauri::generate_handler![updates::check_update, updates::install_update, escape::panel_open, dashboard, dashboard_ready, open_support_checkout, backup::choose_backup, backup::read_backup, backup::close_backup])
         .run(tauri::generate_context!())
         .expect("Could not start Lumen");
 }

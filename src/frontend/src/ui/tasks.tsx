@@ -640,11 +640,11 @@ function personal(bell: boolean) {
   return ordered().filter(t => t.date < nextWeek && ['Reminder', 'Review balance'].includes(t.action));
 }
 
-export function taskSummary(bell: boolean) {
+export function taskSummary(bell: boolean, hasUpdate = false) {
   const reviews = accountReviews(),
     tasks = personal(bell);
   const deposits = bell ? dueDeposits() : []
-  if (!reviews.length && !tasks.length && !deposits.length) return empty(bell ? 'No pending notifications.' : 'Nothing upcoming.');
+  if (!reviews.length && !tasks.length && !deposits.length) return hasUpdate ? null : empty(bell ? 'No pending notifications.' : 'Nothing upcoming.');
   const hide = () => {
     if (bell) document.querySelector<HTMLElement>('#notifications')?.hidePopover();
   };

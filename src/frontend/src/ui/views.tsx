@@ -932,8 +932,8 @@ function refreshLinkedGoals() {
 function upcoming() {
   return block('Upcoming',taskSummary(false),act('All tasks',()=>nav(6),'arrow-right'))
 }
-function alerts() {
-  return taskSummary(true)
+function alerts(hasUpdate = false) {
+  return taskSummary(true, hasUpdate)
 }
 export function confirmCurrent(id) {
   const a = A[id]

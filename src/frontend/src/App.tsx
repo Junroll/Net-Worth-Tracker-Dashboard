@@ -1,3 +1,4 @@
+import { UpdateNotice, useUpdates } from "./ui/Updates"
 import { rateSources } from './ui/planningRates'
 import { NorthStar } from './ui/NorthStar'
 import { EmptyTab } from './ui/EmptyTab'
@@ -117,7 +118,8 @@ function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transi
 
 function Header() {
   useActionUpdates()
-  const pending=pendingActions()
+  const { release } = useUpdates()
+  const pending=pendingActions() || !!release
   return (
     <>
       <strong>
@@ -136,7 +138,8 @@ function Header() {
       </div>
       <div id="notifications" popover="auto" aria-label="Notifications">
         <h2>Notifications</h2>
-        {alerts()}
+        <UpdateNotice/>
+        {alerts(!!release)}
       </div>
       <div id="localProfile" popover="auto" aria-label="Local profile">
         <div><Icon name="user-round"/><span>Local User<small>Stored on this device</small></span></div>

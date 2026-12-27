@@ -13,6 +13,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-27
+
+### Added
+- Check for desktop updates automatically at launch and daily, or from Settings → About. Review release notes in Notifications and choose when to install and restart.
+- Signed updates for Apple Silicon and Intel Macs, Windows x64 and Debian amd64.
+
 ## [3.10.2] - 2026-12-27
 
 ### Added

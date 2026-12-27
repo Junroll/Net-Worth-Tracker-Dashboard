@@ -1,3 +1,4 @@
+import { UpdateSettings } from "./Updates"
 import { rateSources } from './planningRates'
 import { SupportButton } from './Support'
 import { startTour, cancelPendingTour, tourLength } from './Tour'
@@ -162,6 +163,7 @@ export function Settings() {
     <section tabIndex={-1} id="aboutLumen"><div><h2>About</h2></div>
       <div className="prefCard"><div className="prefRow"><span>Lumen Local<small>Your ledger is stored on this device.</small></span>
         <span>v{version}</span></div>
+        <UpdateSettings/>
         <div className="prefRow"><span>Guided tour<small>Explore Lumen in {tourLength} steps.</small></span>
           <button type="button" className="storageButton" onClick={startTour}><Icon name="book-open" />Take a tour</button>
         </div>

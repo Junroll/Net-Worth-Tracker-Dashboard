@@ -34,6 +34,8 @@ try {
     run('ditto', [join(bundle, 'macos', 'Lumen.app'), staged])
     // Sign only the shell. Preserve the independently signed nested code.
     run('codesign', ['--force', '--sign', '-', '--timestamp=none', '--options', 'runtime', staged])
+    // Archive the finished app, including the ledger and its framework symlinks.
+    run('/usr/bin/tar', ['--no-mac-metadata', '-czf', join(root, `Lumen_${version}_${arch}.app.tar.gz`), '-C', staging, 'Lumen.app'])
     artifact = join(root, 'Lumen_' + version + '_' + arch + '.dmg')
     run('uvx', ['--from', 'dmgbuild==1.6.7', 'dmgbuild', '-s', 'installer/dmg.py',
       '-D', 'app=' + staged, '-D', 'icon=' + resolve('src-tauri/icons/icon.icns'),

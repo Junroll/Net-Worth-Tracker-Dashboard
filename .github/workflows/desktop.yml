@@ -88,6 +88,7 @@ jobs:
       - name: Build and launch the packaged application
         env:
           LUMEN_VERIFY_DESKTOP: '1'
+          LUMEN_UPDATE_PUBLIC_KEY: ${{ vars.LUMEN_UPDATE_PUBLIC_KEY }}
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a npm run desktop:build' || 'npm run desktop:build' }}
       - uses: actions/upload-artifact@v7
         with:
@@ -98,3 +99,59 @@ jobs:
             src/frontend/src-tauri/target/release/bundle/deb/*.deb
             src/frontend/src-tauri/target/release/bundle/nsis/*-setup.exe
             src/frontend/src-tauri/target/release/bundle/dmg/*.dmg
+
+      - uses: actions/upload-artifact@v7
+        if: vars.LUMEN_UPDATE_PUBLIC_KEY != ''
+        with:
+          name: update-${{ matrix.os }}
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            src/frontend/src-tauri/target/release/bundle/deb/*.deb
+            src/frontend/src-tauri/target/release/bundle/nsis/*-setup.exe
+            src/frontend/src-tauri/target/release/bundle/dmg/*.dmg
+            src/frontend/src-tauri/target/release/bundle/dmg/*.app.tar.gz
+
+  publish:
+    needs: package
+    if: github.ref == 'refs/heads/lumen-dev' && vars.LUMEN_UPDATE_PUBLIC_KEY != ''
+    permissions:
+      contents: write
+    concurrency: lumen-desktop-releases
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: src/frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: update-*
+          path: src/frontend/release-input
+      - name: Collect verified installers
+        run: |
+          mkdir publish
+          find release-input -type f -exec cp -t publish {} +
+      - name: Sign updates and assemble the manifest
+        env:
+          LUMEN_UPDATE_PUBLIC_KEY: ${{ vars.LUMEN_UPDATE_PUBLIC_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: node release.mjs publish
+      - name: Publish all platforms together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          gh release create "v$version" publish/* --target "$GITHUB_SHA" \
+            --title "Lumen $version" --notes-file release-notes.txt --latest=false
+          latest=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
+          if [[ -z "$latest" || $(printf '%s\n' "$latest" "v$version" | sort -V | tail -1) == "v$version" ]]; then
+            gh release edit "v$version" --latest
+          fi
