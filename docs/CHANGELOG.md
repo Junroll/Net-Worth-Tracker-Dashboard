@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.11.1] - 2026-12-27
+
+### Changed
+- Lumen now checks the dedicated lumen-releases repository for desktop updates. Install 3.11.1 manually once to switch to the new update location.
+
 ## [3.11.0] - 2026-12-27
 
 ### Added

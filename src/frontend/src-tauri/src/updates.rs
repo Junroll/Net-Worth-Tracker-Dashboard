@@ -4,7 +4,7 @@ use std::{sync::Arc, time::Duration};
 use tauri::AppHandle;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-const RELEASES: &str = "https://github.com/Junroll/Net-Worth-Tracker-Dashboard/releases";
+const RELEASES: &str = "https://github.com/Junroll/lumen-releases/releases";
 
 async fn latest(app: &AppHandle) -> Result<Option<Update>, String> {
     if option_env!("LUMEN_UPDATE_PUBLIC_KEY").unwrap_or("").trim().is_empty()

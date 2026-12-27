@@ -47,3 +47,16 @@ test('cancelled installer keeps the release available for retry',async()=>{
   assert.match(store.snapshot().message,/cancelled/)
   assert.equal(store.snapshot().release.version,'4')
 })
+
+test('release publication, manifest and desktop client share the permanent repository', async () => {
+  const { readFileSync } = await import('node:fs')
+  const read = path => readFileSync(new URL(path, import.meta.url),'utf8')
+  const repo = 'Junroll/lumen-releases'
+  const root = 'https://github.com/' + repo + '/releases'
+  assert.deepEqual(JSON.parse(read('../src-tauri/tauri.conf.json')).plugins.updater.endpoints,[root+'/latest/download/latest.json'])
+  assert.ok(read('../src-tauri/src/updates.rs').includes('"'+root+'"'))
+  const workflow = read('../../../.github/workflows/desktop.yml')
+  assert.ok(workflow.includes('GH_REPO: '+repo))
+  assert.ok(workflow.includes('secrets.LUMEN_RELEASE_TOKEN'))
+  assert.ok(!workflow.includes('--target "$GITHUB_SHA"'))
+})

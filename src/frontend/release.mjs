@@ -32,8 +32,8 @@ function prepare(dir) {
   const notes = changelog.split('## [' + version + ']')[1]?.split('\n## [')[0]
     .split('\n').slice(1).join('\n').trim().replace(/^### /gm, '')
   if (!notes) throw Error('Missing release notes')
-  const { GITHUB_REPOSITORY, LUMEN_UPDATE_PUBLIC_KEY, TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD } = process.env
-  if (!GITHUB_REPOSITORY || !LUMEN_UPDATE_PUBLIC_KEY || !TAURI_SIGNING_PRIVATE_KEY || !TAURI_SIGNING_PRIVATE_KEY_PASSWORD)
+  const { GH_REPO, LUMEN_UPDATE_PUBLIC_KEY, TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD } = process.env
+  if (GH_REPO !== "Junroll/lumen-releases" || !LUMEN_UPDATE_PUBLIC_KEY || !TAURI_SIGNING_PRIVATE_KEY || !TAURI_SIGNING_PRIVATE_KEY_PASSWORD)
     throw Error('Missing updater configuration')
   const manifest = { version, notes, pub_date: new Date().toISOString(), platforms: {} }
   for (const [target, file] of Object.entries(assets(readdirSync(dir), version))) {
@@ -41,7 +41,7 @@ function prepare(dir) {
     execFileSync(process.execPath, ['node_modules/@tauri-apps/cli/tauri.js', 'signer', 'sign', '--app-version', version, path])
     const signature = readFileSync(path + '.sig', 'utf8').trim()
     if (keyId(signature) !== keyId(LUMEN_UPDATE_PUBLIC_KEY)) throw Error('Signing key mismatch')
-    const url = 'https://github.com/' + GITHUB_REPOSITORY + '/releases/download/v' + version + '/' + file
+    const url = 'https://github.com/' + GH_REPO + '/releases/download/v' + version + '/' + file
     manifest.platforms[target] = { url, signature }
   }
   writeFileSync(join(dir, 'latest.json'), JSON.stringify(manifest, null, 2))

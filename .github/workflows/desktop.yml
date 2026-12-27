@@ -115,8 +115,8 @@ jobs:
   publish:
     needs: package
     if: github.ref == 'refs/heads/lumen-dev' && vars.LUMEN_UPDATE_PUBLIC_KEY != ''
-    permissions:
-      contents: write
+    env:
+      GH_REPO: Junroll/lumen-releases
     concurrency: lumen-desktop-releases
     runs-on: ubuntu-24.04
     defaults:
@@ -146,10 +146,11 @@ jobs:
         run: npm run updates:sign
       - name: Publish all platforms together
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.LUMEN_RELEASE_TOKEN }}
         run: |
+          test -n "$GH_TOKEN" || { echo "::error::Missing LUMEN_RELEASE_TOKEN"; exit 1; }
           version=$(node -p "require('./package.json').version")
-          gh release create "v$version" publish/* --target "$GITHUB_SHA" \
+          gh release create "v$version" publish/* --target main \
             --title "Lumen $version" --notes-file release-notes.txt --latest=false
           latest=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
           if [[ -z "$latest" || $(printf '%s\n' "$latest" "v$version" | sort -V | tail -1) == "v$version" ]]; then
