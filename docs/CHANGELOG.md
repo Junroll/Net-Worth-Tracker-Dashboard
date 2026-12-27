@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [3.9.2] - 2026-12-26
+
+### Added
+- Link or unlink past income from schedule details. Search all eligible income or start with matches by source, type and account. Changes preserve historical ledger values and the next due date.
+
 ## [3.9.1] - 2026-12-26
 
 ### Fixed

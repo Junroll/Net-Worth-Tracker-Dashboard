@@ -1137,3 +1137,50 @@ def test_auto_income_catchup(api, monkeypatch):
     data = client.get(url).json()
     assert sorted(e["date"] for e in data["events"]) == ["2024-01-31", "2024-02-29", "2024-03-31"]
     assert data["orbits"][0]["date"] == "2024-04-30"
+
+
+def test_link_past_income_across_accounts(api):
+    client, _ = api
+    url = "/api/dashboard"
+
+    def read():
+        return client.get(url).json()
+
+    def write(**fields):
+        response = client.post(url, json=fields)
+        assert response.is_success, response.text
+        return response.json()["key"]
+
+    bank = write(op="create", name="New bank", type="Checking")
+    old = write(op="create", name="Old bank", type="Savings")
+    day = read()["today"]
+    for source in ("Job", "Other"):
+        write(op="save_orbit", schedule=dict(account=bank, source=source, type="Paycheck",
+                                             date=day, repeat="Monthly", amount=500))
+    write(op="transaction", key=bank, type="Paycheck", source="Job", amount=500)
+    write(op="transaction", key=old, type="Freelance / Contract", source="Old client",
+          amount=120, note="Earlier work")
+    write(op="transaction", key=old, type="Deposit", amount=10)
+    before = read()
+    keys = {e["type"]: e["key"] for e in before["events"]}
+    a, b = keys["Paycheck"], keys["Freelance / Contract"]
+    ids = {o["source"]: o["id"] for o in before["orbits"]}
+    link = dict(op="link_orbit", scheduleId=ids["Job"], expected=day)
+    for invalid in [[a, keys["Deposit"]], [a, a], [a, "t9999"], ["bad"]]:
+        assert client.post(url, json=dict(**link, keys=invalid)).is_error
+        assert read()["events"] == before["events"]
+    write(**link, keys=[a, b])
+    after = read()
+    assert after["orbits"] == before["orbits"]
+    assert after["accounts"] == before["accounts"]
+    assert after["events"] == [
+        {**e, "recurring": True, "orbitId": ids["Job"]} if e["key"] in (a,b) else e
+        for e in before["events"]
+    ]
+    for change in [dict(keys=[a]), dict(unlinkKeys=[b])]:
+        assert client.post(url, json={**link, **change, "scheduleId": ids["Other"]}).is_error
+    write(**link, unlinkKeys=[a])
+    write(**link, keys=[a], unlinkKeys=[b])
+    write(**link, unlinkKeys=[a])
+    assert read()["events"] == before["events"]
+    assert read()["orbits"] == before["orbits"]

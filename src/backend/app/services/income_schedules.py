@@ -9,6 +9,7 @@ from app.models.scheduled_task import RecurrenceType, ScheduledTask
 from app.schemas.dashboard import Command
 from app.services import buckets, postings, tasks
 from app.services.books import today
+from app.services.dashboard import can_classify
 from app.services.portfolio import CASH
 
 MONTHS = {"Monthly": 1, "Quarterly": 3, "Semiannually": 6, "Annually": 12}
@@ -120,6 +121,28 @@ def deposit(db, row, state, groups, actual=None):
     advance(row)
 
 
+def link_history(db, command, state, rows):
+    keys = command.keys + command.unlinkKeys
+    require(0 < len(keys) <= 500, "Choose between 1 and 500 transactions.")
+    active = {r.details["incomeId"] for r in rows}
+    unlink = set(command.unlinkKeys)
+    for tx in postings.selected_transactions(db, keys):
+        tag = f"tx{tx.id}"
+        info = dict(state.get(tag, {}))
+        require(
+            not info.get("hidden") and info.get("type") in postings.EARNED
+            and tx.date <= today() and can_classify(tx, tx.ledger_item),
+            "Choose recorded income transactions.",
+        )
+        if f"t{tx.id}" in unlink:
+            require(info.get("orbitId") == command.scheduleId, "Income link changed. Reload it.")
+            info.pop("orbitId")
+        else:
+            require(info.get("orbitId") not in active, "Income already linked to a schedule.")
+            info["orbitId"] = command.scheduleId
+        state[tag] = info
+
+
 def apply(db, command, state, parents, groups):
     # The caller reserves the SQLite writer before loading dates. Posting and advancing
     # commit together, so a stale notification or a second startup cannot post twice.
@@ -128,6 +151,9 @@ def apply(db, command, state, parents, groups):
     op = command.op
     if op != "process_orbits" and (command.scheduleId or op != "save_orbit"):
         require(row and row.next_due.date() == command.expected, "Schedule changed. Reload it.")
+    if op == "link_orbit":
+        link_history(db, command, state, rows)
+        return
     if op == "save_orbit":
         row = save(db, row, command.schedule, rows, state, parents, groups)
     elif op == "delete_orbit":

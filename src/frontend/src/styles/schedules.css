@@ -77,3 +77,17 @@
 .scheduleKind{display:grid;margin-bottom:18px;grid-template-columns:1fr 1fr;padding:4px;background:#101016;border:1px solid var(--line);border-radius:14px}
 .scheduleKind button{font-size:.88rem;color:var(--mute);padding:10px 3px;border-radius:10px;text-align:center;justify-content:center}
 .scheduleKind button[aria-pressed=true]{color:#e3dbff;background:#b39fff26}
+
+.pastIncome{overflow-wrap:anywhere}
+.pastIncome p,.pastIncome small{color:var(--mute);line-height:1.45;font-size:.86rem}
+.pastIncome .scheduleKind{grid-template-columns:repeat(3,1fr);margin:16px 0 12px}
+.pastIncome .scheduleKind button{font-size:clamp(.75rem,3.3vw,.86rem)}
+.pastIncome .between button{font-size:.86rem;color:var(--purple);padding:8px 0}
+.pastIncome input[type=search]{margin:12px 0 4px}
+.pastList{max-height:38dvh;overflow:auto;overscroll-behavior:contain}
+.pastList label{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 4px;margin:0;border-top:1px solid var(--line);cursor:pointer;color:#efecfc;font-size:.925rem}
+.pastList label:hover{background:#b39fff0d}
+.pastList label input[type=checkbox]{width:17px;height:17px;margin:0;padding:0;accent-color:var(--purple)}
+.pastList small{display:block;margin-top:3px;font-size:.78rem}
+.pastList b{font-weight:500;color:#84e5c6;font-variant-numeric:tabular-nums}
+.pastSummary{padding:14px 0;border-top:1px solid var(--line);font-size:.88rem;color:var(--purple)}

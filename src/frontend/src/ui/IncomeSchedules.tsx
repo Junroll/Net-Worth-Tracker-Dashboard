@@ -84,6 +84,69 @@ function edit(o?:Orbit){
     commit({op:'save_orbit',scheduleId:o?.id,expected:o?.date,schedule:draft},auto&&!o?.paused&&d.date<=TODAY?'Schedule saved and deposit recorded':'Schedule saved')
   })
 }
+function PastIncome({schedule}:{schedule:Orbit}){
+  const [query,setQuery]=useState('')
+  const [changed,setChanged]=useState(new Set<string>())
+  const activeIds=new Set((db.orbits||[]).map(s=>s.id))
+  const normalized=(s='')=>s.trim().replace(/\s+/g,' ').toLowerCase()
+  const candidates=db.events.filter(e=>e.canClassify&&e.date<=TODAY&&earnedTypes.includes(e.type)&&
+    (!e.orbitId||e.orbitId===schedule.id||!activeIds.has(e.orbitId)))
+    .sort((a,b)=>b.date.localeCompare(a.date))
+  const linked=candidates.filter(e=>e.orbitId===schedule.id)
+  const eligible=candidates.filter(e=>e.orbitId!==schedule.id)
+  const suggested=eligible.filter(e=>e.type===schedule.type&&A[e.id].key===schedule.account&&
+    normalized(e.source)===normalized(schedule.source))
+  const [tab,setTab]=useState(suggested.length?'Suggested':eligible.length?'All eligible':'Linked')
+  const removing=tab==='Linked'
+  const list=removing?linked:tab==='Suggested'?suggested:eligible
+  const shown=list.filter(e=>normalized([e.source,e.note,A[e.id].name,e.type,e.date,fmt(e.date),e.amount,
+    nativeMoney(A[e.id],e.amount)].join(' ')).includes(normalized(query)))
+  const all=shown.length>0&&shown.every(e=>changed.has(e.key))
+  const selected=(rows:typeof candidates)=>rows.filter(e=>changed.has(e.key)).map(e=>e.key)
+  const add=selected(eligible),remove=selected(linked)
+  function toggle(rows:typeof candidates,check:boolean){
+    const next=new Set(changed)
+    for(const e of rows)if(check)next.add(e.key);else next.delete(e.key)
+    setChanged(next)
+  }
+  return <div className="pastIncome">
+    <strong>{schedule.source} · {account(schedule).name}</strong>
+    <p>Linking marks past income as recurring. Amounts, balances and future deposits stay the same.</p>
+    <div className="scheduleKind" role="group" aria-label="Transaction list">
+      {['Suggested','All eligible','Linked'].map(name=><button type="button" key={name}
+        aria-pressed={tab===name} onClick={()=>{setTab(name);setQuery('')}}>{name}</button>)}
+    </div>
+    <small>{removing?'Select transactions to unlink from this schedule.':tab==='Suggested'?
+      'Matches the source, income type and deposit account.':
+      'Choose income from any source or account. Classify plain deposits in Activity first.'}</small>
+    <input type="search" placeholder="Search transactions" aria-label="Search transactions"
+      value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}}/>
+    <div className="between"><small>{shown.length} {shown.length===1?'transaction':'transactions'}</small>
+      {!!shown.length&&<button type="button" onClick={()=>toggle(shown,!all)}>{all?'Clear selection':'Select all'}</button>}</div>
+    <div className="pastList" key={tab+query}>
+      {shown.map(e=><label key={e.key}>
+        <input type="checkbox" checked={changed.has(e.key)} onChange={ev=>toggle([e],ev.target.checked)}/>
+        <span>{e.source||e.type}<small>{fmt(e.date)} · {A[e.id].name}</small><small>{e.type}{e.note?' · '+e.note:''}</small></span>
+        <b>{nativeMoney(A[e.id],e.amount)}</b>
+      </label>)}
+      {!shown.length&&<p>{query?'No results for this search.':removing?'No transactions linked yet.':
+        tab==='Suggested'?'No matches. Try All eligible.':'No eligible income to link.'}</p>}
+    </div>
+    <div className="pastSummary" role="status">{add.length} to link · {remove.length} to unlink</div>
+    <input type="hidden" name="changes" value={JSON.stringify({keys:add,unlinkKeys:remove})}/>
+  </div>
+}
+
+function linkHistory(o:Orbit){
+  drawer('Link past transactions',<PastIncome schedule={o}/>,'Save changes',d=>{
+    const changes=JSON.parse(d.changes)
+    const count=changes.keys.length+changes.unlinkKeys.length
+    if(!count)throw Error('Select at least one transaction to link or unlink.')
+    if(count>500)throw Error('Select up to 500 transactions at a time.')
+    commit({op:'link_orbit',scheduleId:o.id,expected:o.date,...changes},'Income links updated')
+  })
+}
+
 function details(o:Orbit){
   const next=advanceOrbit(o)
   const dates=o.paused?[]:[o.date,next,advanceOrbit({...o,date:next})]
@@ -94,6 +157,7 @@ function details(o:Orbit){
     {!o.paused&&<div className="orbDates">{dates.map((date,i)=><div key={date}><span>{i===0?'Next deposit':'Then'}</span>{when(date)}</div>)}</div>}
     {o.last&&<p>Last recorded · {fmt(o.last)}</p>}
     {!o.paused&&o.date<=TODAY&&<button className="primary" onClick={()=>record(o)}>Record deposit</button>}
+    <button onClick={()=>linkHistory(o)}><Icon name="link"/>Link past transactions</button>
     <button onClick={()=>edit(o)}><Icon name="pencil"/>Edit schedule</button>
     {!o.paused&&<button onClick={()=>skip(o)}><Icon name="skip-forward"/>Skip next deposit</button>}
     <button onClick={()=>send(o,'pause_orbit',o.paused?'Schedule resumed':'Schedule paused')}><Icon name={o.paused?'play':'pause'}/>{o.paused?'Resume':'Pause'} schedule</button>

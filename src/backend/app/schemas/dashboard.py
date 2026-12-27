@@ -34,12 +34,14 @@ class Command(BaseModel):
         "archive_account",
         "goal",
         "task",
+        "link_orbit",
         "save_orbit", "pause_orbit", "skip_orbit", "delete_orbit", "record_orbit", "process_orbits",
         "save_task",
         "delete_task",
         "complete",
     ]
     key: str = ""
+    unlinkKeys: list[str] = Field(default_factory=list, max_length=500)
     keys: list[str] = Field(default_factory=list, max_length=500)
     source: str | None = Field(None, max_length=100)
     from_source: str = Field("", alias="from", max_length=100)

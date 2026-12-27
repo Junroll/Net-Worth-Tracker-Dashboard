@@ -116,12 +116,7 @@ def rename_source(state, command: Command, schedules=()):
         state[tag] = {**state[tag], "source": name}
 
 
-def classify(db, state, command: Command):
-    key = command.key
-    keys = command.keys or [key]
-    require(
-        command.type in INFLOWS and not (key and command.keys), "Check the classification request."
-    )
+def selected_transactions(db, keys):
     require(
         all(
             k.startswith("t") and k[1:].isascii() and k[1:].isdigit() and len(k) <= 19 for k in keys
@@ -139,6 +134,16 @@ def classify(db, state, command: Command):
         .all()
     )
     require(len(entries) == len(keys), "Selection changed. Refresh and try again.")
+    return entries
+
+
+def classify(db, state, command: Command):
+    key = command.key
+    keys = command.keys or [key]
+    require(
+        command.type in INFLOWS and not (key and command.keys), "Check the classification request."
+    )
+    entries = selected_transactions(db, keys)
     groups = source_groups(state) if command.type in EARNED else {}
     for tx in entries:
         tag = "tx" + str(tx.id)
@@ -152,6 +157,7 @@ def classify(db, state, command: Command):
         info["type"] = command.type
         if command.type not in EARNED:
             info.pop("source", None)
+            info.pop("orbitId", None)
         else:
             source = info.get("source") if command.source is None else command.source
             info["source"] = income_source(groups, command.type, source)
