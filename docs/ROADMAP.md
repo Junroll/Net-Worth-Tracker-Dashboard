@@ -102,6 +102,15 @@ Offer these choices during onboarding and in Settings. Preserve existing users' 
 4. Replace sidecar-specific packaging checks with native startup, write, restart, backup and update checks. Remove Python, PyInstaller, the pipe, browser transport, Docker, obsolete workflows and unused dependencies only after parity. Test the resulting installers on clean machines and document the native development process.
 5. Promote a verified release to `main` only when authorized. Preserve the baseline commit for recovery. Moving a source repository requires separate workflow secret setup and an end-to-end update test.
 
+### Wrap-up checklist before publishing 4.0
+
+A push to `main` runs CI only. Complete these checks before manually running **Publish Lumen**. See [release safeguards](UPDATES.md).
+
+- [ ] Verify the protected `production` environment allows only `main`. In a trusted, non-publishing check using the environment secrets, sign a disposable fixture with the original key and password and verify it against the existing updater public key. Keep secrets out of logs and artifacts.
+- [ ] Check the release token's expiry, repository scope and Contents write permission for `Junroll/lumen-releases`. Verify access without publishing. A successful read alone does not prove write access.
+- [ ] After confirming the protected copies, remove duplicate repository and inherited secret grants. Retain the original offline signing files. From a trusted `main` checkout run `npm run updates:setup` in `src/frontend`. This audit checks scope and the public key, not secret values.
+- [ ] Set the `production` environment variable `LUMEN_PRODUCTION_READY=true` only after verification. Obtain explicit release approval before publishing. Verify the signed feed and an actual upgrade on a disposable profile afterward.
+
 ## 4.1 and beyond
 
 Reuse React and the Rust core on iOS and Android. Build platform adapters for sandboxed storage, key management, import/export, permissions, lifecycle, notifications and distribution. Test touch navigation, accessibility, time zones, interrupted writes and background limits. Refresh stale data on resume and reconcile missed schedules exactly once. Do not promise five-minute background execution on mobile.
