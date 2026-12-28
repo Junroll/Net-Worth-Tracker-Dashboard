@@ -44,7 +44,7 @@ Lumen requests daily reference rates from [Frankfurter](https://frankfurter.dev/
 
 Lumen 3.2.0 groups IRA and 401(k) portfolios under Retirement and 529 plans under Education. It preserves account names, holdings and history. Institution suggestions come from saved accounts, including archived accounts. Enter a new name or leave the field blank.
 
-Lumen 3.2.0 opens alpha.5 and alpha.6 ledgers directly. It adds task details in place and creates no migration backups. Existing private backups remain on disk. The app refuses incompatible older schemas before creating tables. To upgrade an older file, stop all writers, keep a separate complete copy and use revision `cdc173b` in an isolated checkout to upgrade the copy through alpha.5. Check the result before moving it to the current application. Close database editors and stop Docker before switching revisions. Avoid opening upgraded files with older code.
+On lumen-dev, [SQLite upgrades](MIGRATIONS.md) recognize documented tracked layouts, save a private recovery copy under `.lumen-upgrades` and apply version 1 once. Close other writers and database editors. If opening fails, preserve the profile and all sidecars. Follow [recovery instructions](MIGRATIONS.md#backup-and-recovery). Pre-normalization files need the historical alpha.5 bridge at `cdc173b` on an isolated copy. Check the resulting layout and data before proceeding. If that layout differs from the supported catalogs, use a compatible prior reader and a validated export in isolation. Keep the original intact.
 
 ### Historical balances in 3.4.3
 

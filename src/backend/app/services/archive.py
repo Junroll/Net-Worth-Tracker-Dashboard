@@ -5,7 +5,7 @@ import json
 import shutil
 import sqlite3
 from contextlib import closing
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import URL
@@ -98,28 +98,11 @@ def write(db, path, complete, prefs, progress):
 
 
 def validate(db, complete):
-    from app.services import planner
+    from app.migrations.validation import validate as validate_links
 
-    for (config,) in db.execute("SELECT config FROM user_settings"):
-        planner.read(json.loads(config).get("dashboard", {}))
-    if (
-        db.execute("PRAGMA foreign_key_check").fetchone()
-        or db.execute("PRAGMA quick_check").fetchone()[0] != "ok"
-    ):
-        raise ValueError("Broken links or damaged tables")
-    if db.execute("SELECT count(*) FROM maintenance_state WHERE id=1").fetchone()[0] != 1:
-        raise ValueError("Missing maintenance state")
-    if db.execute("SELECT 1 FROM users WHERE id!=1").fetchone():
-        raise ValueError("Unknown user")
-    for currency, day, rate in db.execute("SELECT currency,date,rate FROM exchange_rate_history"):
-        if (
-            len(currency) != 3
-            or not currency.isalpha()
-            or not currency.isupper()
-            or not 0 < rate < float("inf")
-            or date.fromisoformat(day).isoformat() != day
-        ):
-            raise ValueError("Invalid FX data")
+    validate_links(db)
+    if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+        raise ValueError("Damaged tables")
     if complete:
         for t in backups.MARKETS:
             if db.execute(
@@ -141,18 +124,6 @@ def validate(db, complete):
 
     lookup = Lookup()
     for name, key in portable.ENTITIES.items():
-        if db.execute(
-            f"""SELECT 1 FROM {name} a LEFT JOIN lumen_records r ON r.entity=? AND
-                r.local_id=a.{key} AND r.deleted=0 WHERE r.record_id IS NULL LIMIT 1""",
-            (name,),
-        ).fetchone():
-            raise ValueError("Untracked record")
-        if db.execute(
-            f"""SELECT 1 FROM lumen_records r LEFT JOIN {name} a ON r.local_id=a.{key}
-                WHERE r.entity=? AND r.deleted=0 AND a.{key} IS NULL LIMIT 1""",
-            (name,),
-        ).fetchone():
-            raise ValueError("Missing record")
         doc = portable.DOCUMENTS.get(name)
         if doc:
             cols = portable.fields(name)
@@ -265,7 +236,7 @@ def stage(source_path, path, progress, cancelled, *, recovery=False):
     space(path.parent, source_path.stat().st_size)
     engine = create_engine(URL.create("sqlite", database=str(path)))
     try:
-        initialize(engine)
+        initialize(engine, staging=True)
         with closing(sqlite3.connect(path)) as db, source_path.open("rb") as source:
             db.execute("PRAGMA foreign_keys=ON")
             db.set_progress_handler(cancelled, 10000)

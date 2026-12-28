@@ -6,7 +6,7 @@ Phase 1A inventoried source without execution. Phase 1B used the same revision i
 
 ## What the code owns
 
-[Startup](../src/backend/app/storage.py) created 18 tables, 25 indexes and 42 triggers on a fresh SQLite 3.55.0 file with user_version 0. [Tracking](../src/backend/app/services/change_tracking.py) and [projection invalidation](../src/backend/app/services/invalidation.py) each install 21 triggers. Tracking generates random 16-byte IDs as hex, starts revision 1 and acknowledgement 0, increments on SQL updates and on tombstoning. Only live (entity, local_id) pairs are unique. Holdings exclude price-only updates, market value alone, owner alone and timestamps alone. Attribute changes can still count. No ordinary acknowledgement advancement writer was found. Dirty generations, goal and graph versions, task details and planner revisions serve different purposes.
+[Startup](../src/backend/app/storage.py) created 18 tables, 25 indexes and 42 triggers on a fresh SQLite 3.55.0 file with user_version 0. [Tracking](../src/backend/app/services/change_tracking.py) and [projection invalidation](../src/backend/app/migrations/sql/001.sql) each supplied 21 triggers. Tracking generates random 16-byte IDs as hex, starts revision 1 and acknowledgement 0, increments on SQL updates and on tombstoning. Only live (entity, local_id) pairs are unique. Holdings exclude price-only updates, market value alone, owner alone and timestamps alone. Attribute changes can still count. No ordinary acknowledgement advancement writer was found. Dirty generations, goal and graph versions, task details and planner revisions serve different purposes.
 
 [Models](../src/backend/app/models) use nullable owner FKs on accounts, holdings, goals, tasks and settings. The unique settings owner index permits multiple NULLs. Transactions inherit ownership through their required holding FK with delete cascade. The map uses the owner as its PK. Local writes assume user 1. Validate that assumption before transforming any data.
 
@@ -52,7 +52,7 @@ B saved mapping space and improved large direct reads but grew the compact stres
 
 ## Remaining work
 
-- **1C** must enforce the [startup and recovery checklist](MIGRATIONS.md#identity-checklist-for-phase-1c). Preserve ambiguous inputs without guessing. Historical samples do not prove all installed variants.
+- **1C** implemented the [startup and recovery checklist](MIGRATIONS.md#identity-checklist-for-phase-1c). An uncorroborated historical reference can still be wrong. Historical samples do not prove all installed variants.
 - **3.13–3.14** must freeze the above counterexamples and test stale clients, settings read-modify-write races, multiple processes, write ownership, restore epochs and lost replies. A shell mutex covers one process only.
 - **3.15** owns posting and parent cleanup, guards, replay order, retry deduplication, fractional and half-cent parity, foreign funding and projection invalidation. Treat wrong-deletion cases as blockers for affected writer changes.
 - **3.16–3.18** own graph, schedule, alert and planner lifetimes, exactly-once catch-up, cross-store restore consistency, protected files, cache gaps and installed upgrade drills. The full [roadmap](ROADMAP.md) and release gates remain in force.

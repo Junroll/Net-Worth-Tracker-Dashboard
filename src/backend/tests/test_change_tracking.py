@@ -1,6 +1,6 @@
+from legacy_writer import install_change_tracking
 from sqlalchemy import create_engine
 
-from app.services.change_tracking import install_change_tracking
 from app.storage import Base
 
 

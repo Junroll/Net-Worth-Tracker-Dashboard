@@ -78,6 +78,24 @@ async def dispatch(client, message):
 async def main():
     # Libraries can print status messages. Keep them out of the JSON protocol.
     output, sys.stdout = sys.stdout, sys.stderr
+    from pathlib import Path
+
+    from app.desktop_ledger import prepare
+    from app.migrations.access import StartupError, reserve
+
+    try:
+        with reserve(Path.cwd() / "lumen.db"):
+            identity = prepare(Path.cwd())
+            await serve(output, identity)
+    except StartupError as exc:
+        # Stay on the pipe to report the same actionable failure on retries.
+        # Never dispatch commands, schedule jobs or serve a fallback database.
+        reply = json.dumps({"status": 503, "body": json.dumps({"detail": str(exc)})})
+        while await asyncio.to_thread(sys.stdin.buffer.readline):
+            print(reply, file=output, flush=True)
+
+
+async def serve(output, identity):
     before = time.perf_counter()
 
     def mark(stage):
@@ -86,18 +104,11 @@ async def main():
                 f"Ledger {stage}: {(time.perf_counter() - before) * 1000:.0f} ms", file=sys.stderr
             )
 
-    from pathlib import Path
-
-    from app.desktop_ledger import prepare
-
-    identifier, lab = prepare(Path.cwd())
     os.environ["LUMEN_DESKTOP"] = "1"
 
-    from app.database import engine
     from app.main import app, startup_refresh
     from app.services import automatic
 
-    automatic.manager = automatic.Automatic(engine, identifier=identifier, lab=lab)
     stopped = threading.Event()
 
     def refresh_then_schedule(currency):
@@ -114,6 +125,7 @@ async def main():
 
     mark("imports")
     app.state.desktop = True
+    app.state.identity = identity
     refresh = None
 
     async with app.router.lifespan_context(app):

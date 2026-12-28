@@ -37,3 +37,5 @@ networth*.db-journal
 .lumen-backups/
 .lumen-recovery/
 *.lumen
+.lumen-upgrades/
+.lumen-ledger.lock

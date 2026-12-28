@@ -9,6 +9,7 @@ from app.models.ledger import LedgerItemType as Kind
 from app.models.market import MarketRefresh
 from app.services.market_data import refresh_quotes, store_quotes
 from app.services.market_provider import Quote, YahooLocal
+from app.storage import initialize
 
 
 def quote(price, interval="1d"):
@@ -169,12 +170,12 @@ def test_week_uses_actual_open_and_keeps_hourly_close(monkeypatch):
 
 def test_upgrade_keeps_existing_closes_and_never_fakes_an_open():
     from app.services.intraday import millis, weekly
-    from app.storage import initialize
 
     engine = create_engine("sqlite://")
     initialize(engine)
     with engine.begin() as conn:
         conn.exec_driver_sql("ALTER TABLE equity_history DROP COLUMN open_price")
+        conn.exec_driver_sql("PRAGMA user_version=0")
         conn.exec_driver_sql("""INSERT INTO equity_history(ticker,date,interval,close_price)
             VALUES ('ABC','2026-05-01 13:30:00','1h',101)""")
     initialize(engine)
@@ -231,7 +232,6 @@ def test_evening_crypto_catchup_crosses_utc_midnight(monkeypatch):
 def test_clock_tracks_success_per_symbol_even_when_bar_unchanged(monkeypatch):
     from app.services import market_data
     from app.services.dashboard import quote_version
-    from app.storage import initialize
 
     class Clock(datetime):
         minute = 0
@@ -259,4 +259,5 @@ def test_clock_tracks_success_per_symbol_even_when_bar_unchanged(monkeypatch):
         receipt = db.query(MarketRefresh).one()
         assert receipt.ticker == "ABC"
         assert receipt.received_us == datetime(2026, 5, 1, 4, 5, tzinfo=UTC).timestamp() * 1e6
-        assert db.query(EquityHistory).filter_by(interval="5m").one().date == datetime(2026, 5, 1, 4)
+        stored_bar = db.query(EquityHistory).filter_by(interval="5m").one()
+        assert stored_bar.date == datetime(2026, 5, 1, 4)

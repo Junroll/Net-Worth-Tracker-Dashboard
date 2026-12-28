@@ -29,13 +29,13 @@ Lab excludes the updater dependency, native commands, plugin configuration, time
 - The books service uses weighted-average cost for performance reporting. A sale releases proportional basis and realizes the difference between proceeds and that basis. This calculation does not identify tax lots.
 - Transaction quantities and prices use decimal arithmetic and SQLite text storage. Linked cash movements round to cents. Quotes, cached ledger values and numeric API output still use floating point.
 - Financial dates use the New York calendar. Intraday totals use the day's position at every price point because execution times are unknown. Daily history combines activity and the last available quote for each day with updates.
-- Before startup jobs, the SQLite schema check rejects known incompatible legacy layouts. See [current checks and planned upgrades](MIGRATIONS.md).
+- The [versioned SQLite runner](MIGRATIONS.md) reserves the ledger, recognizes its catalog and verifies recovery before an upgrade. The service holds the reservation through shutdown. Archive staging creates a separate disposable schema from the same SQL.
 
 ## Background jobs and preferences
 
-The FastAPI lifespan initializes tables, starts a background price backfill and schedules a five-minute heartbeat for market updates, alert checks and recurring tasks. Run one scheduler per database. Tests bypass the lifespan and substitute an in-memory session.
+Once validation succeeds, FastAPI starts background refresh in development and schedules a five-minute heartbeat for market updates, alert checks and recurring tasks. Desktop defers refresh until its first dashboard response. Most route tests bypass the lifespan. Startup tests use disposable profiles.
 
-The settings API accepts duplicate-entry preferences, balance threshold, cooldown and evaluation mode. The scheduler owns its last evaluation date. The dashboard ignores the old view selection and clears its two flags on the next dashboard settings write. Existing unused database tables remain untouched.
+The settings API accepts duplicate-entry preferences, balance threshold, cooldown and evaluation mode. The scheduler owns its last evaluation date. The dashboard ignores the old view selection and clears its two flags on the next dashboard settings write. Unknown schema objects prevent startup. A recognized historical card receipt stays inert.
 
 ## Lumen Local
 

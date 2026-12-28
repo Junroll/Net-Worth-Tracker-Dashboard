@@ -1,8 +1,8 @@
 # Migration status
 
-**28 December 2026 · UUID direction accepted · Next is Phase 1C**
+**28 December 2026 · Phase 1C implemented · Next is reference contracts**
 
-Last inspected source on `lumen-dev` was [2332a22](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/2332a22a521cf2214d80e8226e59d77c1f5b8801). At inspection, `main` at [3c6cce7](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/3c6cce705618cf857e36540a5fe6871a1409c624) was an ancestor, six commits behind. [b33c644](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/b33c6440ce02f0d438d3e66e64c203c642d71c93) resolved the README and desktop build conflicts. Fetch again before working.
+Phase 1C started on [de44c7a](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/de44c7aa109fe24190edf5535c58dd1fa2855df3) on lumen-dev. The inspected main revision was [3c6cce7](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/3c6cce705618cf857e36540a5fe6871a1409c624). Fetch again before working.
 
 ## Evidence and remaining checks
 
@@ -14,12 +14,13 @@ Last inspected source on `lumen-dev` was [2332a22](https://github.com/Junroll/Ne
 | 0B governance | [Guide](../AGENTS.md), [decisions](decisions/README.md), [migration policy](MIGRATIONS.md) and this tracker are linked from the [entry point](README.md). | Local checks passed for links, anchors, source claims, workflow tests and the five handoff questions. Release checks are independent. |
 | 1A inventory | [Static source findings](IDENTITY_EVIDENCE.md#what-the-code-owns) at f0198a8. Full read-only audit delivered separately. | Preserve existing contracts and distinguish inferred risks from observed failures. |
 | 1B identity | [ADR 006](decisions/006-uuid.md) supersedes the integer key choice in [ADR 002](decisions/002-identity.md). [Local evidence](IDENTITY_EVIDENCE.md) includes 117 passing backend tests, historical exports, synthetic failures and two storage prototypes. | Validate UUID storage with [lifetime daily history](decisions/003-providers.md) before conversion. Current integers and mappings remain in place through 1C. |
+| 1C SQLite | [Version 1 and all six gates](MIGRATIONS.md#identity-checklist-for-phase-1c) have [local tests and a pinned recovery drill](TESTING.md#phase-1c-recovery). On Linux the locked backend suite, frontend tests and build, release gate tests and source pipe checks passed. | Native configuration tests passed. Cargo and WebKitGTK were unavailable locally. Hosted CI, OS-specific durability, inherited Windows permissions and installed Lab checks are separate. No release or UUID conversion. |
 
 ## Next work
 
-1. **1C · Implementation pending.** Build the [runner](MIGRATIONS.md#identity-checklist-for-phase-1c) independently of any key conversion. Prove preflight, ordered upgrades, rollback and repeat startup.
+1. **3.13 · Reference contracts.** Freeze response shapes, side effects, ordering and restart behavior on isolated fixtures, including known failure controls. Keep UUID conversion behind its own decision and evidence.
 2. Carry [reproduced failures and open tests](IDENTITY_EVIDENCE.md#remaining-work) into the relevant contract and domain milestones.
 
-Keep Python/FastAPI, the packaged sidecar and pipe, browser/Docker transport and TypeScript replay until their replacements pass parity. Preserve legacy startup checks and supported archive readers through the transition. Numeric representation and [provider coverage and rights](ROADMAP.md#317--market-data-and-currencies) still need validation. The [delivery sequence](ROADMAP.md#delivery-sequence) through 4.0 desktop and 4.1 mobile is a plan, never release approval.
+Keep Python/FastAPI, the packaged sidecar and pipe, browser/Docker transport and TypeScript replay until their replacements pass parity. Preserve the versioned startup boundary and supported archive readers through the transition. Numeric representation and [provider coverage and rights](ROADMAP.md#317--market-data-and-currencies) still need validation. The [delivery sequence](ROADMAP.md#delivery-sequence) through 4.0 desktop and 4.1 mobile is a plan, never release approval.
 
 The contributor changing a phase, decision or verification result updates only affected rows and evidence in the same commit. Refresh the date and last inspected revision. Distinguish local checks, hosted results and owner reports. Link to evidence instead of copying logs.

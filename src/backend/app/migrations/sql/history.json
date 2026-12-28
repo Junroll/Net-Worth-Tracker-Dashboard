@@ -1,0 +1,15 @@
+[
+  {
+    "version": 1,
+    "files": [
+      [
+        "001.sql",
+        "2ba6b478acd4877be8e43d6c8b36b0a01681a73175b0d95b71602d5a9f0833cc"
+      ],
+      [
+        "001-additions.sql",
+        "e3bb13db8115cbc15173c28e74a9301c6a4b7689698f8b05c6a65c4c7767e3b6"
+      ]
+    ]
+  }
+]

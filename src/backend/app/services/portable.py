@@ -200,7 +200,8 @@ def upgrade_v1(snapshot):
 
 def restore_snapshot(db, snapshot):
     """Rekey an entire trusted snapshot atomically. Never overwrite local changes."""
-    if snapshot["version"] == 1:
+    legacy = snapshot["version"] == 1
+    if legacy:
         snapshot = upgrade_v1(snapshot)
     if db.in_transaction or snapshot["version"] != VERSION:
         raise ValueError("Use a dedicated connection and a supported snapshot")
@@ -282,5 +283,11 @@ def restore_snapshot(db, snapshot):
             ):
                 raise ValueError("Invalid exchange rate")
             db.execute("INSERT INTO exchange_rate_history VALUES(?,?,?)", (code, day, rate))
-        if db.execute("PRAGMA foreign_key_check").fetchone():
-            raise ValueError("Invalid restored links")
+        from app.migrations.classification import classify
+        from app.migrations.validation import validate
+
+        # An alpha.4 single gets its new parent during the portable conversion.
+        # Finish its former first-open classification in the same transaction.
+        if legacy:
+            classify(db)
+        validate(db)

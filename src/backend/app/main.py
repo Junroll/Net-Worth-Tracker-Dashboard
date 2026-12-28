@@ -22,7 +22,7 @@ from .routes import (
 from .services import snapshots
 from .services.maintenance import coordinated
 from .services.market_data import refresh_markets
-from .storage import initialize
+from .storage import running
 
 
 @coordinated
@@ -64,7 +64,13 @@ def startup_refresh(currency="USD"):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    initialize(engine)
+    with running(engine, app):
+        async with jobs(app):
+            yield
+
+
+@asynccontextmanager
+async def jobs(app):
     snapshots.pending.enabled = True
 
     # The desktop transport starts maintenance after flushing its first snapshot.

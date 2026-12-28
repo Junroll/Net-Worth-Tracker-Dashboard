@@ -1,0 +1,2 @@
+src/backend/app/migrations/sql/*.sql text eol=lf
+src/backend/app/migrations/sql/history.json text eol=lf

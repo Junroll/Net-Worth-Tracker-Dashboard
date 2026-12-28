@@ -45,17 +45,26 @@ def test_no_provider_imports_on_startup():
     )
 
 
+def migrate(directory):
+    from app.migrations.access import reserve
+    from app.storage import open_file
+
+    with reserve(directory / "lumen.db"):
+        open_file(directory / "lumen.db", production=True)
+
+
 def test_desktop_migration_keeps_committed_wal_and_reopens(tmp_path):
     import sqlite3
     import subprocess
     import sys
 
-    from app.desktop_ledger import migrate
+    import pytest
+    from legacy_writer import write
 
     old = tmp_path / "networth-dev.db"
     new = tmp_path / "lumen.db"
-    migrate(tmp_path)
-    assert not new.exists()
+
+    write(old)
     subprocess.run(
         [
             sys.executable,
@@ -64,8 +73,8 @@ def test_desktop_migration_keeps_committed_wal_and_reopens(tmp_path):
 import os, sqlite3
 db = sqlite3.connect('networth-dev.db')
 db.execute('PRAGMA journal_mode=WAL')
-db.execute('CREATE TABLE balances(amount INTEGER)')
-db.execute('INSERT INTO balances VALUES (12345)')
+db.execute('INSERT INTO users(id) VALUES (1)')
+db.execute("INSERT INTO exchange_rate_history VALUES ('JPY','2020-02-01',12345)")
 db.commit()
 os._exit(0)
 """,
@@ -78,24 +87,25 @@ os._exit(0)
     assert new.exists() and not old.exists()
     migrate(tmp_path)
     db = sqlite3.connect(new)
-    assert db.execute("SELECT amount FROM balances").fetchone() == (12345,)
+    assert db.execute("SELECT rate FROM exchange_rate_history").fetchone() == (12345,)
+    (copy,) = tmp_path.glob(".lumen-upgrades/*/verified.sqlite")
+    saved = sqlite3.connect(copy)
+    assert saved.execute("SELECT rate FROM exchange_rate_history").fetchone() == (12345,)
+    saved.close()
     db.close()
     old.write_bytes(b"unrelated data")
-    migrate(tmp_path)
+    with pytest.raises(RuntimeError):
+        migrate(tmp_path)
     assert old.read_bytes() == b"unrelated data"
     assert new.read_bytes().startswith(b"SQLite format 3")
 
 
 def test_desktop_migration_rejects_damage(tmp_path):
-    import sqlite3
-
     import pytest
-
-    from app.desktop_ledger import migrate
 
     old = tmp_path / "networth-dev.db"
     old.write_bytes(b"damaged ledger")
-    with pytest.raises(sqlite3.DatabaseError):
+    with pytest.raises(RuntimeError):
         migrate(tmp_path)
     assert old.read_bytes() == b"damaged ledger"
     assert not (tmp_path / "lumen.db").exists()

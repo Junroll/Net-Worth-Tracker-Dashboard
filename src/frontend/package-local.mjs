@@ -23,6 +23,7 @@ try {
   writeFileSync(hook, `import sys\nsys._lumen_identity = ("${info.identifier}", ${info.lab ? 'True' : 'False'})\n`)
   execFileSync('uv', [
     'run', '--locked', '--with', 'pyinstaller==6.22.3', 'python', '-m', 'PyInstaller',
+    '--add-data', resolve('../backend/app/migrations/sql') + ':app/migrations/sql',
     '--noconfirm', '--onedir', '--runtime-hook', hook, '--exclude-module', 'pytest', '--name', name, '--collect-all', 'curl_cffi',
     '--collect-data', 'yfinance', '--copy-metadata', 'yfinance', '--collect-data', 'pytz',
     '--copy-metadata', 'apscheduler', '--collect-all', 'keyring',

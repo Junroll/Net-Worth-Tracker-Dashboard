@@ -93,11 +93,7 @@ def recovery_files(engine):
     if not folder.is_dir() or folder.is_symlink():
         return []
     return sorted(
-        (
-            p.name
-            for p in folder.glob("before-*.sqlite")
-            if p.is_file() and not p.is_symlink()
-        ),
+        (p.name for p in folder.glob("before-*.sqlite") if p.is_file() and not p.is_symlink()),
         reverse=True,
     )
 
@@ -144,6 +140,15 @@ def save_recovery(path, prefs, progress, reason="restore"):
 
 def replace(engine, stage=None, prefs=None, progress=lambda *_: None, cancelled=lambda: False):
     """One SQLite transaction. Stage has already passed relational and dashboard checks."""
+    from app.migrations.access import replacement_access
+
+    with replacement_access(engine):
+        return _replace(engine, stage, prefs, progress, cancelled)
+
+
+def _replace(engine, stage, prefs, progress, cancelled):
+    from app.migrations.validation import validate
+
     schema = columns()
     recovery = None
     with closing(engine.raw_connection()) as raw:
@@ -194,6 +199,9 @@ def replace(engine, stage=None, prefs=None, progress=lambda *_: None, cancelled=
                 )
                 if db.execute("PRAGMA main.foreign_key_check").fetchone():
                     raise ValueError("Restore violates account links")
+                validate(db)
+                if cancelled():
+                    raise sqlite3.OperationalError("interrupted")
                 if stage:
                     progress("Finishing restore", 99)
                 from app.services import automatic
