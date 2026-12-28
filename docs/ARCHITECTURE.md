@@ -51,7 +51,9 @@ Source triggers advance the generation in `maintenance_state` and retain the ear
 
 ## Local record identity
 
-The SQLite ledger uses local integer keys. The `lumen_records` table associates [explicitly tracked rows](../src/backend/app/services/change_tracking.py) with stable random IDs and tracks revisions and deletion markers transactionally, including when a local key is reused. Market caches stay outside this table. There is no uploader or subscription check. The internal portable snapshot service translates linked IDs in settings, goals and constellations and restores into an empty destination for one owner. An optional fx collection carries USD reference rates. Credentials, alerts, equity and crypto caches, projections and scheduler state stay local. See the [open identity decision](decisions/002-identity.md) and [Local and Sync boundary](decisions/005-local-sync.md).
+The SQLite ledger uses local integer keys. The `lumen_records` table associates [explicitly tracked rows](../src/backend/app/services/change_tracking.py) with stable random IDs and tracks revisions and deletion markers transactionally, including when a local key is reused. Market caches stay outside this table. There is no uploader or subscription check. The internal portable snapshot service translates linked IDs in settings, goals and constellations and restores into an empty destination for one owner. An optional fx collection carries USD reference rates. That internal transfer omits credentials, alerts, price caches, projections, acknowledgements and the alert evaluation date. It carries scheduled tasks and income details.
+
+Current v2 standard and complete files retain local keys, tracking acknowledgements and stored settings. Complete files also include alerts, market history and projections. See the [accepted identity direction](decisions/002-identity.md) and [Local and Sync boundary](decisions/005-local-sync.md).
 
 ## React rendering
 
@@ -66,7 +68,7 @@ Widgets in `src/frontend/src/ui` return JSX and pass callbacks to controls. Reac
 ## Local storage relationships
 
 - `accounts` stores ownership, name, portfolio mode, account type and bank. Portfolios can hold multiple securities and cash balances. A single-balance account has one holding. `holdings.account_id` enforces the relationship. The application enables SQLite foreign keys on every backend connection.
-- Existing transaction, goal and task references point to `holdings.id`. The transaction column keeps its public name `ledger_item_id`. The ledger API still supplies portfolio IDs in its response attributes. Dashboard keys remain stable for goal links, buckets and settings.
+- Existing transaction, goal and task references point to `holdings.id`. The transaction column keeps its public name `ledger_item_id`. The ledger API still supplies portfolio IDs in its response attributes. Dashboard tags encode local keys. [Reuse and account changes](IDENTITY_EVIDENCE.md) can invalidate goal links, buckets and settings.
 - `goals` stores the target, nullable tracking document and optimistic revision. An unconfigured goal uses the existing metric or holding fallback. Constellations remain separate.
 - `users` identifies the local owner. `user_settings` stores display preferences and annotations. Scheduled tasks and alerts support background jobs and notification history.
 - Existing holding identities retain their IDs and revisions. Merged tracking rows retain deletion markers in `lumen_records` so future transfers cannot recreate obsolete rows. Portable snapshots use version 2 and accept version 1 on restore.
