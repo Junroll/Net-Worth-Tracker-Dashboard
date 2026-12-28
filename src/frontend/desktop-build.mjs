@@ -13,6 +13,13 @@ const target = { darwin: 'dmg', win32: 'nsis', linux: 'deb' }[process.platform]
 if (!target) throw new Error('Unsupported desktop build host')
 const info = select(process.argv[2])
 const { productName, identifier, native, binary, version, prefix, lab } = info
+if (!lab) {
+  assert.equal(process.argv[2], 'production', 'Production packaging requires explicit selection')
+  assert.equal(productName, 'Lumen')
+  assert.equal(identifier, 'app.lumen.local')
+  const base = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'))
+  assert.equal(base.app.windows[0].title, productName)
+}
 const appName = productName + '.app'
 const output = resolve(process.env.CARGO_TARGET_DIR, 'installers')
 const bundle = resolve(process.env.CARGO_TARGET_DIR, 'release', 'bundle')

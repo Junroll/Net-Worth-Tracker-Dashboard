@@ -16,7 +16,7 @@ Open [the dashboard](http://localhost:5173) or [the API documentation](http://lo
 
 ## Desktop builds
 
-Use [Lumen Lab](DEVELOPMENT.md) for isolated architecture work. From `src/frontend` on `lumen-dev`, use `npm ci` then `npm run desktop:dev` or `npm run desktop:build`. Production requires explicit selection. The desktop service uses a private pipe. Docker remains a separate browser environment.
+Use [Lumen Lab](DEVELOPMENT.md) for isolated development. From `src/frontend` on `lumen-dev`, run `npm ci` and then `npm run desktop:dev` or `npm run desktop:build`. Both default to Lab. To build a production installer on either branch, explicitly run `npm run desktop:build -- production`. The desktop service uses a private pipe. Docker remains a separate browser environment.
 
 [Build Lumen Lab](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/actions/workflows/lab.yml) provides development installers. Production [updates](UPDATES.md) require explicit approval from main. Mac installers are ad-hoc signed and unnotarized. Keep Gatekeeper enabled. If a download is blocked, build locally from a trusted checkout.
 
