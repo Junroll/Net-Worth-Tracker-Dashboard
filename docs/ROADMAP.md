@@ -44,7 +44,7 @@ Follow the [working guide](../AGENTS.md), record decisions in the [index](decisi
 ## 3.12 · Audit and migrations
 
 1. **1A · Read-only audit.** Inventory schema, relationships, indexes, triggers, settings JSON, compatibility paths, exports, scheduled jobs, contracts and all readers and writers. Document each source of truth, tracking coverage, duplicate calculations and possible dead code. Record evidence and uncertainties without removing code or changing data.
-2. **1B · Database identity.** Use the inventory to resolve [ADR 002](decisions/002-identity.md) for each user-owned entity, including embedded references. Record tradeoffs and preservation tests before implementation.
+2. **1B · Database identity.** The [identity experiments](IDENTITY_EVIDENCE.md) informed [ADR 002](decisions/002-identity.md). [ADR 006](decisions/006-uuid.md) supersedes its key choice. Validate embedded links and storage costs before any separate conversion.
 3. **1C · Migration implementation.** Build the Python runner and shared immutable history under the [upgrade policy](MIGRATIONS.md). Prove recognition, ordered upgrades, failure recovery, archive compatibility and repeat startup. Reuse that history in the Rust runner at 3.14.
 
 During subsequent feature changes, extend strict TypeScript checks, move direct DOM bindings into component lifecycles and split large modules along tested boundaries.

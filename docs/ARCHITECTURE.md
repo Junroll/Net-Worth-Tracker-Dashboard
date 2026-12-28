@@ -53,7 +53,7 @@ Source triggers advance the generation in `maintenance_state` and retain the ear
 
 The SQLite ledger uses local integer keys. The `lumen_records` table associates [explicitly tracked rows](../src/backend/app/services/change_tracking.py) with stable random IDs and tracks revisions and deletion markers transactionally, including when a local key is reused. Market caches stay outside this table. There is no uploader or subscription check. The internal portable snapshot service translates linked IDs in settings, goals and constellations and restores into an empty destination for one owner. An optional fx collection carries USD reference rates. That internal transfer omits credentials, alerts, price caches, projections, acknowledgements and the alert evaluation date. It carries scheduled tasks and income details.
 
-Current v2 standard and complete files retain local keys, tracking acknowledgements and stored settings. Complete files also include alerts, market history and projections. See the [accepted identity direction](decisions/002-identity.md) and [Local and Sync boundary](decisions/005-local-sync.md).
+Current v2 standard and complete files retain local keys, tracking acknowledgements and stored settings. Complete files also include alerts, market history and projections. See the [accepted identity direction](decisions/006-uuid.md) and [Local and Sync boundary](decisions/005-local-sync.md).
 
 ## React rendering
 

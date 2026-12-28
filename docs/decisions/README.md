@@ -5,10 +5,11 @@ Acceptance sets direction. Check [migration status](../MIGRATION_STATUS.md) for 
 | Record | Decision status |
 | --- | --- |
 | [001 · Shared Rust core](001-core.md) | Accepted direction |
-| [002 · Database identity](002-identity.md) | Accepted direction · implementation pending |
+| [002 · Database identity](002-identity.md) | Key choice superseded by 006 |
 | [003 · Market providers](003-providers.md) | Accepted direction |
 | [004 · Release isolation](004-release.md) | Accepted |
 | [005 · Local and Sync](005-local-sync.md) | Accepted boundary |
+| [006 · UUID identity](006-uuid.md) | Accepted direction · implementation pending |
 
 ## Record format
 

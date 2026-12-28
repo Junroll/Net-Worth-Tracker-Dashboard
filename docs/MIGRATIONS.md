@@ -4,7 +4,7 @@
 
 [Python startup](../src/backend/app/storage.py) rejects known legacy tables and missing required mapped columns except for two supported additions. It can add `scheduled_tasks.details` and `equity_history.open_price`, create missing mapped tables, install tracking and invalidation triggers, backfill classifications and maintain indexes. These checks do not establish a schema version or guarantee automatic pre-upgrade backups. See [legacy recovery](README.md#local-data). The production desktop filename transition is separate from schema conversion.
 
-Keep three versions independent. The application version identifies a build. The planned monotonic SQLite `PRAGMA user_version` identifies the on-disk schema. The [portable archive format](README.md#data--storage-in-352) governs `.lumen` decoding. Never derive one from another. Validate each supported import before replacing a ledger. [ADR 002](decisions/002-identity.md) retains the current keys. The runner can proceed independently. It must not introduce a key conversion.
+Keep three versions independent. The application version identifies a build. The planned monotonic SQLite `PRAGMA user_version` identifies the on-disk schema. The [portable archive format](README.md#data--storage-in-352) governs `.lumen` decoding. Never derive one from another. Validate each supported import before replacing a ledger. Phase 1C preserves current keys and mappings. [ADR 006](decisions/006-uuid.md) defines a later UUID target. The runner can proceed independently. It must not introduce a key conversion.
 
 ## Required runner behavior for Phase 1C and the port
 

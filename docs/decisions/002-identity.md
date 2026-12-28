@@ -1,6 +1,8 @@
 # 002 · Database identity
 
-**Accepted direction · 28 December 2026 · implementation pending.** Retain SQLite integer keys and `lumen_records` for all seven tracked entities. Strengthen reference handling. No key conversion, schema change or release is approved.
+**Key choice superseded by [ADR 006](006-uuid.md) · 28 December 2026.** The safeguards below still apply. Original decision follows.
+
+Retain SQLite integer keys and `lumen_records` for all seven tracked entities. Strengthen reference handling. No key conversion, schema change or release is approved.
 
 ## Context
 
