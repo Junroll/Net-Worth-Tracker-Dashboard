@@ -2,6 +2,8 @@
 
 import os
 import sqlite3
+import sys
+import tempfile
 from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 
@@ -64,6 +66,86 @@ def upgrade(db, path, steps, *, adopting=False):
         require(db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0)
 
 
+def publish_new(source, target):
+    """Atomic, exclusive rename. Never expose two names, even across process death."""
+    if os.name == "nt":
+        # On Windows os.rename fails if the destination exists.
+        os.rename(source, target)
+        return
+
+    # POSIX os.rename would overwrite a racing creator. Use the system's
+    # no-replace primitive or fail closed on unsupported filesystems.
+    import ctypes
+    from ctypes import c_char_p, c_int, c_uint
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    src, dst = os.fsencode(source), os.fsencode(target)
+    if sys.platform == "darwin":
+        libc.renamex_np.argtypes = (c_char_p, c_char_p, c_uint)
+        result = libc.renamex_np(src, dst, 0x4)  # RENAME_EXCL
+    elif sys.platform == "linux":
+        libc.renameat2.argtypes = (c_int, c_char_p, c_int, c_char_p, c_uint)
+        result = libc.renameat2(-100, src, -100, dst, 1)  # AT_FDCWD, RENAME_NOREPLACE
+    else:
+        raise StartupError("Atomic ledger creation is unavailable on this platform.")
+    if result:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
+def create_new(target, alternative, steps):
+    # Each attempt owns only its private scratch directory. Never initialize,
+    # reuse or remove an unknown file left in the profile by a previous run.
+    with tempfile.TemporaryDirectory(dir=target.parent, prefix=".lumen-init-") as folder:
+        scratch = Path(folder) / "candidate"
+        scratch.touch(mode=0o600, exist_ok=False)
+        migrate_file(scratch, scratch, steps)
+        if not inspect_files(scratch) or any(p.exists() for p in siblings(scratch)):
+            raise StartupError(AMBIGUOUS)
+        if inspect_files(target) or (alternative and inspect_files(alternative)):
+            raise StartupError(AMBIGUOUS)
+        recovery.sync_directory(scratch.parent)
+        try:
+            publish_new(scratch, target)
+        except FileExistsError:
+            raise StartupError(AMBIGUOUS) from None
+        recovery.sync_directory(target.parent)
+        recovery.sync_directory(scratch.parent)
+        if (
+            not inspect_files(target)
+            or any(p.exists() for p in siblings(target))
+            or (alternative and inspect_files(alternative))
+        ):
+            raise StartupError(AMBIGUOUS)
+
+
+def migrate_file(path, target, steps):
+    with closing(
+        sqlite3.connect(
+            path.as_uri() + "?mode=rw",
+            uri=True,
+            timeout=0,
+            isolation_level=None,
+            autocommit=sqlite3.LEGACY_TRANSACTION_CONTROL,
+        )
+    ) as db:
+        try:
+            upgrade(db, path, steps, adopting=path != target)
+            if path != target:
+                # Publish without overwriting, while SQLite still owns the
+                # old file. Close cleans up the checkpointed old sidecars.
+                if inspect_files(target):
+                    raise StartupError(AMBIGUOUS)
+                os.link(path, target)
+                recovery.sync_directory(path.parent)
+        except BaseException:
+            # Preserve rejected WAL evidence. SQLite may still need to replay
+            # a hot rollback journal before it can inspect the catalog.
+            db.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
+            db.rollback()
+            raise
+
+
 def open_file(path, *, production=False, staging=False):
     path = path.absolute()
     target = path
@@ -72,40 +154,21 @@ def open_file(path, *, production=False, staging=False):
         exists = inspect_files(path)
         if staging and exists:
             raise StartupError("Restore staging requires a new file.")
+        alternative = None
         if production:
-            old = path.with_name("networth-dev.db")
-            if inspect_files(old):
+            alternative = path.with_name("networth-dev.db")
+            if inspect_files(alternative):
                 if exists:
                     raise StartupError(AMBIGUOUS)
-                path, exists = old, True
-        elif path.name == "networth-dev.db" and inspect_files(path.with_name("lumen.db")):
-            raise StartupError(AMBIGUOUS)
+                path, exists = alternative, True
+        elif path.name == "networth-dev.db":
+            alternative = path.with_name("lumen.db")
+            if inspect_files(alternative):
+                raise StartupError(AMBIGUOUS)
         if not exists:
-            path.touch(mode=0o600, exist_ok=False)
-        with closing(
-            sqlite3.connect(
-                path.as_uri() + "?mode=rw",
-                uri=True,
-                timeout=0,
-                isolation_level=None,
-                autocommit=sqlite3.LEGACY_TRANSACTION_CONTROL,
-            )
-        ) as db:
-            try:
-                upgrade(db, path, steps, adopting=path != target)
-                if path != target:
-                    # Publish without overwriting, while SQLite still owns the
-                    # old file. Close cleans up the checkpointed old sidecars.
-                    if inspect_files(target):
-                        raise StartupError(AMBIGUOUS)
-                    os.link(path, target)
-                    recovery.sync_directory(path.parent)
-            except BaseException:
-                # Preserve rejected WAL evidence. SQLite may still need to replay
-                # a hot rollback journal before it can inspect the catalog.
-                db.setconfig(sqlite3.SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, True)
-                db.rollback()
-                raise
+            create_new(target, alternative, steps)
+            return
+        migrate_file(path, target, steps)
         if path != target:
             if any(p.exists() for p in siblings(path)) or not path.samefile(target):
                 raise StartupError(AMBIGUOUS)

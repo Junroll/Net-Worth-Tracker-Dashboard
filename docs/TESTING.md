@@ -49,12 +49,14 @@ For an interactive check, launch the packaged application with Docker stopped in
 Run from `src/backend` in a clean isolated checkout with a disposable home and no real profile. Use a full Git history for the pinned drill.
 
 ```sh
-uv run --locked python -m pytest
+uv run --locked python -m pytest -W error
 uv run --locked python tests/pinned_upgrades.py
 ```
 
 [Migration tests](../src/backend/tests/test_migrations.py) use the [pre-version writer](../src/backend/tests/legacy_writer.py) and independently captured catalog digests. They exercise private backup verification, injected faults, simultaneous access, child-process exits, ordered replay, drift and repeat opens. [The historical drill](../src/backend/tests/pinned_upgrades.py) extracts only pinned app sources with git archive. It generates synthetic alpha.4 portable data and standard and complete archives from 3.5.0, 3.5.2 and de44c7a. It checks same-day ties, identities and two prior-code reopens from a verified image. No jobs, external requests or installed profiles are needed.
 
+First-launch tests terminate a child before and during schema creation and immediately before and after publication. A clean process retries, followed by two more opens. Check one application ledger, one seed, no repeat migration, no early jobs and refusal to overwrite concurrent files. [File-backed dashboard tests](../src/backend/tests/test_unallocated.py) verify the 200 opening balance plus a 10 deposit to Unallocated, stable transaction identities, both archive modes, persisted version-zero and version-one rows, withdrawals, transfer sides, custom splits and rejected writes.
+
 Local Linux x86-64 measurement used CPython 3.12.16, SQLite 3.55.0, WAL, 4 KiB pages, 175,000 daily equities and 75,000 daily crypto rows across 25 symbols per market plus a synthetic cash account. A 48,193,536-byte file took 3,996.46 ms to upgrade. Five same-process calls with new engines took 3.04, 2.04, 2.34, 2.07 and 1.70 ms. Only one verified copy was created. These timings exclude imports, UI and background work. No performance target or cold-device result follows from this sample.
 
-At a later authorized Lab build, use disposable profiles on both Mac architectures, Windows x64 and Debian amd64. Check resource loading, an upgrade with committed WAL, lock contention, private permissions, offline cached dashboard, protected restore, preference and policy recovery, and two restarts. Verify production remains untouched. Do not trigger packaging as part of the local drill.
+When testing an authorized Lab installer, use disposable profiles on both Mac architectures, Windows x64 and Debian amd64. Check resource loading, an upgrade with committed WAL, lock contention, private permissions, offline cached dashboard, protected restore, preference and policy recovery, and two restarts. Verify production remains untouched. Do not trigger packaging as part of the local drill.

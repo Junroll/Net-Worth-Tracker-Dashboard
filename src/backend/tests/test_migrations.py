@@ -836,3 +836,177 @@ def test_no_classification_on_later_runtime_edits(ledger):
     before = ledger.read_bytes()
     launch(ledger)
     assert ledger.read_bytes() == before and len(copies(ledger)) == 1
+
+
+FIRST_LAUNCH = """
+import os, sys
+from pathlib import Path
+from app import storage
+from app.migrations import history
+
+phase = PHASE
+def stop(point):
+    if phase == point:
+        os._exit(77)
+
+apply = history.apply
+def initialize(db, *args):
+    stop("before-schema")
+    def trace(sql):
+        if sql.startswith("CREATE TRIGGER"):
+            stop("during-schema")
+    db.set_trace_callback(trace)
+    apply(db, *args)
+history.apply = initialize
+if phase.endswith("publish"):
+    publish = storage.publish_new
+    def interrupted(*args):
+        stop("before-publish")
+        publish(*args)
+        stop("after-publish")
+    storage.publish_new = interrupted
+
+path = Path(sys.argv[1])
+with storage.reserve(path):
+    storage.open_file(path, production=True)
+"""
+
+
+@pytest.mark.parametrize(
+    "phase", ["before-schema", "during-schema", "before-publish", "after-publish"]
+)
+def test_first_launch_interrupted(tmp_path, monkeypatch, phase):
+    path = tmp_path / "lumen.db"
+    result = child(path, FIRST_LAUNCH.replace("PHASE", repr(phase)))
+    assert result.returncode == 77, result.stderr
+    published = path.read_bytes() if path.exists() else None
+    if published is not None:
+        assert path.stat().st_nlink == 1
+    retry = child(
+        path,
+        """
+import sys
+from pathlib import Path
+from app.storage import open_file, reserve
+path = Path(sys.argv[1])
+with reserve(path):
+    open_file(path, production=True)
+""",
+    )
+    assert retry.returncode == 0, retry.stderr
+    original = path.read_bytes()
+    if phase == "after-publish":
+        assert original == published
+    else:
+        assert published is None
+    monkeypatch.setattr(history, "apply", lambda *_: pytest.fail("repeat migration"))
+    for _ in range(2):
+        launch(path, production=True)
+        assert path.read_bytes() == original
+    assert path.stat().st_nlink == 1
+    assert list(tmp_path.glob("*.db")) == [path]
+    assert not copies(path)
+    with closing(sqlite3.connect(path)) as db:
+        recovery.integrity(db)
+        assert history.recognize(db, history.read_history()) == (1, [])
+        assert db.execute("SELECT id,generation,publication FROM maintenance_state").fetchall() == [
+            (1, 0, 0)
+        ]
+        assert validate(db) == {}
+
+
+def test_competing_first_launch(tmp_path, monkeypatch):
+    path = tmp_path / "lumen.db"
+    publish = storage.publish_new
+
+    def compete(source, target):
+        other = child(
+            path,
+            """
+import sys
+from pathlib import Path
+from app.storage import open_file, reserve, StartupError
+path = Path(sys.argv[1])
+try:
+    with reserve(path):
+        open_file(path, production=True)
+except StartupError as e:
+    assert "busy" in str(e), e
+    sys.exit(17)
+""",
+        )
+        assert other.returncode == 17, other.stderr
+        assert not target.exists()
+        publish(source, target)
+
+    monkeypatch.setattr(storage, "publish_new", compete)
+    launch(path, production=True)
+    launch(path, production=True)
+    assert path.stat().st_nlink == 1 and not copies(path)
+
+
+@pytest.mark.parametrize("payload", [b"", b"unexpected target"])
+def test_no_overwrite_at_publication(tmp_path, monkeypatch, payload):
+    path = tmp_path / "lumen.db"
+    publish = storage.publish_new
+
+    def compete(source, target):
+        # Simulate a non-cooperating writer after all preflight checks.
+        target.write_bytes(payload)
+        publish(source, target)
+
+    monkeypatch.setattr(storage, "publish_new", compete)
+    for _ in range(2):
+        with pytest.raises(StartupError, match="Ambiguous"):
+            launch(path, production=True)
+        assert path.read_bytes() == payload
+
+
+@pytest.mark.parametrize("conflict", ["lumen.db-journal", "networth-dev.db"])
+def test_first_launch_rechecks_names(tmp_path, monkeypatch, conflict):
+    path = tmp_path / "lumen.db"
+    unexpected = tmp_path / conflict
+    apply = history.apply
+
+    def race(*args):
+        apply(*args)
+        unexpected.write_bytes(b"preserve")
+
+    monkeypatch.setattr(history, "apply", race)
+    with pytest.raises(StartupError, match="Ambiguous"):
+        launch(path, production=True)
+    assert not path.exists() and unexpected.read_bytes() == b"preserve"
+
+
+def test_first_launch_gates_jobs_on_validation(tmp_path, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    path = tmp_path / "networth-dev.db"
+    monkeypatch.setattr(main, "engine", create_engine(f"sqlite:///{path}"))
+    events = []
+
+    def check(db):
+        assert not path.exists()
+        result = validate(db)
+        events.append("validated")
+        if events == ["validated"]:
+            raise ValueError("reject first attempt")
+        return result
+
+    @asynccontextmanager
+    async def jobs(_):
+        assert path.exists()
+        events.append("jobs")
+        yield
+
+    monkeypatch.setattr(storage, "validate", check)
+    monkeypatch.setattr(main, "jobs", jobs)
+    with pytest.raises(StartupError), TestClient(main.app):
+        pytest.fail("failed validation exposed a ledger")
+    assert events == ["validated"] and not path.exists()
+    with TestClient(main.app):
+        assert events == ["validated", "validated", "jobs"]

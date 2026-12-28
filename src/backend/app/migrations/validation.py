@@ -101,7 +101,13 @@ def groups(db):
 
 
 def allocations(state, accounts, items):
-    buckets = {}
+    # Standalone cash accounts have Unallocated even before the first
+    # custom bucket (or any account metadata) is saved by the dashboard.
+    buckets = {
+        tag: {0}
+        for tag, keys in accounts.items()
+        if tag.startswith("i") and items[keys[0]].category in CASH
+    }
     for tag, info in state.items():
         if tag in ("northStar", "preferences") or re.fullmatch(r"tx[1-9]\d*", tag):
             continue
@@ -109,8 +115,8 @@ def allocations(state, accounts, items):
         data = info.get("buckets")
         if data is None:
             continue
-        require(tag.startswith("i") and items[accounts[tag][0]].category in CASH)
-        keys = buckets[tag] = {0}
+        require(tag in buckets)
+        keys = buckets[tag]
         for bucket in data["items"]:
             key = bucket["key"]
             require(type(key) is int and key > 0 and key not in keys)
