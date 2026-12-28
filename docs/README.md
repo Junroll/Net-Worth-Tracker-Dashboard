@@ -16,6 +16,8 @@ Open [the dashboard](http://localhost:5173) or [the API documentation](http://lo
 
 ## Production desktop builds on main
 
+The installer command on main requires the explicit production argument. For a Lab installer, use the default build command on lumen-dev or the Build Lumen Lab workflow.
+
 Build on the destination OS with Node 24, Python 3.12, uv, Rust and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/). For installer verification, Windows also requires 7-Zip on PATH and Debian Linux requires dpkg-deb. Run from `src/frontend` on a native host with matching Node, Python and Rust architectures.
 
 ```sh

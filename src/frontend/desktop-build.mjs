@@ -15,7 +15,9 @@ const identity = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8'))
 assert.equal(identity.productName, 'Lumen')
 assert.equal(identity.identifier, 'app.lumen.local')
 assert.equal(identity.app.windows[0].title, identity.productName)
-if (process.argv[2] && process.argv[2] !== 'production') throw Error('Build Lab only from lumen-dev')
+if (process.argv[2] !== 'production') {
+  throw Error('On main, use npm run desktop:build -- production. For Lumen Lab, switch to lumen-dev.')
+}
 const output = resolve('src-tauri/target/production/installers')
 await rm(output, { recursive: true, force: true })
 const run = (command, args) => execFileSync(command, args, { stdio: 'inherit' })
