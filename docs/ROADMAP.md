@@ -23,9 +23,9 @@ Retire the Python executable, FastAPI, private process pipe, Docker and browser 
 
 | Target | Deliverable | Evidence required before moving on |
 | --- | --- | --- |
-| 3.12.0 | Audit, development rules and versioned upgrades | Supported existing ledgers upgrade safely, interrupted upgrades recover, repeat startup makes no changes |
+| 3.12.0 | Audit, identity decision and versioned upgrades | Supported existing ledgers upgrade safely, interrupted upgrades recover, repeat startup makes no changes |
 | 3.13.0 | Reference results and contract tests | Repeatable fixtures cover financial outputs, mutations, errors, backups and desktop startup |
-| 3.14.0 | Rust core, SQLite and identity decision | Both runtimes read equivalent isolated data, apply one migration history and preserve links |
+| 3.14.0 | Rust core, SQLite and identity integration | Both runtimes read equivalent isolated data, apply one migration history and preserve links |
 | 3.15.0 | Accounts, transactions, valuation and history | Replayed balances, cost basis, reversals and charts agree with reviewed expected results |
 | 3.16.0 | Remaining domains and recovery | Feature workflows, scheduled operations and archive round trips pass against Rust |
 | 3.17.0 | Provider choice and market history | Feed reconciliation, provider rebuilds, offline use and graph behavior pass |
@@ -35,24 +35,24 @@ Retire the Python executable, FastAPI, private process pipe, Docker and browser 
 
 ## Phase 0A · Distribution and development isolation
 
-Keep the Python baseline on main and run architecture work in [Lumen Lab](DEVELOPMENT.md) on lumen-dev. CI covers ordinary pushes. Request Lab installers through Actions or the head subject marker `[build lab]`. Only a confirmed [main release](UPDATES.md) can publish. Finish environment protection and side-by-side acceptance before treating isolation as verified. The schema and financial port remain future work.
+Use [Lumen Lab](DEVELOPMENT.md) on lumen-dev. See [release isolation](decisions/004-release.md) for the decision and [distribution](UPDATES.md) for procedures.
+
+## Phase 0B · Engineering governance
+
+Follow the [working guide](../AGENTS.md), record decisions in the [index](decisions/README.md) and maintain [progress and evidence](MIGRATION_STATUS.md). The [upgrade policy](MIGRATIONS.md) defines the requirements for 1C.
 
 ## 3.12 · Audit and migrations
 
-1. Inventory the actual schema, relationships, indexes, triggers, settings JSON, compatibility paths, exports, scheduled jobs and all readers and writers. Document each source of truth. Identify duplicate calculations and unused code. Remove code only after proving its callers are gone or covered by equivalent behavior.
-2. Add repository guidance in `AGENTS.md`. Require regression tests for financial changes, a migration for schema changes, isolated provider access, no private fixtures or credentials, and synchronized documentation. Extend strict TypeScript checks and move direct DOM event bindings into component lifecycles as features are touched. Split large UI modules along tested feature boundaries.
-3. Give the database an independent, monotonic schema number using SQLite `PRAGMA user_version`. Store ordered, immutable SQL migrations once for Python and Rust. Keep application versions and archive format versions independent. Define any non-SQL transformations explicitly and test both runners.
-4. Recognize empty databases separately from populated version-zero databases. Validate known legacy shapes before assigning a baseline. Cover the existing task details and equity opening-price upgrades. Reject unknown or newer schemas without writing. Never infer a valid current schema from version zero alone.
-5. Pause writers and jobs, reserve migration access, check space and create a verified SQLite-consistent recovery copy including committed WAL data. Protect recovery files as private financial data. Abort before changing the ledger if backup or validation fails.
-6. Apply pending upgrades in order. Check foreign keys, integrity, row counts, identities and financial invariants before committing the version and changes together. Roll back on failure and explain recovery. For operations that cannot run transactionally, validate a staged replacement before swapping files.
-7. Test fresh installs, skipped versions, repeated launches, concurrent opens, low disk space, crash recovery, failed validation, newer databases and restore from earlier archives. Keep costly market backfills outside the blocking upgrade.
+1. **1A · Read-only audit.** Inventory schema, relationships, indexes, triggers, settings JSON, compatibility paths, exports, scheduled jobs, contracts and all readers and writers. Document each source of truth, tracking coverage, duplicate calculations and possible dead code. Record evidence and uncertainties without removing code or changing data.
+2. **1B · Database identity.** Use the inventory to resolve [ADR 002](decisions/002-identity.md) for each user-owned entity, including embedded references. Record tradeoffs and preservation tests before implementation.
+3. **1C · Migration implementation.** Build the Python runner and shared immutable history under the [upgrade policy](MIGRATIONS.md). Prove recognition, ordered upgrades, failure recovery, archive compatibility and repeat startup. Reuse that history in the Rust runner at 3.14.
 
-**First decision record:** map each user-owned entity to its current identity, including items embedded in JSON. Compare retaining integer keys plus `lumen_records` with UUIDv7 primary keys for new user records. Evaluate reference complexity, index size, import fidelity and migration risk. Preserve existing global IDs, revisions, tombstones and linked records under either design. Avoid changing high-volume price keys for this purpose. No primary-key rewrite is approved by this plan.
+During subsequent feature changes, extend strict TypeScript checks, move direct DOM bindings into component lifecycles and split large modules along tested boundaries.
 
 ## 3.13–3.14 · Contracts and Rust foundation
 
 - Freeze the existing React request and response behavior through `localRequest`, including path, payload, startup currency, JSON names, omissions, nulls, status codes, empty responses and errors. Capture desktop commands outside the dashboard as well. Add explicit, tested extensions for provider settings later.
-- Expand [regression checks](TESTING.md) and the shared ledger replay fixtures. Run identical command sequences against independent copies of synthetic ledgers. Compare returned data, persisted effects, revisions and derived balances after restart. Investigate differences against accounting rules before accepting reference outputs. Keep any personal ledger tests local, opt-in and outside source control, CI and artifacts.
+- Expand [regression checks](TESTING.md) and the shared ledger replay fixtures. Run identical command sequences against independent copies of synthetic ledgers. Compare returned data, persisted effects, revisions and derived balances after restart. Investigate differences against accounting rules before accepting reference outputs. Use isolated fixtures only. Never test on a live ledger.
 - Benchmark launch, first usable dashboard, saves, history rebuild, database size and memory against 3.11.1. Preserve cached startup with background catch-up. Test offline and slow networks. Measure before setting performance budgets.
 - Implement the library, typed errors, storage transactions, migration runner and clock first. Run `cargo check` and `cargo test` per domain. Use read-only comparisons before enabling writes. Assign exactly one runtime to each write path and one scheduler per ledger. Keep dependent mutations in one transaction. Never run both writers as a comparison mechanism on a live ledger.
 

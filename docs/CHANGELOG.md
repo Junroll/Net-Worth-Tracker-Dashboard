@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Unreleased]
 
 ### Added
+- [Contributor guidance](../AGENTS.md), migration status, architecture decisions and SQLite upgrade policy.
 - Lumen Lab with teal artwork, isolated installation, storage, credentials and backup rotation, build provenance and manual development installers.
 
 ### Changed

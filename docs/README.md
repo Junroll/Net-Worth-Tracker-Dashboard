@@ -2,6 +2,10 @@
 
 Lumen is a single-user wealth tracker for cash, investments, other assets and debt. The dashboard combines current balances with allocation, market history and financial goals. Select the Lumen logo to return to Overview.
 
+## Contributor starting point
+
+Read the [working guide](../AGENTS.md) and [migration status](MIGRATION_STATUS.md) before editing. Use [desktop development](DEVELOPMENT.md) for Lab, [architecture decisions](decisions/README.md) for rationale and [SQLite upgrades](MIGRATIONS.md) for data safety. See [distribution](UPDATES.md) for release procedures.
+
 ## Run the development branch
 
 Stop any running instance before switching branches. From the repository root on `lumen-dev`, run

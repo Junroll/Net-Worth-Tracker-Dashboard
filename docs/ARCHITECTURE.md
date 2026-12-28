@@ -29,7 +29,7 @@ Lab excludes the updater dependency, native commands, plugin configuration, time
 - The books service uses weighted-average cost for performance reporting. A sale releases proportional basis and realizes the difference between proceeds and that basis. This calculation does not identify tax lots.
 - Transaction quantities and prices use decimal arithmetic and SQLite text storage. Linked cash movements round to cents. Quotes, cached ledger values and numeric API output still use floating point.
 - Financial dates use the New York calendar. Intraday totals use the day's position at every price point because execution times are unknown. Daily history combines activity and the last available quote for each day with updates.
-- Before startup jobs, the SQLite schema check rejects legacy ledgers. See [local data](README.md#local-data).
+- Before startup jobs, the SQLite schema check rejects known incompatible legacy layouts. See [current checks and planned upgrades](MIGRATIONS.md).
 
 ## Background jobs and preferences
 
@@ -49,9 +49,9 @@ SQLite stores account balances in native currency cents and net worth in USD cen
 
 Source triggers advance the generation in `maintenance_state` and retain the earliest dirty date. Structural changes can invalidate the entire history. A debounced worker and the five-minute heartbeat check the pending date, day rollover and six-month deadline. A generation check rejects stale work before publishing both tables in one transaction. Missing inputs preserve the last complete generation. Startup and nightly maintenance fetch provider history, retry missing ranges and remove covered intraday data. Increment `VERSION` in `services/snapshots.py` whenever changing the valuation rules to force a full verification on upgrade.
 
-## Future Lumen Sync
+## Local record identity
 
-The SQLite ledger uses local integer keys. The `lumen_records` table associates private rows with stable random IDs and tracks revisions and deletion markers transactionally, including when a local key is reused. Market caches stay outside this table. There is no uploader or subscription check. The internal portable snapshot service translates linked IDs in settings, goals and constellations and restores into an empty destination for one owner. An optional fx collection carries USD reference rates. Credentials, alerts, equity and crypto caches, projections and scheduler state stay local. Remote sync still needs device pairing, authentication, conflict handling and validation of commercial data rights. A shared price archive would be a separate service.
+The SQLite ledger uses local integer keys. The `lumen_records` table associates [explicitly tracked rows](../src/backend/app/services/change_tracking.py) with stable random IDs and tracks revisions and deletion markers transactionally, including when a local key is reused. Market caches stay outside this table. There is no uploader or subscription check. The internal portable snapshot service translates linked IDs in settings, goals and constellations and restores into an empty destination for one owner. An optional fx collection carries USD reference rates. Credentials, alerts, equity and crypto caches, projections and scheduler state stay local. See the [open identity decision](decisions/002-identity.md) and [Local and Sync boundary](decisions/005-local-sync.md).
 
 ## React rendering
 
