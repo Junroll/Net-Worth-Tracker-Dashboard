@@ -1,3 +1,4 @@
+import { desktop, productName } from './edition'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { version } from '../package.json'
 import "./core/model"
@@ -23,7 +24,7 @@ async function launch() {
   if (display.privateStart) {
     const cover = document.createElement('div')
     cover.id = 'startupCover'
-    cover.innerHTML = '<h1>Lumen</h1><p>Your balances are hidden.</p><button class="primary">Reveal dashboard</button>'
+    cover.innerHTML = '<h1>' + productName + '</h1><p>Your balances are hidden.</p><button class="primary">Reveal dashboard</button>'
     document.body.append(cover)
     const reveal = cover.querySelector('button')!
     if (screen) screen.style.display = 'none'
@@ -67,7 +68,7 @@ async function launch() {
   if (isTauri() && document.querySelector('aside .logo') && document.querySelector('#app .hero, #app .setupEmpty')) {
     requestAnimationFrame(() => {
       const frame = performance.measure('ledger-to-frame', 'ledger-request')
-      void invoke('dashboard_ready', { version, viewMs: frame.duration })
+      void invoke('dashboard_ready', { version, identifier: desktop?.identifier, viewMs: frame.duration })
     })
   }
 }

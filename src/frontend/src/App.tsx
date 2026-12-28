@@ -1,3 +1,4 @@
+import { desktop, productName } from './edition'
 import { UpdateNotice, useUpdates } from "./ui/Updates"
 import { rateSources } from './ui/planningRates'
 import { NorthStar } from './ui/NorthStar'
@@ -68,13 +69,13 @@ function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transi
   }
   return (
     <>
-      <button className="logo" aria-label="Lumen overview" onClick={() => nav(0)}>
+      <button className="logo" aria-label={productName + ' overview'} onClick={() => nav(0)}>
         <svg viewBox="0 0 32 48" fill="none">
           <defs>
             <linearGradient id="brand" x1="0%" x2="80%" y1="15%" y2="95%">
-              <stop stopColor="#15dfbb" />
-              <stop offset=".52" stopColor="#168cf7" />
-              <stop offset="1" stopColor="#8c3ce7" />
+              <stop stopColor={desktop?.colors[0] ?? '#15dfbb'} />
+              <stop offset=".52" stopColor={desktop?.colors[1] ?? '#168cf7'} />
+              <stop offset="1" stopColor={desktop?.colors[2] ?? '#8c3ce7'} />
             </linearGradient>
           </defs>
           <path
@@ -83,7 +84,7 @@ function Sidebar({ page, icons, sessionOpen, transition }: Navigation & { transi
             d="M16 3V25L28.6 15 23 9.5 16 21M21 8L16 2.8 10 9V22L3 15 7 11 M2.5 21V35L13.5 45V35Q13.5 30 9 27ZM3 35L8 30 M29.5 21V35L18.5 45V35Q18.5 30 23 27ZM29 35L24 30"
           />
         </svg>
-        <span>Lumen</span>
+        <span>{productName}</span>
       </button>
       <nav>
         {[0, 1, 2].map(item)}
@@ -124,7 +125,7 @@ function Header() {
     <>
       <strong>
         <button className="wordmark" onClick={() => nav(0)}>
-          Lumen
+          {productName}
         </button>
       </strong>
       <div className="tools">
@@ -458,7 +459,7 @@ function Page({ page, ticker, selected, accent }: Route) {
     <main style={style}>
       {page !== 7 && <RateNotice/>}
       {ticker || selected >= 0 ? ticker ? security() : details() : <Screen />}
-      {page !== 7 && page !== 10 && <footer>Lumen &nbsp; · &nbsp; <SupportButton where="footer"/></footer>}
+      {page !== 7 && page !== 10 && <footer>{productName} &nbsp; · &nbsp; <SupportButton where="footer"/></footer>}
     </main>
   )
 }

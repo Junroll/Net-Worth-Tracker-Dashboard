@@ -1,0 +1,47 @@
+name: Build Lumen Lab
+on:
+  push:
+    branches: [lumen-dev]
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platforms to build from lumen-dev
+        required: true
+        type: choice
+        default: All platforms
+        options:
+          - All platforms
+          - macOS Apple Silicon
+          - macOS Intel
+          - Windows x64
+          - Linux Debian amd64
+permissions:
+  contents: read
+
+jobs:
+  select:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build lab]')
+    runs-on: ubuntu-24.04
+    outputs:
+      source: ${{ steps.select.outputs.source }}
+      platforms: ${{ steps.select.outputs.platforms }}
+      built: ${{ steps.select.outputs.built }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || 'refs/heads/lumen-dev' }}
+          persist-credentials: false
+      - id: select
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: python3 .github/desktop.py lab
+
+  package:
+    needs: select
+    if: needs.select.outputs.source != ''
+    uses: ./.github/workflows/package.yml
+    with:
+      edition: lab
+      source: ${{ needs.select.outputs.source }}
+      platforms: ${{ needs.select.outputs.platforms }}
+      built: ${{ needs.select.outputs.built }}

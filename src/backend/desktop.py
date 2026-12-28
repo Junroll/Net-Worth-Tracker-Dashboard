@@ -88,16 +88,16 @@ async def main():
 
     from pathlib import Path
 
-    from app.desktop_ledger import migrate
+    from app.desktop_ledger import prepare
 
-    migrate(Path.cwd())
+    identifier, lab = prepare(Path.cwd())
     os.environ["LUMEN_DESKTOP"] = "1"
 
     from app.database import engine
     from app.main import app, startup_refresh
     from app.services import automatic
 
-    automatic.manager = automatic.Automatic(engine)
+    automatic.manager = automatic.Automatic(engine, identifier=identifier, lab=lab)
     stopped = threading.Event()
 
     def refresh_then_schedule(currency):

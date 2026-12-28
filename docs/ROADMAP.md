@@ -33,7 +33,9 @@ Retire the Python executable, FastAPI, private process pipe, Docker and browser 
 | 4.0.0 | Rust-only desktop release | Clean installation and upgrade work without Python, Docker or a local HTTP service |
 | 4.1.0 | Mobile targets | iOS and Android device tests cover local persistence, recovery, foreground refresh and responsive UI |
 
-Milestones can move. Keep intermediate work on the development branch until each release is safe. The current desktop workflow watches the frontend package version on `lumen-dev`. Changing a minor or major version can publish an update. Keep development commits unversioned until release approval. Separate build verification from publication before testing migration candidates. See [desktop updates](UPDATES.md).
+## Phase 0A · Distribution and development isolation
+
+Keep the Python baseline on main and run architecture work in [Lumen Lab](DEVELOPMENT.md) on lumen-dev. CI covers ordinary pushes. Request Lab installers through Actions or the head subject marker `[build lab]`. Only a confirmed [main release](UPDATES.md) can publish. Finish environment protection and side-by-side acceptance before treating isolation as verified. The schema and financial port remain future work.
 
 ## 3.12 · Audit and migrations
 

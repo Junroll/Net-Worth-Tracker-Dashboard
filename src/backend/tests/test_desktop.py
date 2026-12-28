@@ -99,3 +99,34 @@ def test_desktop_migration_rejects_damage(tmp_path):
         migrate(tmp_path)
     assert old.read_bytes() == b"damaged ledger"
     assert not (tmp_path / "lumen.db").exists()
+
+
+def test_lab_rejects_foreign_profile_legacy_discovery_and_links(tmp_path, monkeypatch):
+    import sys
+    import tempfile
+
+    import pytest
+
+    from app.desktop_ledger import prepare
+
+    production = tmp_path / "app.lumen.local"
+    lab = tmp_path / "app.lumen.lab"
+    production.mkdir()
+    lab.mkdir()
+    original = production / "lumen.db"
+    original.write_bytes(b"production sentinel")
+    legacy = lab / "networth-dev.db"
+    legacy.write_bytes(b"legacy sentinel")
+    monkeypatch.setattr(sys, "_lumen_identity", (lab.name, True), raising=False)
+    monkeypatch.setenv("LUMEN_EDITION", "production")
+    monkeypatch.setattr(tempfile, "tempdir", None)
+    with pytest.raises(RuntimeError):
+        prepare(production)
+    assert prepare(lab) == (lab.name, True)
+    assert tempfile.gettempdir() == str(lab / "temp")
+    assert not (lab / "lumen.db").exists()
+    assert legacy.read_bytes() == b"legacy sentinel"
+    (lab / "lumen.db").hardlink_to(original)
+    with pytest.raises(RuntimeError):
+        prepare(lab)
+    assert original.read_bytes() == b"production sentinel"

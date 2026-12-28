@@ -8,11 +8,13 @@
     "build": "tsc -p tsconfig.strict.json && tsc --noEmit && vite build",
     "test": "node --test tests/*.test.js",
     "preview": "vite preview",
-    "tauri": "tauri",
+    "tauri": "node desktop.mjs",
     "updates:setup": "node setup-updates.mjs",
     "updates:sign": "node release.mjs publish",
+    "desktop:check": "node --test desktop.test.mjs && node desktop.mjs check",
     "desktop:build": "node desktop-build.mjs",
-    "desktop:prepare": "tauri icon src-tauri/lumen.svg && node package-local.mjs"
+    "desktop:prepare": "node desktop.mjs prepare",
+    "desktop:dev": "node desktop.mjs dev"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",

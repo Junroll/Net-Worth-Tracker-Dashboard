@@ -1,3 +1,4 @@
+import { desktop, isLab } from '../edition'
 import { UpdateSettings } from "./Updates"
 import { rateSources } from './planningRates'
 import { SupportButton } from './Support'
@@ -115,7 +116,7 @@ export function Settings() {
     }
   }}>
     <div className="heading"><h1>Settings</h1></div>
-    <ProfileCard name="Local User" detail="Preferences for this device" tier="Lumen Local" />
+    <ProfileCard name="Local User" detail="Preferences for this device" tier={isLab ? 'Lumen Lab' : 'Lumen Local'} />
     <section tabIndex={-1}>
       <div><h2>General</h2><small>System follows your device’s regional preferences.</small></div>
       <div className="prefCard">
@@ -161,8 +162,15 @@ export function Settings() {
     </section>
     <Storage dirty={dirty}>
     <section tabIndex={-1} id="aboutLumen"><div><h2>About</h2></div>
-      <div className="prefCard"><div className="prefRow"><span>Lumen Local<small>Your ledger is stored on this device.</small></span>
-        <span>v{version}</span></div>
+      <div className="prefCard">{desktop?.lab ? <>
+        <div className="prefRow"><span>Lumen <b style={{color:'#19dcc9'}}>Lab</b>
+          <small>Development build · {desktop.run ? 'Build #' + desktop.run : 'Local build'}</small></span>
+          <span>v{version}-dev</span></div>
+        <div className="prefRow"><span title={desktop.commit}>Commit {desktop.commit.slice(0, 12)}
+          <small>Built {new Date(desktop.built).toLocaleString()}</small></span></div>
+        <div className="prefRow"><span>Software updates<small>Development builds are updated manually through GitHub Actions.</small></span></div>
+      </> : <div className="prefRow"><span>Lumen Local<small>Your ledger is stored on this device.</small></span>
+        <span>v{version}</span></div>}
         <UpdateSettings/>
         <div className="prefRow"><span>Guided tour<small>Explore Lumen in {tourLength} steps.</small></span>
           <button type="button" className="storageButton" onClick={startTour}><Icon name="book-open" />Take a tour</button>

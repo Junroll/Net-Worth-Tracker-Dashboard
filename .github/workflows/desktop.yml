@@ -1,158 +1,104 @@
-name: Desktop packages
+name: Publish Lumen
 on:
   workflow_dispatch:
-  push:
-    branches: [lumen-dev]
-    paths:
-      - 'src/frontend/package.json'
+    inputs:
+      version:
+        description: Confirm publication by entering the exact main release version (no v)
+        type: string
+        required: true
 permissions:
   contents: read
+concurrency:
+  group: lumen-production-publication
+  cancel-in-progress: false
 
 jobs:
-  release:
+  authorize:
     runs-on: ubuntu-24.04
     outputs:
-      build: ${{ steps.version.outputs.build }}
-    steps:
-      - uses: actions/checkout@v4
-        if: github.event_name == 'push'
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Check release version and explicit desktop build request
-        id: version
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          python3 - <<'PYTHON'
-          import json, os, subprocess
-          manifest = 'src/frontend/package.json'
-          previous = subprocess.check_output(['git', 'show', os.environ['BEFORE'] + ':' + manifest])
-          old = json.loads(previous)['version']
-          with open(manifest) as f:
-              new = json.load(f)['version']
-          def release(version):
-              return tuple(map(int, version.split('.')[:2]))
-          subject = subprocess.check_output(['git', 'log', '-1', '--format=%s'], text=True)
-          build = release(new) > release(old) or '[build desktop]' in subject
-          print(f'{old} -> {new}, build installers = {build}')
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
-              print('build=' + str(build).lower(), file=f)
-          PYTHON
-
-  package:
-    needs: release
-    if: needs.release.outputs.build == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-26, macos-26-intel, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 50
-    defaults:
-      run:
-        working-directory: src/frontend
+      source: ${{ steps.gate.outputs.source }}
+      platforms: ${{ steps.gate.outputs.platforms }}
+      built: ${{ steps.gate.outputs.built }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: '3.12'
-      - name: Linux webview and bundle dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xvfb xauth
-      - run: rustup default stable
-      - name: Verify native Mac toolchain
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          arch=arm64
-          if [[ "${{ matrix.os }}" == *-intel ]]; then arch=x86_64; fi
-          test "$(uname -m)" = "$arch"
-          test "$(uv run --project ../backend --locked python -c 'import platform; print(platform.machine())')" = "$arch"
-          test "$(node -p "process.arch === 'x64' ? 'x86_64' : process.arch")" = "$arch"
-      - run: npm ci
-      - run: npm test
-      - run: uv run --locked python -m pytest -W error
-        working-directory: src/backend
-      - name: Build and launch the packaged application
+      - id: gate
         env:
-          LUMEN_VERIFY_DESKTOP: '1'
+          CONFIRM: ${{ inputs.version }}
           LUMEN_UPDATE_PUBLIC_KEY: ${{ vars.LUMEN_UPDATE_PUBLIC_KEY }}
-        run: ${{ runner.os == 'Linux' && 'xvfb-run -a npm run desktop:build' || 'npm run desktop:build' }}
-      - uses: actions/upload-artifact@v7
-        with:
-          archive: false
-          if-no-files-found: error
-          retention-days: 7
-          path: |
-            src/frontend/src-tauri/target/release/bundle/deb/*.deb
-            src/frontend/src-tauri/target/release/bundle/nsis/*-setup.exe
-            src/frontend/src-tauri/target/release/bundle/dmg/*.dmg
+        run: python3 .github/desktop.py production
 
-      - uses: actions/upload-artifact@v7
-        if: vars.LUMEN_UPDATE_PUBLIC_KEY != ''
-        with:
-          name: update-${{ matrix.os }}
-          if-no-files-found: error
-          retention-days: 7
-          path: |
-            src/frontend/src-tauri/target/release/bundle/deb/*.deb
-            src/frontend/src-tauri/target/release/bundle/nsis/*-setup.exe
-            src/frontend/src-tauri/target/release/bundle/dmg/*.dmg
-            src/frontend/src-tauri/target/release/bundle/dmg/*.app.tar.gz
+  tests:
+    needs: authorize
+    uses: ./.github/workflows/ci.yml
+
+  installers:
+    needs: [authorize, tests]
+    uses: ./.github/workflows/package.yml
+    with:
+      edition: production
+      source: ${{ needs.authorize.outputs.source }}
+      platforms: ${{ needs.authorize.outputs.platforms }}
+      built: ${{ needs.authorize.outputs.built }}
 
   publish:
-    needs: package
-    if: github.ref == 'refs/heads/lumen-dev' && vars.LUMEN_UPDATE_PUBLIC_KEY != ''
+    needs: [authorize, installers]
+    if: github.ref == 'refs/heads/main' && needs.authorize.outputs.source == github.sha
+    environment: production
+    runs-on: ubuntu-24.04
     env:
       GH_REPO: Junroll/lumen-releases
-    concurrency: lumen-desktop-releases
-    runs-on: ubuntu-24.04
+      CONFIRM: ${{ inputs.version }}
+      LUMEN_UPDATE_PUBLIC_KEY: ${{ vars.LUMEN_UPDATE_PUBLIC_KEY }}
     defaults:
       run:
         working-directory: src/frontend
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Recheck main and destination after environment approval
+        working-directory: .
+        env:
+          READY: ${{ vars.LUMEN_PRODUCTION_READY }}
+        run: |
+          test "$READY" = "true" || { echo "Configure the production environment per docs/UPDATES.md"; exit 1; }
+          python3 .github/desktop.py production
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm ci --ignore-scripts
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y minisign
+          npm ci --ignore-scripts
       - uses: actions/download-artifact@v5
         with:
           pattern: update-*
           path: src/frontend/release-input
-      - name: Collect verified installers
+      - name: Require four separate packages and reject duplicate names
         run: |
+          test "$(find release-input -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 4
           mkdir publish
-          find release-input -type f -exec cp -t publish {} +
-      - name: Sign updates and assemble the manifest
+          find release-input -type f -exec ln -t publish {} +
+          test "$(find release-input -type f | wc -l)" -eq 6
+      - name: Sign and verify all updates
         env:
-          LUMEN_UPDATE_PUBLIC_KEY: ${{ vars.LUMEN_UPDATE_PUBLIC_KEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run updates:sign
-      - name: Publish all platforms together
+      - name: Publish the complete set once
         env:
           GH_TOKEN: ${{ secrets.LUMEN_RELEASE_TOKEN }}
         run: |
-          test -n "$GH_TOKEN" || { echo "::error::Missing LUMEN_RELEASE_TOKEN"; exit 1; }
-          version=$(node -p "require('./package.json').version")
-          gh release create "v$version" publish/* --target main \
-            --title "Lumen $version" --notes-file release-notes.txt --latest=false
+          test -n "$GH_TOKEN"
+          test "$(find publish -type f | wc -l)" -eq 11
           latest=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName,isLatest --jq '.[] | select(.isLatest) | .tagName')
-          if [[ -z "$latest" || $(printf '%s\n' "$latest" "v$version" | sort -V | tail -1) == "v$version" ]]; then
-            gh release edit "v$version" --latest
+          if [[ -n "$latest" ]]; then
+            test "$latest" != "v$CONFIRM"
+            test "$(printf '%s\n' "$latest" "v$CONFIRM" | sort -V | tail -1)" = "v$CONFIRM"
           fi
+          gh release create "v$CONFIRM" publish/* --target main \
+            --title "Lumen $CONFIRM" --notes-file release-notes.txt --latest

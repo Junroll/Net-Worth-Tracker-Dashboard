@@ -452,3 +452,57 @@ def test_storage_without_dbstat(engine, monkeypatch):
     assert sum(stats["groups"].values()) == stats["total"]
     for name in ("Crypto", "Exchange rates", "Balance history", "Ledger & system"):
         assert stats["groups"][name] > 0
+
+
+@pytest.mark.parametrize("complete", [False, True])
+def test_lab_restore_and_independent_rotation(engine, tmp_path, monkeypatch, complete):
+    from app.services import automatic
+
+    prod = scheduled(engine, tmp_path)
+    prod.snapshot(True)
+    original = tmp_path / prod.status()["history"][0]["name"]
+    original_bytes = original.read_bytes()
+    exported = backups.export(engine, complete, {"currency": "USD"})
+    folder = tmp_path / "app.lumen.lab"
+    folder.mkdir()
+    other = create_engine(f"sqlite:///{folder / 'lumen.db'}")
+    initialize(other)
+    vault_calls = []
+
+    class Store:
+        def set_password(self, service, key, value):
+            vault_calls.append(service)
+
+        def get_password(self, service, key):
+            vault_calls.append(service)
+            return "fixture"
+
+    monkeypatch.setattr(automatic, "vault", Store)
+    try:
+        # Even an out-of-band copy of the production policy cannot authorize Lab.
+        (folder / "automatic.json").write_bytes(prod.path.read_bytes())
+        lab = automatic.Automatic(other, identifier=folder.name, lab=True)
+        monkeypatch.setattr(automatic, "manager", lab)
+        assert not lab.status()["enabled"] and not lab.status()["history"]
+        with backups.staged(exported) as (stage, _):
+            recovery = backups.replace(other, stage, {})
+        assert Path(recovery).parent == folder / ".lumen-recovery"
+        assert not lab.status()["folder"] and not lab.status()["protected"]
+        assert not lab.status()["enabled"]
+        lab.command({"action": "folder"}, tmp_path)
+        lab.command(dict(
+            action="configure", enabled=True, hours=24, keep=1, complete=complete,
+            protected=True, password="fixture", useSelection=True, preferences={"currency": "USD"},
+        ))
+        lab.snapshot(True)
+        lab.snapshot(True)
+        reopened = automatic.Automatic(other, identifier=folder.name, lab=True)
+        assert reopened.status()["enabled"] and len(reopened.status()["history"]) == 1
+        assert reopened.status()["history"][0]["name"].startswith("Lumen-Lab-auto-")
+        assert set(vault_calls) == {"app.lumen.lab.backups"}
+        assert prod.service == "app.lumen.local.backups"
+        assert original.read_bytes() == original_bytes
+        with pytest.raises(ValueError):
+            reopened.command({"action": "delete", "id": prod.status()["history"][0]["id"]})
+    finally:
+        other.dispose()

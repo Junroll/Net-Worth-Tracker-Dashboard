@@ -1,5 +1,11 @@
 # Lumen architecture
 
+## Desktop edition boundary
+
+The [desktop build](DEVELOPMENT.md) selects a single edition in `desktop-variant.mjs`. It derives a Tauri merge patch from the shared production configuration, supplies typed Vite metadata, generates installer graphics from the original SVG and freezes the same identifier into PyInstaller. The shell checks the configured identity before selecting the OS-local profile. The service checks the working directory before importing the ORM. No API request, backup or runtime edition variable chooses the ledger.
+
+Lab excludes the updater dependency, native commands, plugin configuration, timer and frontend update controls. Production retains the existing client and trusted download location. The release workflow accepts only confirmed main builds. A read-only reusable job builds the packages before the protected publication job can access credentials. See [desktop updates](UPDATES.md).
+
 ## From an entry to the dashboard
 
 1. Vite starts `src/frontend/src/main.tsx`. React renders the navigation, dashboard and page components in `App.tsx`. The controllers in `src/ui` use explicit ES imports. The transport in `src/core/transport.ts` sends dashboard commands over the Vite proxy in browser development or through the desktop process pipes.

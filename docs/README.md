@@ -16,22 +16,9 @@ Open [the dashboard](http://localhost:5173) or [the API documentation](http://lo
 
 ## Desktop builds
 
-Build on the destination OS with Node 24, Python 3.12, uv, Rust and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/). For installer verification, Windows also requires 7-Zip on PATH and Debian Linux requires dpkg-deb. Run from `src/frontend` on a native host with matching Node, Python and Rust architectures.
+Use [Lumen Lab](DEVELOPMENT.md) for isolated architecture work. From `src/frontend` on `lumen-dev`, use `npm ci` then `npm run desktop:dev` or `npm run desktop:build`. Production requires explicit selection. The desktop service uses a private pipe. Docker remains a separate browser environment.
 
-```sh
-npm ci
-npm run desktop:build
-```
-
-The build freezes the Python service, verifies it with an isolated temporary ledger, builds the Tauri application, and checks the bundled service again. Find development artifacts under `src/frontend/src-tauri/target/release/bundle`. macOS produces separate Intel (x86_64) and Apple Silicon (aarch64) DMGs, Windows an NSIS installer and Debian Linux a .deb package. The workflow uploads the package directly.
-
-On macOS, open the DMG and drag Lumen to Applications. These development builds use an ad-hoc signature. They have no Apple Developer ID signature or notarization, so Gatekeeper may block downloaded builds. If macOS says the app is damaged, discard the download and build locally from a trusted checkout. Keep Gatekeeper enabled. Use `npm run tauri dev` for local development.
-
-The 3.5.4 desktop build renders installer artwork from the app icon and bundled fonts using `node installer/artwork.mjs`. Generated bitmaps stay in `src-tauri/gen/installer`. macOS uses uvx and dmgbuild 1.6.7 to place the signed app and Applications shortcut in a Finder window. Windows keeps the native NSIS controls. Linux uses the system package manager and ships AppStream metadata.
-
-As of 3.5.3 the installed ledger directory includes the Python runtime. Keep the executable and its dependencies together. The first desktop view reads saved quotes and exchange rates from SQLite. Market libraries load on demand. Set `LUMEN_TIMINGS=1` to log cumulative backend import, database and first snapshot timings to stderr. The package launch test separately measures native startup through the first Overview animation frame on a temporary profile.
-
-The desktop service uses a private pipe and stores `lumen.db` in the local application data directory for `app.lumen.local`. On upgrade, close older copies first. If lumen.db is absent, the desktop app checkpoints and checks networth-dev.db before switching filenames. If both exist, it uses lumen.db and leaves the older file untouched. Desktop and Docker have separate ledgers. No user database is included in the installer. The desktop workflow builds installers automatically when the major or minor version in `src/frontend/package.json` increases on `lumen-dev`. Patch updates skip packaging. For an explicitly requested patch build, run Desktop packages manually on `lumen-dev`. A passing package check still needs an interactive launch test on the target OS.
+[Build Lumen Lab](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/actions/workflows/lab.yml) provides development installers. Production [updates](UPDATES.md) require explicit approval from main. Mac installers are ad-hoc signed and unnotarized. Keep Gatekeeper enabled. If a download is blocked, build locally from a trusted checkout.
 
 ## Local data
 

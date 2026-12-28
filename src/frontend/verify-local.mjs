@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // Exercise the same newline-delimited protocol as the native shell. No live prices needed.
-export function verifyLedger(binary) {
-  const cwd = mkdtempSync(join(tmpdir(), 'Lumen test '))
+export function verifyLedger(binary, info) {
+  const root = mkdtempSync(join(tmpdir(), 'Lumen test '))
+  const cwd = join(root, info.identifier)
+  mkdirSync(cwd)
+  const legacy = join(cwd, 'networth-dev.db')
+  if (info.lab) writeFileSync(legacy, 'leave legacy alone')
   const path = '/api/dashboard'
   function request(...messages) {
     const input = messages.map(m => JSON.stringify(m)).join('\n') + '\n'
@@ -31,15 +35,19 @@ export function verifyLedger(binary) {
     const account = JSON.parse(created.body).key
     // Simulate an upgrade after the ledger has closed, then verify a second launch.
     const ledger = join(cwd, 'lumen.db')
-    const legacy = join(cwd, 'networth-dev.db')
-    assert.ok(existsSync(ledger) && !existsSync(legacy))
-    renameSync(ledger, legacy)
+    assert.ok(existsSync(ledger))
+    if (!info.lab) {
+      assert.ok(!existsSync(legacy))
+      renameSync(ledger, legacy)
+    }
     const [saved] = request({path, payload: {
       op: 'save_task', draft: {title: 'Review ' + name, date: '2027-01-31',
         repeat: 'Monthly', action: 'Review balance', account}
     }})
     assert.equal(saved.status, 200)
-    assert.ok(existsSync(ledger) && !existsSync(legacy))
+    assert.ok(existsSync(ledger))
+    if (info.lab) assert.equal(readFileSync(legacy, 'utf8'), 'leave legacy alone')
+    else assert.ok(!existsSync(legacy))
     const [reopened, policy] = request({ path }, {path: '/desktop/automatic', payload: {action:'status'}})
     assert.equal(policy.status, 200)
     assert.equal(JSON.parse(policy.body).enabled, false)
@@ -71,6 +79,6 @@ export function verifyLedger(binary) {
     console.log('Verified v2 backup and preview in the bundled ledger.')
     console.log('Verified local ledger startup, private pipe, writes, restart and clean exit.')
   } finally {
-    rmSync(cwd, { recursive: true, force: true, maxRetries: 3 })
+    rmSync(root, { recursive: true, force: true, maxRetries: 3 })
   }
 }

@@ -2,9 +2,12 @@
 
 import logging
 import math
+import sys
 import time
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from functools import cache
+from pathlib import Path
 from typing import Literal, Protocol
 
 from app.models.ledger import LedgerItemType as Kind
@@ -38,6 +41,15 @@ class MarketProvider(Protocol):
     ) -> list[Quote]: ...
 
 
+@cache
+def _configure_cache():
+    # Keep the provider's own cookies, timezone and symbol caches local to Lab.
+    if getattr(sys, "_lumen_identity", (None, False))[1]:
+        import yfinance as yf
+
+        yf.set_tz_cache_location(str(Path.cwd() / "quotes"))
+
+
 class YahooLocal:
     """Map provider symbols, time zones and price conventions only at the edge."""
 
@@ -47,6 +59,7 @@ class YahooLocal:
         import pandas as pd
         import yfinance as yf
 
+        _configure_cache()
         crypto = kind == Kind.CRYPTO
         names = {s.upper() + ("-USD" if crypto else ""): s for s in symbols}
         window = (

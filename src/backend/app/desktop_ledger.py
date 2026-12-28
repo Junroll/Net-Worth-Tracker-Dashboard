@@ -2,8 +2,38 @@
 
 import os
 import sqlite3
+import sys
+import tempfile
 from contextlib import closing
 from pathlib import Path
+
+
+def prepare(directory: Path) -> tuple[str, bool]:
+    # Embedded in the executable by the PyInstaller runtime hook, never from the environment.
+    identity = getattr(sys, "_lumen_identity", None)
+    if identity is None:
+        raise RuntimeError("Start the packaged ledger from Lumen.")
+    identifier, lab = identity
+    if directory.name != identifier:
+        raise RuntimeError("Ledger and desktop profile do not match.")
+    if not lab:
+        migrate(directory)
+        return identity
+    if directory.resolve().name != identifier or directory.is_symlink() or directory.is_junction():
+        raise RuntimeError("Invalid Lab directory.")
+    for name in ("lumen.db", "lumen.db-wal", "lumen.db-shm", "lumen.db-journal",
+                 "automatic.json", ".lumen-recovery", "temp", "quotes", "WebView"):
+        path = directory / name
+        if path.is_symlink() or path.is_junction() or (path.is_file() and path.stat().st_nlink > 1):
+            raise RuntimeError("Lab requires private files.")
+    if not (directory / "lumen.db").exists() and any(
+        (directory / ("lumen.db" + ext)).exists() for ext in ("-wal", "-shm", "-journal")
+    ):
+        raise RuntimeError("Incomplete Lab database. Preserve it for recovery.")
+    scratch = directory / "temp"
+    scratch.mkdir(exist_ok=True, mode=0o700)
+    tempfile.tempdir = str(scratch)
+    return identity
 
 
 def migrate(directory: Path) -> None:

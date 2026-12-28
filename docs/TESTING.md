@@ -19,9 +19,13 @@ Use an isolated empty database. Open each primary page, then open Constellations
 
 Verify a fractional purchase funded from checking. Check that cash decreases by the rounded trade cost, both histories show the same date and reversing either entry restores both balances. Repeat with external funding and verify cash stays unchanged.
 
+## Workflow checks
+
+Run `python3 .github/test_desktop.py` and `actionlint .github/workflows/*.yml` from the root, then `npm run desktop:check` from the frontend. CI runs the regressions, TypeScript, Vite and native tests on pushes and pull requests to main and lumen-dev. Installer jobs repeat platform tests and exercise the frozen service. Use the Lab marker or dispatch for end-to-end tests. Never dispatch Publish Lumen as a smoke test.
+
 ## Desktop packaging
 
-Run `npm run desktop:build` from `src/frontend` on the target OS. The binary checks send newline-delimited dashboard requests through the same pipes as the Rust shell. They verify an empty ledger, a Unicode savings account, the opening deposit, route restrictions, shutdown and restart in a temporary directory. No portfolio symbols or credentials are needed.
+Run `npm run desktop:build` on lumen-dev or `npm run desktop:build -- production` on main from `src/frontend` on the target OS. The binary checks send newline-delimited dashboard requests through the same pipes as the Rust shell. They verify an empty ledger, a Unicode savings account, the opening deposit, route restrictions, shutdown and restart in a temporary directory. No portfolio symbols or credentials are needed.
 
 CI sets `LUMEN_VERIFY_DESKTOP=1` to start the packaged shell with a temporary application directory. The test requires a database file and an explicit exit code after the webview receives dashboard data and renders the navigation and overview. On Linux, run the launch test under a display or Xvfb. On macOS, the build verifies the DMG, mounts it read-only, copies the application out, detaches the image and checks both the bundled service and the complete signature. The macOS package script preserves the PyInstaller service signature and signs the outer app separately. It compares the extracted service byte for byte against the tested binary, checks signing flags and launches the app without developer Python environment variables. This check cannot simulate Gatekeeper policy on a quarantined download.
 
@@ -32,3 +36,10 @@ For an interactive check, launch the packaged application with Docker stopped in
 ## Desktop ledger migration in 3.5.5
 
 - Check the packaged ledger upgrade from `networth-dev.db` to `lumen.db`. Verify a clean install, an upgrade with existing balances and uncheckpointed SQLite writes, and a second launch. Preserve existing data if both filenames exist. The installer smoke test checks the new path.
+
+## Phase 0A acceptance
+
+- Use [the edition guide](DEVELOPMENT.md). Check Lab branding in the menu, window title, About, Dock, icon, Start menu and Linux launcher. Confirm the build SHA. Inspect package versions and check a second build upgrades the first.
+- Automated coverage checks both native configurations, the absence of Lab updater calls in the web bundle, installer identity, profile mismatches, legacy files, rotation with a shared destination, credential namespaces, portable restores and the permanent production feed. CI runs `cargo test` for both editions. Packaging inspects the extracted payload and launches it twice.
+- On clean hardware, install both editions side by side, use different preferences, run both together, create a synthetic entry in each, restart and verify isolation. Check protected rotation with a real vault and password-protected manual restore in Lab. Inspect network activity at launch and the 24-hour boundary. Only production should request latest.json. Replace Lab, verify retention, uninstall it and verify production is intact.
+- CI does not exercise installer dialogs, quarantine policy, uninstallers, the real vault or live publication. Use disposable profiles. Never put a real ledger in a test fixture.

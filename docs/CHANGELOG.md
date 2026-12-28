@@ -13,6 +13,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+- Lumen Lab with teal artwork, isolated installation, storage, credentials and backup rotation, build provenance and manual development installers.
+
+### Changed
+- Separated CI, development installers and manually confirmed production publication. Release checks now validate the source, versions, installer identities, exact assets and updater signatures.
+
 ## [3.11.1] - 2026-12-27
 
 ### Changed

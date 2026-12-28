@@ -17,7 +17,6 @@ from pathlib import Path
 from app.services import archive, maintenance
 
 CHUNK = 512 * 1024
-SERVICE = "app.lumen.local.backups"
 manager = None
 
 
@@ -91,7 +90,9 @@ def publish(source, target, password):
 
 
 class Automatic:
-    def __init__(self, engine):
+    def __init__(self, engine, *, identifier="app.lumen.local", lab=False):
+        self.service = identifier + ".backups"
+        self.prefix = "Lumen-Lab-auto-" if lab else "Lumen-auto-"
         self.engine = engine
         self.path = Path(engine.url.database).resolve().with_name("automatic.json")
         self.lock = threading.RLock()
@@ -114,10 +115,18 @@ class Automatic:
             error="",
             fingerprint="",
         )
+        if lab:
+            self.state["owner"] = identifier
         if self.path.exists():
             try:
-                self.state.update(json.loads(self.path.read_text(encoding="utf8")))
-            except (OSError, ValueError):
+                policy = json.loads(self.path.read_text(encoding="utf8"))
+                if lab and (policy.get("owner") != identifier or any(
+                    not item["name"].startswith(self.prefix)
+                    or Path(item["name"]).name != item["name"] for item in policy.get("history", [])
+                )):
+                    raise ValueError("Foreign backup policy")
+                self.state.update(policy)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 self.state.update(
                     enabled=False, error="Backup settings unreadable. Check Settings."
                 )
@@ -189,8 +198,8 @@ class Automatic:
                 secret = secrets.token_hex(16)
                 try:
                     store = vault()
-                    store.set_password(SERVICE, secret, password)
-                    if store.get_password(SERVICE, secret) != password:
+                    store.set_password(self.service, secret, password)
+                    if store.get_password(self.service, secret) != password:
                         raise ValueError()
                 except Exception:
                     raise ValueError("Unlock your system credential store and try again.") from None
@@ -210,7 +219,7 @@ class Automatic:
         )
         if s["secret"] and secret != s["secret"]:
             try:
-                vault().delete_password(SERVICE, s["secret"])
+                vault().delete_password(self.service, s["secret"])
             except Exception:
                 self.commit(error="Remove the previous Lumen backup credential in system settings.")
 
@@ -311,12 +320,12 @@ class Automatic:
             archive.stage(source, Path(tmp) / "verify.db", lambda *_: None, lambda: False)
             password = None
             if s["secret"]:
-                password = vault().get_password(SERVICE, s["secret"])
+                password = vault().get_password(self.service, s["secret"])
                 if not password:
                     raise ValueError("Cannot unlock credential")
             stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
             uid = secrets.token_hex(12)
-            target = folder / f"Lumen-auto-{stamp}-{uid}.lumen"
+            target = folder / f"{self.prefix}{stamp}-{uid}.lumen"
             checksum = publish(source, target, password)
             entry = dict(
                 name=target.name,

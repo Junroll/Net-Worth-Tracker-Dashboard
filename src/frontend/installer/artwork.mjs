@@ -3,7 +3,9 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { Resvg } from '@resvg/resvg-js'
 import woff from 'wawoff2'
 
-const out = 'src-tauri/gen/installer'
+import { edition } from '../desktop-variant.mjs'
+const info = edition(process.env.LUMEN_EDITION)
+const out = 'src-tauri/' + info.artwork
 mkdirSync(out, {recursive:true})
 const fontFiles = []
 for (const name of ['news','inter']) {
@@ -11,11 +13,11 @@ for (const name of ['news','inter']) {
   writeFileSync(file, await woff.decompress(readFileSync('public/lumen/' + name + '.woff2')))
   fontFiles.push(file)
 }
-const mark = readFileSync('src-tauri/lumen.svg','utf8')
+const mark = info.icon(readFileSync('src-tauri/lumen.svg','utf8'))
   .replace(/<svg [^>]*>/, '<g fill="none">').replace('</svg>', '</g>')
 const logo = (x,y,s) => `<g transform="translate(${x} ${y}) scale(${s/56}) translate(-16 -24)">${mark}</g>`
 const title = (x,y,size,fill='#faf9ff') =>
-  `<text x="${x}" y="${y}" text-anchor="middle" font-family="Newsreader 16pt" font-size="${size}" letter-spacing="-1.2" fill="${fill}">Lumen</text>`
+  `<text x="${x}" y="${y}" text-anchor="middle" font-family="Newsreader 16pt" font-size="${info.lab ? size*.72 : size}" letter-spacing="-1.2" fill="${fill}">${info.productName}</text>`
 function backdrop(w,h) {
   const lines = Array.from({length:30},(_,i) => {
     const t=i/29
@@ -29,6 +31,8 @@ function backdrop(w,h) {
   </defs><rect width="100%" height="100%" fill="url(#glow)"/>${lines}`
 }
 function render(w,h,body,zoom=1) {
+  if (info.lab) body = body.replace('#372861','#10464c').replace('#1d1932','#112b34')
+    .replace('#538bfc','#0fc2d3').replace('#c3a1ff','#83ffe1').replace('#975bff','#00a5c8').replace('#c3b4ff','#65e4db')
   return new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`,
     {font:{fontFiles,loadSystemFonts:false},fitTo:{mode:'zoom',value:zoom}}).render()
 }
@@ -52,7 +56,7 @@ function bitmap(name,image) {
 }
 
 const dmg = backdrop(660,420) + title(330,83,48) + `
-  <text x="330" y="119" text-anchor="middle" font-family="Inter" font-size="16" fill="#d6d3e8">Drag Lumen to Applications to install.</text>
+  <text x="330" y="119" text-anchor="middle" font-family="Inter" font-size="16" fill="#d6d3e8">Drag ${info.productName} to Applications to install.</text>
   <path d="M290 215h80m-14 -14 14 14-14 14" stroke="#c3b4ff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`
 for(const zoom of [1,2])
   writeFileSync(out+'/install'+(zoom===2?'@2x':'')+'.png',render(660,420,dmg,zoom).asPng())
