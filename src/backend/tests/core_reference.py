@@ -51,9 +51,9 @@ def python_projection(path):
         }
 
 
-def rust_projection(path):
+def rust_target(*args):
     result = subprocess.run(
-        ["cargo", "test", "--locked", "--test", "projection", "--", "--snapshot", str(path)],
+        ["cargo", "test", "--locked", "--test", "projection", "--", *args],
         cwd=CORE,
         stdout=subprocess.PIPE,
         check=True,
@@ -62,20 +62,25 @@ def rust_projection(path):
     return json.loads(result.stdout)
 
 
-def compare(folder):
+def compare(folder, *, malformed=False):
     original = folder / "lumen.db"
     assert list(folder.iterdir()) == [original]
     copy = folder / "rust.db"
     shutil.copyfile(original, copy)
     before = original.read_bytes()
-    expected = python_projection(original)
-    actual = rust_projection(copy)
-    assert_json(actual, expected)
-    assert_json(rust_projection(copy), actual)
+    if malformed:
+        # Python's startup validator already rejected this exact snapshot in the child.
+        assert_json(rust_target("--error-kind", copy), "Malformed")
+    else:
+        expected = python_projection(original)
+        actual = rust_target("--snapshot", copy)
+        assert_json(actual, expected)
+        assert_json(rust_target("--snapshot", copy), actual)
     assert set(folder.iterdir()) == {original, copy}
     assert before == original.read_bytes() == copy.read_bytes()
     assert int.from_bytes(before[60:64], "big") == 1
-    return actual, expected
+    if not malformed:
+        return actual, expected
 
 
 def fields(rows, *keys):
@@ -177,6 +182,31 @@ def controls(actual, expected):
     assert_json(equivalent, expected)
 
 
+def compatibility(root):
+    prices = replay(root / "prices", "signed_zero")
+    assert prices.returncode == 0, prices.stderr
+    expected = ["-0.00", "-0", "-0E-12"]
+    assert_json(json.loads(prices.stdout), expected)
+    for name, values in (("single", expected[:1]), ("zeros", expected)):
+        model, _ = compare(root / "prices" / name)
+        assert_json([tx["price"] for tx in model["transactions"]], values)
+
+    kinds = replay(root / "kinds", "categories")
+    assert kinds.returncode == 0, kinds.stderr
+    names = json.loads(kinds.stdout)
+    # Category membership is unordered. Never reorder the ledger projection.
+    assert_json(sorted(rust_target("--categories")), sorted(names))
+    control, _ = compare(root / "kinds" / "vehicle")
+    assert_json([h["category"] for h in control["holdings"]], ["VEHICLE"])
+    assert_json(control["transactions"], [])
+    for name in ("unknown", "empty"):
+        compare(root / "kinds" / name, malformed=True)
+    model, _ = compare(root / "kinds" / "categories")
+    assert_json([h["category"] for h in model["holdings"]], ["VEHICLE", *names])
+    assert_json(model["transactions"], [])
+    print(f"Matched signed zeros, {len(names)} stored categories and two invalid categories.")
+
+
 def run(folder):
     child = replay(folder, "core")
     assert child.returncode == 0, child.stderr
@@ -202,6 +232,7 @@ if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("The comparison requires assertions")
     with tempfile.TemporaryDirectory() as root:
+        compatibility(Path(root))
         first, ids = run(Path(root) / "first")
         second, other = run(Path(root) / "second")
         assert ids.isdisjoint(other)

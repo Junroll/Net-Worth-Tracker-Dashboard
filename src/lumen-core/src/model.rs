@@ -27,6 +27,24 @@ pub struct Holding {
     pub is_liability: bool,
 }
 
+impl Holding {
+    /// Stored schema-1 names. The comparison drill checks these against LedgerItemType.
+    pub const CATEGORIES: &'static [&'static str] = &[
+        "CASH_CHECKING",
+        "CASH_SAVINGS",
+        "REAL_ESTATE",
+        "VEHICLE",
+        "EQUITY",
+        "CRYPTO",
+        "CUSTOM_ASSET",
+        "MORTGAGE",
+        "CREDIT_CARD",
+        "AUTO_LOAN",
+        "STUDENT_LOAN",
+        "CUSTOM_LIABILITY",
+    ];
+}
+
 #[derive(Debug, Eq, PartialEq)]
 pub struct Transaction {
     pub id: i64,
@@ -73,6 +91,7 @@ impl Ledger {
         }
         let mut items = HashMap::new();
         for h in &self.holdings {
+            require(Holding::CATEGORIES.contains(&h.category.as_str()))?;
             require(h.id > 0 && h.user_id == 1 && live.remove(&("holdings", h.id)))?;
             *children
                 .get_mut(&h.account_id)
@@ -87,12 +106,12 @@ impl Ledger {
         for t in &self.transactions {
             require(t.id > 0 && live.remove(&("transactions", t.id)))?;
             let item = items.get(&t.ledger_item_id).ok_or(ErrorKind::Malformed)?;
-            require(matches!(
-                (item.category.as_str(), t.trade_type.as_str()),
-                ("EQUITY" | "CRYPTO", "BUY" | "SELL")
-                    | ("CASH_CHECKING" | "CASH_SAVINGS", "DEPOSIT" | "WITHDRAW")
-            ))?;
-            require(decimal_text(&t.shares, false) && decimal_text(&t.price, true))?;
+            let market = match (item.category.as_str(), t.trade_type.as_str()) {
+                ("EQUITY" | "CRYPTO", "BUY" | "SELL") => true,
+                ("CASH_CHECKING" | "CASH_SAVINGS", "DEPOSIT" | "WITHDRAW") => false,
+                _ => return Err(ErrorKind::Malformed.into()),
+            };
+            require(decimal_text(&t.shares, false) && decimal_text(&t.price, market))?;
             if let Some(link) = t.link_id.as_deref() {
                 require(!link.is_empty() && !item.is_liability)?;
                 pairs.entry(link).or_default().push(t);
@@ -120,15 +139,23 @@ impl Ledger {
 // No rounding, arithmetic, exponent expansion or binary conversion.
 fn decimal_text(text: &str, allow_zero: bool) -> bool {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    let mut mantissa = text;
-    if let Some((base, exponent)) = text.split_once('E') {
+    let unsigned = text.strip_prefix('-').unwrap_or(text);
+    let mut mantissa = unsigned;
+    if let Some((base, exponent)) = unsigned.split_once('E') {
         if !digits(exponent.strip_prefix(['+', '-']).unwrap_or(exponent)) {
             return false;
         }
         mantissa = base;
     }
     let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, "0"));
-    digits(whole)
-        && digits(fraction)
-        && (allow_zero || mantissa.bytes().any(|b| matches!(b, b'1'..=b'9')))
+    if !digits(whole) || !digits(fraction) {
+        return false;
+    }
+    // Decimal keeps the sign of zero. Exponent digits never make a zero
+    // mantissa nonzero, and a tiny nonzero mantissa never underflows here.
+    if mantissa.bytes().any(|b| matches!(b, b'1'..=b'9')) {
+        !text.starts_with('-')
+    } else {
+        allow_zero
+    }
 }

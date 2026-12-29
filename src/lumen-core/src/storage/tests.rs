@@ -268,3 +268,122 @@ fn corrupt_page_after_valid_header() {
     fs::write(&path, data).unwrap();
     refused(&path, Malformed);
 }
+
+#[test]
+fn signed_zero_market_prices_preserve_their_spelling() {
+    let (_dir, path) = populated();
+    for category in ["EQUITY", "CRYPTO"] {
+        for price in ["-0", "-0.00", "-0E-12", "-0E+8", "0.000", "1E-9999"] {
+            let db = Connection::open(&path).unwrap();
+            db.execute("UPDATE holdings SET category=? WHERE id=1", [category])
+                .unwrap();
+            db.execute("UPDATE transactions SET price=? WHERE id=10", [price])
+                .unwrap();
+            drop(db);
+            unchanged(&path, || {
+                let ledger = read_snapshot(&path).unwrap();
+                assert_eq!(ledger.transactions[2].price, price);
+            });
+        }
+    }
+}
+
+#[test]
+fn signed_zero_exception_is_limited_to_market_prices() {
+    rejects_damage(&[
+        "UPDATE transactions SET price='-0.00' WHERE id=11",
+        "UPDATE transactions SET price='0' WHERE id=11",
+        "UPDATE transactions SET shares='0' WHERE id=2",
+        "UPDATE transactions SET shares='0E+12' WHERE id=2",
+        "UPDATE transactions SET shares='-0.00' WHERE id=2",
+        "UPDATE transactions SET shares='-0E-12' WHERE id=2",
+        "UPDATE transactions SET shares='-1' WHERE id=2",
+        "UPDATE transactions SET price='-0.01' WHERE id=2",
+        "UPDATE transactions SET price='-1E-9999' WHERE id=2",
+        "UPDATE transactions SET price='-0.0001E-9999' WHERE id=2",
+    ]);
+}
+
+#[test]
+fn signed_zero_still_requires_valid_decimal_syntax() {
+    let (_dir, path) = populated();
+    for price in [
+        "-NaN",
+        "-Infinity",
+        "--0",
+        "-.0",
+        "-0.",
+        "-0..0",
+        "-0E",
+        "-0E-",
+        "-0E++2",
+        "-0E1E2",
+        "-0e1",
+        "-0 0",
+        "-0E1.0",
+        "-0x0",
+        "-0\0",
+    ] {
+        Connection::open(&path)
+            .unwrap()
+            .execute("UPDATE transactions SET price=? WHERE id=2", [price])
+            .unwrap();
+        refused(&path, Malformed);
+    }
+}
+
+#[test]
+fn standalone_holding_category_is_checked_without_postings() {
+    let (_dir, path) = fixture();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "
+        INSERT INTO users(id) VALUES(1);
+        INSERT INTO accounts(id,user_id,name,portfolio) VALUES(1,1,'Synthetic',0);
+        INSERT INTO holdings(id,account_id,user_id,category,value,current_price,is_liability)
+        VALUES(1,1,1,'VEHICLE',0,0,0);",
+        )
+        .unwrap();
+    unchanged(&path, || {
+        let ledger = read_snapshot(&path).unwrap();
+        assert!(ledger.transactions.is_empty());
+        assert_eq!(ledger.holdings[0].category, "VEHICLE");
+    });
+    for invalid in ["BOGUS", "", "vehicle", "VEHICLE "] {
+        Connection::open(&path)
+            .unwrap()
+            .execute("UPDATE holdings SET category=? WHERE id=1", [invalid])
+            .unwrap();
+        refused(&path, Malformed);
+    }
+}
+
+#[test]
+fn all_stored_categories_are_readable_without_postings() {
+    let (_dir, path) = fixture();
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(
+        "INSERT INTO users(id) VALUES(1);
+        INSERT INTO accounts(id,user_id,name,portfolio) VALUES(1,1,'Synthetic',1);",
+    )
+    .unwrap();
+    for category in Holding::CATEGORIES {
+        db.execute(
+            "INSERT INTO holdings(account_id,user_id,category,value,current_price,is_liability)
+                    VALUES(1,1,?,0,0,0)",
+            [category],
+        )
+        .unwrap();
+    }
+    drop(db);
+    unchanged(&path, || {
+        let ledger = read_snapshot(&path).unwrap();
+        let categories: Vec<_> = ledger
+            .holdings
+            .iter()
+            .map(|h| h.category.as_str())
+            .collect();
+        assert_eq!(categories, Holding::CATEGORIES);
+    });
+}

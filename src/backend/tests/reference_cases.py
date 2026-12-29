@@ -189,6 +189,107 @@ def capture(name):
     shutil.copyfile(source, folder / source.name)
 
 
+def checked_reopen(*, invalid_category=False):
+    """Run real startup without altering the fixture."""
+    engine.dispose()
+    path = Path("lumen.db")
+    before = path.read_bytes()
+    entries = set(path.parent.iterdir())
+    if invalid_category:
+        from app.migrations.validation import validate
+
+        with closing(engine.raw_connection()) as conn:
+            with pytest.raises(ValueError, match="is not a valid LedgerItemType"):
+                validate(conn.driver_connection)
+        with pytest.raises(storage.StartupError):
+            restart()
+    else:
+        restart()
+    assert path.read_bytes() == before and set(path.parent.iterdir()) == entries
+
+
+def seed_holding(category, *, portfolio=False):
+    from app.models.ledger import LedgerItem
+
+    with Session(engine) as db:
+        db.connection().exec_driver_sql("INSERT INTO users(id) VALUES(1)")
+        db.connection().exec_driver_sql(
+            "INSERT INTO accounts(id,user_id,name,portfolio) VALUES(1,1,'Synthetic',?)",
+            (portfolio,),
+        )
+        db.add(
+            LedgerItem(
+                id=1,
+                account_id=1,
+                user_id=1,
+                category=category,
+                attributes={"ticker": "TEST"} if portfolio else {},
+            )
+        )
+        db.commit()
+    assert not rows("SELECT id FROM transactions")
+
+
+def signed_zero():
+    from app.models.ledger import LedgerItemType
+
+    seed_holding(LedgerItemType.EQUITY, portfolio=True)
+    prices = []
+    for raw in ("-0.00", "-0", "-0.000000000000"):
+        request(
+            "/api/transactions/",
+            dict(ledger_item_id=1, trade_type="BUY", shares="0.5", price=raw, date="2026-01-01"),
+            201,
+        )
+        prices.append(str(Decimal(raw)))
+        assert rows("SELECT price FROM transactions ORDER BY id") == [[p] for p in prices]
+        checked_reopen()
+        if len(prices) == 1:
+            capture("single")
+    capture("zeros")
+    print(json.dumps(prices))
+
+
+def categories():
+    from app.models.ledger import LedgerItem, LedgerItemType
+
+    seed_holding(LedgerItemType.VEHICLE)
+    checked_reopen()
+    capture("vehicle")
+    for bad, folder in (("BOGUS", "unknown"), ("", "empty")):
+        with engine.begin() as db:
+            db.exec_driver_sql("UPDATE holdings SET category=? WHERE id=1", (bad,))
+        checked_reopen(invalid_category=True)
+        capture(folder)
+
+    # SQLAlchemy Enum stores member names. Exercise the binding and startup parser.
+    names = [kind.name for kind in LedgerItemType]
+    assert names == [kind.value for kind in LedgerItemType]
+    assert names == LedgerItem.__table__.c.category.type.enums
+    debts = {"MORTGAGE", "CREDIT_CARD", "AUTO_LOAN", "STUDENT_LOAN", "CUSTOM_LIABILITY"}
+    with Session(engine) as db:
+        db.connection().exec_driver_sql("UPDATE holdings SET category='VEHICLE' WHERE id=1")
+        for key, kind in enumerate(LedgerItemType, 2):
+            db.connection().exec_driver_sql(
+                "INSERT INTO accounts(id,user_id,name,portfolio) VALUES(?,1,'Synthetic',0)",
+                (key,),
+            )
+            db.add(
+                LedgerItem(
+                    id=key,
+                    account_id=key,
+                    user_id=1,
+                    category=kind,
+                    is_liability=int(kind.name in debts),
+                )
+            )
+        db.commit()
+    assert rows("SELECT category FROM holdings WHERE id>1 ORDER BY id") == [[n] for n in names]
+    checked_reopen()
+    capture("categories")
+    print(json.dumps(names))
+
+
 async def supported(*, checkpoints=False):
     initial = request()
     assert await dispatch(BASE + "?since_quotes=" + initial["quoteVersion"]) == (204, "")
@@ -544,6 +645,8 @@ def stale_settings():
 
 
 probes = {
+    "signed_zero": signed_zero,
+    "categories": categories,
     "core": lambda: asyncio.run(supported(checkpoints=True)),
     "supported": lambda: asyncio.run(supported()),
     "bad_import": lambda: asyncio.run(corrupt_rate("import_only")),
