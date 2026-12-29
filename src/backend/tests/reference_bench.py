@@ -16,6 +16,7 @@ from threading import Timer
 from unittest.mock import Mock
 
 from reference_env import Clock, command, isolated, prepare
+from reference_json import assert_json
 
 BASE = "/api/dashboard"
 
@@ -146,16 +147,22 @@ def sample(root, mode, lab, days=1000, symbols=10, currency="CAD"):
         try:
             first = exchange(startupCurrency=currency)
             stats["spawnToDashboard"] = elapsed(start)
-            assert first["quotes"] == {"S0": 12}
-            assert first["historyCache"]["totals"]["2026-01-30"] == [524, 524, 0]
-            assert not exchange("/desktop/automatic", payload=dict(action="status"))["enabled"]
+            assert_json(first["quotes"], {"S0": 12}, "$.quotes")
+            assert_json(
+                first["historyCache"]["totals"]["2026-01-30"],
+                [524, 524, 0],
+                '$.historyCache.totals["2026-01-30"]',
+            )
+            policy = exchange("/desktop/automatic", payload=dict(action="status"))
+            assert_json(policy["enabled"], False, "$.enabled")
             assert "detail" in exchange("/desktop/automatic", 400, payload=dict(action="folder"))
             assert "detail" in exchange(BASE + "/download", 400, payload=dict(file="!"))
             if mode == "delayed":
                 wait_for(folder / "waiting")
                 before = time.perf_counter()
-                assert exchange() == first
+                cached = exchange()
                 stats["whileBlocked"] = elapsed(before)
+                assert_json(cached, first)
                 assert not (folder / "done").exists()
                 (folder / "release").touch()
             wait_for(folder / "done")
@@ -165,15 +172,16 @@ def sample(root, mode, lab, days=1000, symbols=10, currency="CAD"):
                 before = time.perf_counter()
                 current = exchange()
                 reads.append(elapsed(before))
-                assert current["quotes"] == first["quotes"]
+                assert_json(current["quotes"], first["quotes"], "$.quotes")
                 assert len(current["events"]) == 2 + i
                 before = time.perf_counter()
-                assert exchange(
+                saved = exchange(
                     payload=dict(
                         op="transaction", key="i1", type="Deposit", amount=1, day="2026-01-31"
                     )
-                ) == {"key": "i1"}
+                )
                 saves.append(elapsed(before))
+                assert_json(saved, {"key": "i1"})
             stats.update(read=median(reads), save=median(saves))
             proc = Path(f"/proc/{child.pid}/status")
             if proc.exists():

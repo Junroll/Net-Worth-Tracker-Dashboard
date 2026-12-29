@@ -4,6 +4,7 @@ import json
 
 import pytest
 from reference_env import replay
+from reference_json import assert_json
 
 
 def test_independent_ledgers(tmp_path):
@@ -14,7 +15,17 @@ def test_independent_ledgers(tmp_path):
         results.append(json.loads(child.stdout))
     first, second = results
     assert set(first.pop("identities")).isdisjoint(second.pop("identities"))
-    assert first == second
+    assert_json(second, first)
+
+
+@pytest.mark.parametrize(("probe", "step"), [("bad_import", 3), ("bad_cache", 4)])
+def test_replay_rejects_numeric_ok(tmp_path, probe, step):
+    child = replay(tmp_path, probe)
+    assert child.returncode == 1, child.stderr
+    assert child.stderr.splitlines()[-1] == (
+        f"AssertionError: step {step} /api/dashboard/rates $.ok: "
+        "expected boolean true, actual number 1"
+    ), child.stderr
 
 
 @pytest.mark.parametrize(

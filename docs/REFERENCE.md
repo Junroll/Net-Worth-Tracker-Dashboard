@@ -17,6 +17,14 @@ Scope is Python-backed 3.11.1 on lumen-dev at 9714ff5, with schema 1 and v2 arch
 
 **Independent arithmetic.** Opening USD 500 plus CAD 10 at CAD 2 per USD gives 505. USD 25 sent for CAD 50 gives native balances 475 and 60. Reversal restores 500 and 10. The backdated deposit adds 1 unallocated and 6 for Trip, bringing USD worth to 512 before the trade. A 10 withdrawal from Trip fails even though the bank has funds. A half share at 20.01 costs 10.005 before half-up settlement of 10.01. At a 24 close the position is 12, giving 512 − 10.01 + 12 = 513.99 on both remaining completed days. January 31 pay adds 50 once, leaving 546.99 checking and a February 28 successor. Use [ledger-replay.json](../tests/ledger-replay.json) for the shared partial sale, realization, closing and reopening calculations.
 
+## JSON comparison rules
+
+The [test-only comparison](../src/backend/tests/reference_json.py) walks decoded JSON recursively. Check the JSON type before equality at every path. Booleans are distinct from numbers in both directions. Compare finite numbers exactly at decoded precision, so `2` equals `2.0`. Keep integers intact even beyond binary64 precision. Reject NaN and infinities. Objects require the same keys in any order. Arrays require the same order and length. A missing key, `null`, `""` and `"null"` are four distinct cases. Errors identify the path and both observed and expected types and values.
+
+Use these rules for full response bodies, selected event and financial fields, planner state, restored preferences, pipe reads, restart snapshots and independent replays. Projections check only the named fields. HTTP status, strict envelope types, decimal arithmetic, SQLite rows and identity checks remain separate. This comparison operates after decoding and cannot recover precision already lost while parsing a fractional token.
+
+At [f45fffc](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/f45fffccc4fe988f88eda5ea52a0c486b2e572b9), replacing `ok: true` with `ok: 1` after dispatch passed for either rates response and both together. [Replay tests](../src/backend/tests/test_reference.py) now require the precise `$.ok` mismatch at step 3 (import) and step 4 (cached read) independently. [Focused cases](../src/backend/tests/test_reference_json.py) cover nested scalar swaps, missing values, array changes, non-finite numbers, large integers, object order and numeric equivalence. The one-cent replay control must fail at the intended daily total. Run from src/backend with `uv run --locked python -m pytest -W error tests/test_reference_json.py tests/test_reference.py`.
+
 ## Coverage and limits
 
 | Responsibility | Executable evidence | Still open |

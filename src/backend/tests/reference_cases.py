@@ -12,6 +12,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from reference_env import FIXTURE, prepare
+from reference_json import assert_json
 from sqlalchemy.orm import Session
 
 if __name__ != "__main__":
@@ -75,6 +76,11 @@ async def dispatch(path=BASE, **fields):
         return result["status"], result["body"]
 
 
+def assert_fields(record, expected, path):
+    """Compare selected fields while preserving the distinction between absent and null."""
+    assert_json({k: record[k] for k in expected if k in record}, expected, path)
+
+
 def transfer():
     assert rows("SELECT value FROM holdings ORDER BY id") == [
         [v] for v in case["transfer"]["balances"]
@@ -86,8 +92,11 @@ def transfer():
     pair = rows("SELECT link_id FROM transactions WHERE id>=3")
     assert len(pair) == 2 and pair[0] == pair[1] and pair[0][0]
     event = request()["events"][-1]
-    assert (event["id"], event["other"], event["received"]) == (0, 1, 50)
-    assert event["parts"] == [[0, -2500]] and event["otherParts"] == [[0, 5000]]
+    assert_fields(
+        event,
+        dict(id=0, other=1, received=50, parts=[[0, -2500]], otherParts=[[0, 5000]]),
+        "$.events[2]",
+    )
     assert [r[3] for r in tracking() if r[1] == "transactions" and r[2] >= 3] == [2, 2]
     entity, key, ack = case["afterTransfer"]["acknowledge"]
     with engine.begin() as db:
@@ -100,13 +109,15 @@ def transfer():
 
 def assert_result(data, retired):
     assert set(data) == set(case["dashboardKeys"]) and data["today"] == case["day"]
-    assert [a["key"] for a in data["accounts"]] == case["accounts"]
-    assert [[e[k] for k in ("key", "id", "type", "amount")] for e in data["events"]] == case[
-        "events"
-    ]
+    assert_json([a["key"] for a in data["accounts"]], case["accounts"], "$.accounts")
+    columns = ("key", "id", "type", "amount")
+    assert len(data["events"]) == len(case["events"])
+    for index, (event, values) in enumerate(zip(data["events"], case["events"], strict=True)):
+        assert_fields(event, dict(zip(columns, values, strict=True)), f"$.events[{index}]")
     trade, split, pay = data["events"][-3:]
-    assert (trade["other"], trade["units"], trade["price"]) == (1, 0.5, 20.01)
-    assert "other" not in split and split["parts"] == [[0, 100], [1, 600]]
+    assert_fields(trade, dict(other=1, units=0.5, price=20.01), "$.events[2]")
+    assert "other" not in split
+    assert_fields(split, dict(parts=[[0, 100], [1, 600]]), "$.events[3]")
     assert (
         rows("SELECT id,ledger_item_id,trade_type,shares FROM transactions ORDER BY date,id")
         == case["orderedRows"]
@@ -122,17 +133,15 @@ def assert_result(data, retired):
     [task] = data["tasks"]
     [orbit] = data["orbits"]
     [goal] = data["goals"]
-    assert task["account"] == orbit["account"] == "i1"
-    assert task["repeat"] == "Monthly" and task["revision"] == 1
-    assert orbit["date"] == "2026-02-28" and orbit["id"] == pay["orbitId"]
-    assert data["planner"] == {
-        **next(s[1] for s in case["steps"] if s[0] == "/planner"),
-        "revision": 1,
-    }
+    assert_fields(task, dict(account="i1", repeat="Monthly", revision=1), "$.tasks[0]")
+    assert_fields(orbit, dict(account="i1", date="2026-02-28", id=case["orbitId"]), "$.orbits[0]")
+    assert_fields(pay, dict(orbitId=case["orbitId"]), "$.events[4]")
+    plan = next(s[1] for s in case["steps"] if s[0] == "/planner")
+    assert_json(data["planner"], {**plan, "revision": 1}, "$.planner")
     assert data["planner"]["months"]["2026-01"]["income"][0]["orbit"] == pay["orbitId"]
     [node] = data["constellations"]["graph"]["nodes"]
-    assert node["goalId"] == goal["id"] == 1 and goal["name"] == "Journey"
-    assert goal["links"] == ["i1:1"] and goal["due"] is None
+    assert_fields(node, dict(goalId=1), "$.constellations.graph.nodes[0]")
+    assert_fields(goal, dict(id=1, name="Journey", links=["i1:1"], due=None), "$.goals[0]")
     assert data["accounts"][1]["buckets"]["items"][0]["name"] == "Trip"
     records = tracking()
     assert {r[0] for r in records if r[4]} == retired
@@ -147,7 +156,7 @@ def assert_result(data, retired):
         [round(v * 100)] for v in case["totals"].values()
     ]
     totals = {k: v[0] for k, v in data["historyCache"]["totals"].items()}
-    assert totals == case["totals"], totals
+    assert_json(totals, case["totals"], "$.historyCache.totals")
 
 
 def rebuild():
@@ -177,15 +186,16 @@ async def supported():
         assert status == (422 if value is None else 409)
         error = json.loads(raw)["detail"]
         if value is None:
-            assert error[0]["loc"] == ["body", "key"]
+            assert_json(error[0]["loc"], ["body", "key"], "$.detail[0].loc")
         else:
             assert error == "Account unavailable. Refresh the dashboard."
-    assert request() == initial
+    assert_json(request(), initial)
     assert not tracking()
-    for suffix, body, status, expected in case["steps"]:
+    for step, (suffix, body, status, expected) in enumerate(case["steps"], 1):
         before = dump() if status >= 400 else None
         code, raw = await dispatch(BASE + suffix, payload=body)
-        assert (code, json.loads(raw)) == (status, expected), (body, code, raw)
+        assert code == status, (body, code, raw)
+        assert_json(json.loads(raw), expected, f"step {step} {BASE}{suffix} $")
         if before is not None:
             assert before == dump()
         if body.get("type") == "Transfer" and code == 200:
@@ -195,7 +205,7 @@ async def supported():
             assert rows("SELECT id FROM transactions ORDER BY id") == [[1], [2]]
     assert rebuild() is False
     cache = request()["historyCache"]
-    assert cache["missing"] == case["quote"][1] and cache["totals"] == {}
+    assert_fields(cache, dict(missing=case["quote"][1], totals={}), "$.historyCache")
     day = case["quote"][1]
     repair()
     baseline = request()
@@ -203,7 +213,8 @@ async def supported():
     links = rows("SELECT id,link_id FROM transactions ORDER BY id")
     records = tracking()
     restart()
-    assert request() == baseline and tracking() == records
+    assert_json(request(), baseline)
+    assert tracking() == records
     assert rows("SELECT id,link_id FROM transactions ORDER BY id") == links
     post(op="process_orbits")
     assert_result(request(), retired)
@@ -212,23 +223,27 @@ async def supported():
     storage_path = BASE + "/storage"
     for complete in (True, False):
         payload = request(storage_path, dict(action="export", complete=complete, preferences=prefs))
-        assert request(storage_path, dict(action="delete", confirm="DELETE")) == {"deleted": True}
-        assert not tracking() and not request()["accounts"]
+        deleted = request(storage_path, dict(action="delete", confirm="DELETE"))
+        assert_json(deleted, {"deleted": True})
+        assert not tracking()
+        assert_json(request()["accounts"], [], "$.accounts")
         info = request(storage_path, dict(action="restore", confirm="RESTORE", **payload))
-        assert info["preferences"] == prefs
+        assert_fields(info, {"preferences": prefs}, "$")
         restart()
         assert tracking() == records
         assert rows("SELECT id,link_id FROM transactions ORDER BY id") == links
         if not complete:
-            assert not request()["historyCache"]["totals"]
+            assert_json(request()["historyCache"]["totals"], {}, "$.historyCache.totals")
             assert not rows("SELECT id FROM equity_history")
             repair()
         assert_result(request(), retired)
     # Mutate a valid number without changing the expected file.
     baseline["historyCache"]["totals"][day][0] += 0.01
-    with pytest.raises(AssertionError):
+    expected_total = case["totals"][day]
+    mismatch = f'$.historyCache.totals["{day}"]: expected number {expected_total}, actual number '
+    with pytest.raises(AssertionError, match=re.escape(mismatch)):
         assert_result(baseline, retired)
-    baseline["historyCache"]["totals"][day][0] = case["totals"][day]
+    baseline["historyCache"]["totals"][day][0] = expected_total
     assert_result(baseline, retired)
     paths = app.openapi()["paths"]
     assert sum(map(len, paths.values())) == 43
@@ -264,6 +279,24 @@ async def supported():
             sort_keys=True,
         )
     )
+
+
+async def corrupt_rate(flag):
+    """Change only the selected real reply, leaving the request and fixture untouched."""
+    from unittest.mock import patch
+
+    original = desktop.dispatch
+
+    async def changed(local, message):
+        result = await original(local, message)
+        if message["path"] == BASE + "/rates" and message["payload"].get(flag):
+            body = json.loads(result["body"])
+            assert body["ok"] is True
+            result["body"] = json.dumps({**body, "ok": 1})
+        return result
+
+    with patch.object(desktop, "dispatch", changed):
+        await supported()
 
 
 def defect(reason):
@@ -387,7 +420,8 @@ def goal_reuse(graph):
     if graph:
         node = request()["constellations"]["graph"]["nodes"][0]
         if node["goalId"] == new["id"]:
-            assert new["id"] == old["id"]
+            assert_json(node["goalId"], new["id"], "$.constellations.graph.nodes[0].goalId")
+            assert_json(new["id"], old["id"], "$.id")
             defect("Public deletion redirected the saved milestone to a new goal")
         assert node["goalId"] is None
     else:
@@ -395,7 +429,7 @@ def goal_reuse(graph):
         request("/api/alerts/evaluate", {})
         messages = [a["message"] for a in request("/api/alerts/")]
         if len(messages) == 1 and "Original" in messages[0]:
-            assert new["id"] == old["id"]
+            assert_json(new["id"], old["id"], "$.id")
             defect("Original 50% alert suppressed a new goal's milestone")
         assert sum("Replacement" in m for m in messages) == 1
 
@@ -473,7 +507,7 @@ def stale_settings():
         try:
             assert loaded.wait(10)
             request(BASE + "/planner", plan)
-            assert request()["planner"]["revision"] == 1
+            assert_json(request()["planner"]["revision"], 1, "$.planner.revision")
         finally:
             release.set()
         response = pending.result()
@@ -481,14 +515,18 @@ def stale_settings():
     if response.status_code == 200:
         assert cash() == 501
     current = request()["planner"]
-    if current == dict(revision=0, months={}, templates=[]):
+    if current["revision"] == 0:
+        assert_json(current, dict(revision=0, months={}, templates=[]), "$.planner")
         assert response.status_code == 200
         defect("Concurrent deposit overwrote a committed planner month")
-    assert current == {**plan, "revision": 1} and response.status_code in (200, 409)
+    assert_json(current, {**plan, "revision": 1}, "$.planner")
+    assert response.status_code in (200, 409)
 
 
 probes = {
     "supported": lambda: asyncio.run(supported()),
+    "bad_import": lambda: asyncio.run(corrupt_rate("import_only")),
+    "bad_cache": lambda: asyncio.run(corrupt_rate("cached_only")),
     "delete": stale_delete,
     "annotation": lambda: mixed(False),
     "payment": lambda: mixed(True),
