@@ -1,0 +1,270 @@
+use super::*;
+use crate::ErrorKind::*;
+use rusqlite::{ErrorCode, MAIN_DB};
+use std::{collections::BTreeMap, error::Error, ffi::OsString, path::PathBuf};
+use tempfile::{tempdir, TempDir};
+
+const SCHEMA: &str = include_str!("../../../backend/app/migrations/sql/001.sql");
+
+fn fixture() -> (TempDir, PathBuf) {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("synthetic.db");
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(SCHEMA).unwrap();
+    db.execute_batch("PRAGMA user_version=1").unwrap();
+    (dir, path)
+}
+
+// Include all sidecars and the version bytes, even on malformed/locked files
+// where a second SQLite open could change the evidence.
+fn files(path: &Path) -> BTreeMap<OsString, Vec<u8>> {
+    fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            (entry.file_name(), fs::read(entry.path()).unwrap())
+        })
+        .collect()
+}
+
+fn unchanged<T>(path: &Path, check: impl FnOnce() -> T) -> T {
+    let before = files(path);
+    let result = check();
+    let after = files(path);
+    let version = |bytes: &[u8]| {
+        bytes
+            .get(60..64)
+            .map(|v| i32::from_be_bytes(v.try_into().unwrap()))
+    };
+    if let Some(data) = before.get(path.file_name().unwrap()) {
+        assert_eq!(version(data), version(&after[path.file_name().unwrap()]));
+    }
+    assert!(before == after, "snapshot directory changed");
+    result
+}
+
+fn refused(path: &Path, kind: ErrorKind) {
+    unchanged(path, || {
+        let err = read_snapshot(path).unwrap_err();
+        assert_eq!(err.kind, kind, "{err:?}")
+    });
+}
+
+#[test]
+fn missing_empty_and_bad_files() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("private-name.db");
+    refused(&path, Missing);
+    assert!(!path.exists());
+    let error = open(&path).unwrap_err();
+    assert!(error.source().is_some());
+    assert!(!error.to_string().contains("private-name"));
+    for bytes in [vec![], vec![0; 128]] {
+        fs::write(&path, bytes).unwrap();
+        refused(&path, Malformed);
+    }
+}
+
+#[test]
+fn schema_gate() {
+    let (_dir, path) = fixture();
+    for (version, kind) in [(0, Unversioned), (2, UnsupportedSchema)] {
+        Connection::open(&path)
+            .unwrap()
+            .pragma_update(None, "user_version", version)
+            .unwrap();
+        refused(&path, kind);
+    }
+}
+
+#[test]
+fn simultaneous_readers_and_sqlite_write_refusal() {
+    let (_dir, path) = fixture();
+    unchanged(&path, || {
+        let first = open(&path).unwrap();
+        let second = open(&path).unwrap();
+        for db in [&first, &second] {
+            assert!(db.is_readonly(MAIN_DB).unwrap());
+            assert_eq!(
+                db.query_row("PRAGMA query_only", [], |r| r.get::<_, i64>(0))
+                    .unwrap(),
+                1
+            );
+            let error = db
+                .execute("INSERT INTO users(id) VALUES(1)", [])
+                .unwrap_err();
+            assert_eq!(error.sqlite_error_code(), Some(ErrorCode::ReadOnly));
+        }
+    });
+}
+
+#[test]
+fn exclusive_lock_is_busy() {
+    let (_dir, path) = fixture();
+    let lock = Connection::open(&path).unwrap();
+    lock.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    refused(&path, Busy);
+    lock.execute_batch("ROLLBACK").unwrap();
+    unchanged(&path, || drop(open(&path).unwrap()));
+}
+
+#[test]
+fn committed_wal_and_closed_wal_format_are_rejected() {
+    let (_dir, path) = fixture();
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch("PRAGMA journal_mode=WAL; INSERT INTO users(id) VALUES(1)")
+        .unwrap();
+    assert!(path.with_extension("db-wal").metadata().unwrap().len() > 32);
+    refused(&path, UnsupportedSnapshot);
+    drop(db);
+    assert_eq!(files(&path).len(), 1);
+    refused(&path, UnsupportedSnapshot);
+}
+
+#[test]
+fn orphan_sidecars_are_never_removed() {
+    for ext in ["db-wal", "db-shm", "db-journal"] {
+        let (_dir, path) = fixture();
+        fs::write(path.with_extension(ext), b"preserve").unwrap();
+        refused(&path, UnsupportedSnapshot);
+    }
+}
+
+// A separate small ordering probe, independent of the shared Python sequence.
+fn populated() -> (TempDir, PathBuf) {
+    let (dir, path) = fixture();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "
+        INSERT INTO users(id) VALUES(1);
+        INSERT INTO accounts(id,user_id,name,portfolio) VALUES(1,1,'Synthetic',1);
+        INSERT INTO holdings(id,account_id,user_id,category,value,current_price,is_liability)
+        VALUES(1,1,1,'EQUITY',0,0,0), (2,1,1,'CASH_CHECKING',0,0,0);
+        INSERT INTO transactions(id,ledger_item_id,date,trade_type,shares,price,link_id)
+        VALUES(10,1,'2026-03-08','BUY','0.123456789012345678900','1.00',NULL),
+              (2,1,'2026-03-08','BUY','1E-9','0.00',NULL),
+              (11,2,'2026-03-07','DEPOSIT','2.00','1',NULL);",
+        )
+        .unwrap();
+    (dir, path)
+}
+
+#[test]
+fn repeat_reads_preserve_decimal_text_and_numeric_ties() {
+    let (_dir, path) = populated();
+    unchanged(&path, || {
+        let ledger = read_snapshot(&path).unwrap();
+        assert_eq!(ledger, read_snapshot(&path).unwrap());
+        let tx = ledger.transactions;
+        assert_eq!(tx.iter().map(|t| t.id).collect::<Vec<_>>(), [11, 2, 10]);
+        assert_eq!(tx[2].date.to_string(), "2026-03-08");
+        assert_eq!(tx[2].shares, "0.123456789012345678900");
+        assert_eq!(tx[2].price, "1.00");
+        assert_eq!(tx[1].shares, "1E-9");
+        assert!(tx[0].link_id.is_none());
+    });
+}
+
+fn rejects_damage(changes: &[&str]) {
+    for sql in changes {
+        let (_dir, path) = populated();
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
+        db.execute_batch(sql).unwrap();
+        drop(db);
+        refused(&path, Malformed);
+    }
+}
+
+#[test]
+fn missing_or_substituted_structure() {
+    rejects_damage(&[
+        "DROP TABLE transactions",
+        "ALTER TABLE transactions RENAME COLUMN price TO other",
+        "ALTER TABLE users RENAME TO original; CREATE VIEW users AS SELECT id FROM original",
+    ]);
+}
+
+#[test]
+fn dangling_references_and_wrong_owners() {
+    rejects_damage(&[
+        "UPDATE holdings SET account_id=99",
+        "UPDATE transactions SET ledger_item_id=99",
+        "UPDATE accounts SET user_id=2",
+        "UPDATE holdings SET user_id=NULL",
+        "DELETE FROM users",
+        "UPDATE accounts SET portfolio=0",
+    ]);
+}
+
+#[test]
+fn invalid_postings_and_pairs() {
+    rejects_damage(&[
+        "UPDATE transactions SET shares='NaN'",
+        "UPDATE transactions SET price='1E+'",
+        "UPDATE transactions SET shares=x'1234'",
+        "UPDATE transactions SET date='2026-02-29'",
+        "UPDATE transactions SET link_id='one' WHERE id=11",
+        "UPDATE transactions SET link_id='three'",
+        "UPDATE transactions SET link_id='same-holding' WHERE id IN (2,10)",
+        "UPDATE transactions SET link_id='bad-side',date='2026-03-08' WHERE id IN (2,11)",
+        "UPDATE transactions SET link_id='bad-date' WHERE id IN (2,11);
+         UPDATE transactions SET trade_type='WITHDRAW' WHERE id=11",
+    ]);
+}
+
+#[test]
+fn inconsistent_or_ambiguous_tracking() {
+    rejects_damage(&[
+        "DELETE FROM lumen_records WHERE entity='accounts'",
+        "UPDATE lumen_records SET revision=0",
+        "UPDATE lumen_records SET acknowledged_revision=revision+1",
+        "UPDATE lumen_records SET deleted=2",
+        "UPDATE lumen_records SET record_id='bad' WHERE entity='accounts'",
+        "INSERT INTO lumen_records(entity,local_id) VALUES('transactions',99)",
+        "DROP INDEX lumen_live_record;
+         INSERT INTO lumen_records(entity,local_id) VALUES('accounts',1)",
+        "ALTER TABLE lumen_records RENAME TO old;
+         CREATE TABLE lumen_records AS SELECT * FROM old;
+         INSERT INTO lumen_records SELECT record_id,'goals',1,2,1,0 FROM old LIMIT 1",
+    ]);
+}
+
+#[test]
+fn repeated_tombstones_do_not_replace_live_rows() {
+    let (_dir, path) = populated();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "
+        INSERT INTO lumen_records(entity,local_id,revision,deleted)
+        VALUES('transactions',10,2,1), ('transactions',10,2,1)",
+        )
+        .unwrap();
+    unchanged(&path, || {
+        let ledger = read_snapshot(&path).unwrap();
+        assert_eq!(ledger.records.iter().filter(|r| r.deleted).count(), 2);
+        assert_eq!(ledger.transactions.len(), 3);
+    });
+}
+
+#[test]
+fn storage_diagnostics_stay_private() {
+    let err = crate::ReadError::from(io::Error::new(
+        io::ErrorKind::PermissionDenied,
+        "private-path",
+    ));
+    assert_eq!(err.kind, Storage);
+    assert_eq!(err.source().unwrap().to_string(), "private-path");
+    assert!(!err.to_string().contains("private-path"));
+}
+
+#[test]
+fn corrupt_page_after_valid_header() {
+    let (_dir, path) = populated();
+    let mut data = fs::read(&path).unwrap();
+    data[100] = 0xff;
+    fs::write(&path, data).unwrap();
+    refused(&path, Malformed);
+}

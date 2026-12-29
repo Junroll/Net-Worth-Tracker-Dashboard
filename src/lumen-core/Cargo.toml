@@ -1,0 +1,18 @@
+[package]
+name = "lumen-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono-tz = { version = "0.10", default-features = false }
+rusqlite = { version = "0.44", features = ["bundled"] }
+
+[dev-dependencies]
+serde_json = "1"
+tempfile = "3"
+
+[[test]]
+name = "projection"
+harness = false

@@ -3,9 +3,11 @@
 import asyncio
 import json
 import re
+import shutil
 import sys
 from contextlib import closing
 from decimal import Decimal
+from pathlib import Path
 from uuid import UUID
 
 import httpx
@@ -175,7 +177,19 @@ def repair():
     assert rebuild()
 
 
-async def supported():
+def capture(name):
+    """Save a quiescent checkpoint only for the Rust comparison child."""
+    assert engine.pool.checkedout() == 0
+    engine.dispose()
+    source = Path("lumen.db")
+    assert not list(source.parent.glob("lumen.db-*"))
+    assert source.read_bytes()[18:20] == b"\x01\x01"
+    folder = Path(name)
+    folder.mkdir()
+    shutil.copyfile(source, folder / source.name)
+
+
+async def supported(*, checkpoints=False):
     initial = request()
     assert await dispatch(BASE + "?since_quotes=" + initial["quoteVersion"]) == (204, "")
     assert await dispatch("/api/ledger/") == (404, "")
@@ -200,9 +214,13 @@ async def supported():
             assert before == dump()
         if body.get("type") == "Transfer" and code == 200:
             retired = transfer()
+            if checkpoints:
+                capture("transfer")
         if body.get("op") == "delete":
             assert rows("SELECT value FROM holdings ORDER BY id") == [[500], [10]]
             assert rows("SELECT id FROM transactions ORDER BY id") == [[1], [2]]
+            if checkpoints:
+                capture("reversed")
     assert rebuild() is False
     cache = request()["historyCache"]
     assert_fields(cache, dict(missing=case["quote"][1], totals={}), "$.historyCache")
@@ -237,6 +255,8 @@ async def supported():
             assert not rows("SELECT id FROM equity_history")
             repair()
         assert_result(request(), retired)
+    if checkpoints:
+        capture("final")
     # Mutate a valid number without changing the expected file.
     baseline["historyCache"]["totals"][day][0] += 0.01
     expected_total = case["totals"][day]
@@ -524,6 +544,7 @@ def stale_settings():
 
 
 probes = {
+    "core": lambda: asyncio.run(supported(checkpoints=True)),
     "supported": lambda: asyncio.run(supported()),
     "bad_import": lambda: asyncio.run(corrupt_rate("import_only")),
     "bad_cache": lambda: asyncio.run(corrupt_rate("cached_only")),

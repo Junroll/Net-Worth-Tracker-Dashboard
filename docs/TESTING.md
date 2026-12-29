@@ -85,3 +85,42 @@ Read the [inventory](RETIREMENT.md), [fixture protocol](REFERENCE.md#replaying-t
 For the optional browser leg set `LUMEN_TEST_PYTHON` to a Python executable with Playwright and `LUMEN_TEST_BROWSER` to a compatible Chromium executable before the drill. No browser packages are added to production. Use the built web dist and an isolated headless browser. [Measurements and limits](REFERENCE.md#measurements) distinguish source sidecar responses and rendered browser frames.
 
 For focused repeats run `uv run --locked python -m pytest -W error tests/test_reference.py` twice in src/backend and `node --test tests/reference.test.js` in src/frontend. Inspect the XFAIL reasons. A corrected case should pass, unexpected errors must fail. The subprocess harness creates its own empty homes, database paths, clock and provider doubles. Do not point the child scripts at an existing ledger. Keep the [portable sequence](../tests/reference.json) and [shared trade cases](../tests/ledger-replay.json) under review. Never regenerate expectations from a running implementation.
+
+## Phase 3A reader
+
+Start at the root of a fresh lumen-dev checkout. Tested on Linux x86-64 with Rust and Cargo 1.101.0, rustfmt, Clippy and a C toolchain for bundled SQLite 3.55.0. No Python, Node, webview, Docker or service is needed for these checks. Fetch dependencies once before offline use.
+
+```sh
+(
+  set -e
+  cd src/lumen-core
+  cargo fmt --all -- --check
+  cargo check --locked --all-targets
+  cargo test --locked --all-targets
+  cargo clippy --locked --all-targets -- -D warnings
+  cargo test --locked --doc
+)
+```
+
+[Storage tests](../src/lumen-core/src/storage/tests.rs) include real insert refusal, independent readers, repeated opens, byte and directory comparisons including header version, malformed structures and mappings, lock contention, a committed WAL and WAL mode after close. The projection test executable checks an empty ledger when invoked without snapshot arguments. Run the [cross-language drill](REFERENCE.md#phase-3a-snapshot-comparison) with uv and Python 3.12. Preserve the Rust installation paths before switching home if using rustup. Each invocation creates two fresh ledgers. Never supply an installed path.
+
+```sh
+(
+  set -e
+  export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+  export HOME="$(mktemp -d)" TZ=UTC PYTHON_KEYRING_BACKEND=keyring.backends.fail.KeyringBackend
+  export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache" XDG_DATA_HOME="$HOME/data"
+  export TMPDIR="$HOME/tmp"
+  mkdir -p "$TMPDIR"
+  unset LUMEN_DESKTOP
+  cd src/backend
+  uv run --locked --python 3.12 ruff check tests/core_reference.py tests/reference_cases.py
+  uv run --locked --python 3.12 python -W error tests/core_reference.py
+  uv run --locked --python 3.12 python -W error tests/core_reference.py
+  uv run --locked --python 3.12 python -m pytest -W error
+)
+python3 .github/test_desktop.py
+actionlint .github/workflows/*.yml
+```
+
+Discard the disposable home after testing. Inspect the ten expected [writer failures](REFERENCE.md#writer-blockers) separately. [Ordinary CI](../.github/workflows/ci.yml) runs standalone checks and one two-ledger comparison before existing regressions. Local results cover Linux only. OS-specific locking, linking and installed upgrade behavior remain unverified by this drill.

@@ -27,6 +27,20 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.9 -shellcheck= -pyflakes= .github/workflows/*.yml
           python3 .github/test_desktop.py
+      - name: Check standalone Rust reader
+        working-directory: src/lumen-core
+        run: |
+          rustc --version
+          cargo fmt --all -- --check
+          cargo check --locked --all-targets
+          cargo test --locked --all-targets
+          cargo test --locked --doc
+          cargo clippy --locked --all-targets -- -D warnings
+      - name: Compare closed ledger snapshots with Python
+        working-directory: src/backend
+        run: |
+          uv run --locked --python 3.12 ruff check tests/core_reference.py tests/reference_cases.py
+          uv run --locked --python 3.12 python -W error tests/core_reference.py
       - run: uv run --locked python -m pytest -W error
         working-directory: src/backend
       - run: npm ci && npm test && npm run build

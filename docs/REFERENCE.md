@@ -72,3 +72,15 @@ Three new source Lab processes per condition. Warm read and save entries are med
 ## Handoff to 3.14
 
 Ready for isolated read-only comparison and foundation design. Preserve immutable migrations and original tracking identities. Require a single reserved writer, typed failure handling, recovery and reference equivalence before activating writes. Separately validate UUID storage, ordering, restore generation and lifetime market indexes. No runtime retirement follows from this baseline.
+
+## Phase 3A snapshot comparison
+
+The [test adapter](../src/backend/tests/core_reference.py) calls the same supported replay in a fresh, offline child. Its optional checkpoints follow the acknowledged transfer, reversal and final restored state. Each waits for all connections to return, disposes the engine and verifies rollback format and absent sidecars before copying. After child exit, Python projects one copy via SQLite and the [Rust integration target](../src/lumen-core/tests/projection.rs) reads another twice. Both files and the directory inventory must stay unchanged.
+
+- Accounts expose numeric ID, owner and portfolio flag. Holdings expose ID, parent account, owner, category and liability flag. Both lists use numeric ID order.
+- Transactions expose ID, holding, date, side, exact shares and price text, and nullable pair ID. Date then numeric ID places backdated 5 before 3 and 4. The transfer links holdings 1 and 2. Reversal removes both legs. The new half-share buy belongs to holding 4 and its funding withdrawal to holding 1.
+- For these three entities compare every record ID, local key, revision, deletion flag and acknowledged revision. Order by entity, local key, deletion flag, revision, acknowledgement and finally record ID for otherwise tied rows. That last tie-break carries no chronology. Each old leg moves from revision 2 to a revision-3 tombstone with its original ID and acknowledgement. New live keys 3 and 4 have distinct IDs at revision 1.
+
+Use the [strict comparison](#json-comparison-rules) before any substitution, including on reopen. Independently check ordered rows, parents, pair membership and history against the labelled case. Across two fresh ledgers require disjoint generated record and pair IDs. Replace only these random values by first-occurrence numbers across the three checkpoints, preserving repetitions and array order. Compare the complete resulting projections. Controls perturb the projected quantity, existing account parent, existing funding holding, same-day order and boolean type. Equivalent numbers and reordered object keys must still pass.
+
+A wrong but existing parent can be structurally legal. The labelled comparison supplies evidence unavailable from the file alone. This proves persisted facts in this fixture only. The Python replay still owns every command, balance, archive and history assertion. Rust does no decimal arithmetic or archive parsing. See [run instructions](TESTING.md#phase-3a-reader) and [writer blockers](#writer-blockers).
