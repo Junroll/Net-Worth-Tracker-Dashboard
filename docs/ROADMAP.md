@@ -51,12 +51,15 @@ During subsequent feature changes, extend strict TypeScript checks, move direct 
 
 ## 3.13–3.14 · Contracts and Rust foundation
 
+- In Phase 2 (3.13), classify responsibilities using the [retirement audit](#repository-hygiene-and-retirement-audit) before choosing which contracts to preserve.
 - Freeze the existing React request and response behavior through `localRequest`, including path, payload, startup currency, JSON names, omissions, nulls, status codes, empty responses and errors. Capture desktop commands outside the dashboard as well. Add explicit, tested extensions for provider settings later.
 - Expand [regression checks](TESTING.md) and the shared ledger replay fixtures. Run identical command sequences against independent copies of synthetic ledgers. Compare returned data, persisted effects, revisions and derived balances after restart. Investigate differences against accounting rules before accepting reference outputs. Use isolated fixtures only. Never test on a live ledger.
 - Benchmark launch, first usable dashboard, saves, history rebuild, database size and memory against 3.11.1. Preserve cached startup with background catch-up. Test offline and slow networks. Measure before setting performance budgets.
 - Implement the library, typed errors, storage transactions, migration runner and clock first. Run `cargo check` and `cargo test` per domain. Use read-only comparisons before enabling writes. Assign exactly one runtime to each write path and one scheduler per ledger. Keep dependent mutations in one transaction. Never run both writers as a comparison mechanism on a live ledger.
 
 ## 3.15–3.16 · Domain migration
+
+For each migrated domain, update the inventory and retire superseded implementations once their replacement passes parity and all remaining callers have moved. Keep shared infrastructure until its last consumer has migrated.
 
 | Domain | Preserve and verify |
 | --- | --- |
@@ -102,10 +105,17 @@ Offer these choices during onboarding and in Settings. Preserve existing users' 
 4. Replace sidecar-specific packaging checks with native startup, write, restart, backup and update checks. Remove Python, PyInstaller, the pipe, browser transport, Docker, obsolete workflows and unused dependencies only after parity. Test the resulting installers on clean machines and document the native development process.
 5. Promote a verified release to `main` only when authorized. Preserve the baseline commit for recovery. Moving a source repository requires separate workflow secret setup and an end-to-end update test.
 
+### Repository hygiene and retirement audit
+
+1. **3.13 inventory.** Classify behavior as active, compatibility, transitional or obsolete. Record its callers, evidence, tests and retirement conditions. Keep uncertain candidates open. Check dynamic registration, jobs, older imports, external API consumers, build scripts and both editions before concluding a path is unused. Separate fixture generation from runtime use.
+2. **During migration.** Verify replacement behavior on isolated data, including persisted effects and restart. Record the replacement or intentional retirement and supporting tests with each removal. Keep historical migrations, readers and recovery fixtures needed for supported upgrades.
+3. **Before 4.0.** Recheck the entire tracked tree against the final native builds. Cover unused modules, functions, imports, dependencies, React components, styles, assets, commands, routes, duplicated rules, database objects, configuration, workflows, documentation, tests and temporary scaffolding. Review query plans before dropping indexes. Use versioned migrations for schema changes. Document retained exceptions and unresolved risks.
+
 ### Wrap-up checklist before publishing 4.0
 
 A push to `main` runs CI only. Complete these checks before manually running **Publish Lumen**. See [release safeguards](UPDATES.md).
 
+- [ ] Complete the [repository hygiene and retirement audit](#repository-hygiene-and-retirement-audit). Record the full regression results and verify clean native installs and upgrades on every supported desktop target after cleanup.
 - [ ] Verify the protected `production` environment allows only `main`. In a trusted, non-publishing check using the environment secrets, sign a disposable fixture with the original key and password and verify it against the existing updater public key. Keep secrets out of logs and artifacts.
 - [ ] Check the release token's expiry, repository scope and Contents write permission for `Junroll/lumen-releases`. Verify access without publishing. A successful read alone does not prove write access.
 - [ ] After confirming the protected copies, remove duplicate repository and inherited secret grants. Retain the original offline signing files. From a trusted `main` checkout run `npm run updates:setup` in `src/frontend`. This audit checks scope and the public key, not secret values.
