@@ -124,3 +124,20 @@ actionlint .github/workflows/*.yml
 ```
 
 Discard the disposable home after testing. Inspect the ten expected [writer failures](REFERENCE.md#writer-blockers) separately. [Ordinary CI](../.github/workflows/ci.yml) runs standalone checks and one two-ledger comparison before existing regressions. Local results cover Linux only. OS-specific locking, linking and installed upgrade behavior remain unverified by this drill.
+
+## Phase 3B.1 planner
+
+Run the [Phase 3A commands](#phase-3a-reader) including the existing comparison, backend regression suite and workflow checks. In the same isolated Python 3.12 environment, from src/backend, run the following.
+
+```sh
+uv run --locked --python 3.12 ruff check tests/planner_cases.py tests/planner_reference.py
+uv run --locked --python 3.12 python -W error tests/planner_reference.py
+uv run --locked --python 3.12 python -W error tests/planner_reference.py
+# Only with full Git history
+uv run --locked --python 3.12 python -W error tests/planner_reference.py --full-history
+uv run --locked --python 3.12 python tests/pinned_upgrades.py
+```
+
+[Ordinary CI](../.github/workflows/ci.yml) runs one fresh [136-case drill](REFERENCE.md#phase-3b1-planner-comparison) with two independent Rust reads. No Git history is needed. The full option uses only the pinned historical writers for its four additional snapshots. The existing Python recovery suite exercises its own disposable databases. Never run startup against a comparison copy.
+
+Standalone Rust checks include [pin and inventory tampering](../src/lumen-core/tests/history.rs), [statement boundaries](../src/lumen-core/src/planner/history.rs), [test-only steps 2 and 3](../src/lumen-core/src/planner/tests.rs) starting at markers 0 through 3, and [storage safeguards](../src/lumen-core/src/storage/tests.rs) including actual write refusal, contention, WAL and links. No future migration ships. Permission denial is exercised when the test user lacks permission to read mode 000. See the [planning boundary](MIGRATIONS.md#read-only-planning-in-phase-3b1).

@@ -5,14 +5,20 @@ edition = "2021"
 publish = false
 
 [dependencies]
+regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = { version = "0.10", default-features = false }
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled", "extra_check"] }
 
 [dev-dependencies]
+sha2 = "0.10"
 serde_json = "1"
 tempfile = "3"
 
 [[test]]
 name = "projection"
 harness = false
+
+[build-dependencies]
+serde_json = "1"
+sha2 = "0.10"

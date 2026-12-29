@@ -50,18 +50,29 @@ fn refused(path: &Path, kind: ErrorKind) {
     });
 }
 
+fn both_refused(path: &Path, kind: ErrorKind) {
+    refused(path, kind);
+    unchanged(path, || {
+        for _ in 0..2 {
+            let plan = crate::planner::plan_snapshot(path);
+            assert_eq!(plan.disposition, crate::planner::Disposition::Refused(kind));
+            assert!(plan.operations.is_empty());
+        }
+    });
+}
+
 #[test]
 fn missing_empty_and_bad_files() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("private-name.db");
-    refused(&path, Missing);
+    both_refused(&path, Missing);
     assert!(!path.exists());
     let error = open(&path).unwrap_err();
     assert!(error.source().is_some());
     assert!(!error.to_string().contains("private-name"));
     for bytes in [vec![], vec![0; 128]] {
         fs::write(&path, bytes).unwrap();
-        refused(&path, Malformed);
+        both_refused(&path, Malformed);
     }
 }
 
@@ -83,13 +94,25 @@ fn simultaneous_readers_and_sqlite_write_refusal() {
     unchanged(&path, || {
         let first = open(&path).unwrap();
         let second = open(&path).unwrap();
-        for db in [&first, &second] {
+        let planner = open_snapshot(&path).unwrap();
+        for db in [&first, &second, &planner] {
             assert!(db.is_readonly(MAIN_DB).unwrap());
             assert_eq!(
                 db.query_row("PRAGMA query_only", [], |r| r.get::<_, i64>(0))
                     .unwrap(),
                 1
             );
+            assert_eq!(
+                db.query_row("PRAGMA trusted_schema", [], |r| r.get::<_, i64>(0))
+                    .unwrap(),
+                0
+            );
+            assert_eq!(
+                db.query_row("PRAGMA busy_timeout", [], |r| r.get::<_, i64>(0))
+                    .unwrap(),
+                0
+            );
+            assert!(!db.is_autocommit());
             let error = db
                 .execute("INSERT INTO users(id) VALUES(1)", [])
                 .unwrap_err();
@@ -103,7 +126,7 @@ fn exclusive_lock_is_busy() {
     let (_dir, path) = fixture();
     let lock = Connection::open(&path).unwrap();
     lock.execute_batch("BEGIN EXCLUSIVE").unwrap();
-    refused(&path, Busy);
+    both_refused(&path, Busy);
     lock.execute_batch("ROLLBACK").unwrap();
     unchanged(&path, || drop(open(&path).unwrap()));
 }
@@ -115,10 +138,10 @@ fn committed_wal_and_closed_wal_format_are_rejected() {
     db.execute_batch("PRAGMA journal_mode=WAL; INSERT INTO users(id) VALUES(1)")
         .unwrap();
     assert!(path.with_extension("db-wal").metadata().unwrap().len() > 32);
-    refused(&path, UnsupportedSnapshot);
+    both_refused(&path, UnsupportedSnapshot);
     drop(db);
     assert_eq!(files(&path).len(), 1);
-    refused(&path, UnsupportedSnapshot);
+    both_refused(&path, UnsupportedSnapshot);
 }
 
 #[test]
@@ -126,7 +149,7 @@ fn orphan_sidecars_are_never_removed() {
     for ext in ["db-wal", "db-shm", "db-journal"] {
         let (_dir, path) = fixture();
         fs::write(path.with_extension(ext), b"preserve").unwrap();
-        refused(&path, UnsupportedSnapshot);
+        both_refused(&path, UnsupportedSnapshot);
     }
 }
 
@@ -266,7 +289,7 @@ fn corrupt_page_after_valid_header() {
     let mut data = fs::read(&path).unwrap();
     data[100] = 0xff;
     fs::write(&path, data).unwrap();
-    refused(&path, Malformed);
+    both_refused(&path, Malformed);
 }
 
 #[test]
@@ -437,4 +460,50 @@ fn cash_price_is_exactly_one() {
             }
         }
     }
+}
+
+#[test]
+fn interrupted_or_ambiguous_inputs() {
+    let (_dir, path) = fixture();
+    fs::write(path.with_extension("db-journal"), b"interrupted").unwrap();
+    fs::write(path.with_extension("db-wal"), b"ambiguous").unwrap();
+    both_refused(&path, UnsupportedSnapshot);
+    let dir = tempdir().unwrap();
+    let absent = dir.path().join("absent.db");
+    fs::write(absent.with_extension("db-shm"), b"orphan").unwrap();
+    both_refused(&absent, UnsupportedSnapshot);
+    assert!(!absent.exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn refuse_linked_snapshots() {
+    let (_dir, path) = fixture();
+    let alias = path.with_extension("link");
+    std::os::unix::fs::symlink(&path, &alias).unwrap();
+    both_refused(&alias, UnsupportedSnapshot);
+    fs::hard_link(&path, path.with_extension("hard")).unwrap();
+    both_refused(&path, UnsupportedSnapshot);
+}
+
+#[cfg(unix)]
+#[test]
+fn inaccessible_snapshot_does_not_disclose_path() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_dir, path) = fixture();
+    unchanged(&path, || {
+        let original = fs::metadata(&path).unwrap().permissions();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+        // Privileged test runners may still have access.
+        if let Err(err) = fs::File::open(&path) {
+            assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
+            let plan = crate::planner::plan_snapshot(&path);
+            assert_eq!(
+                plan.disposition,
+                crate::planner::Disposition::Refused(Storage)
+            );
+            assert!(!format!("{plan:?}").contains("synthetic.db"));
+        }
+        fs::set_permissions(&path, original).unwrap();
+    });
 }

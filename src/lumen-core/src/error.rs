@@ -10,6 +10,7 @@ pub enum ErrorKind {
     UnsupportedSnapshot,
     Malformed,
     Storage,
+    InvalidHistory,
 }
 
 /// Display is safe to present. The diagnostic source is for trusted callers only.
@@ -21,15 +22,24 @@ pub struct ReadError {
 
 impl fmt::Display for ReadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.kind.fmt(f)
+    }
+}
+
+impl fmt::Display for ErrorKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         use ErrorKind::*;
-        f.write_str(match self.kind {
-            Missing => "Ledger file not found.",
-            Busy => "Ledger is busy or locked.",
+        f.write_str(match self {
+            Missing => "Ledger file not found. Check the snapshot path.",
+            Busy => "Ledger is busy or locked. Close other connections before retrying.",
             Unversioned => "Unversioned ledger requires Python migration.",
-            UnsupportedSchema => "Unsupported ledger schema.",
+            UnsupportedSchema => {
+                "Unsupported ledger schema. Preserve the source and check compatibility."
+            }
             UnsupportedSnapshot => "A closed, standalone rollback-mode snapshot is required.",
-            Malformed => "Invalid ledger structure or data.",
-            Storage => "Could not read ledger storage.",
+            Malformed => "Invalid ledger structure or data. Preserve the file for review.",
+            Storage => "Could not read ledger storage. Check access to the snapshot.",
+            InvalidHistory => "Cannot verify the embedded migration history. Check the build.",
         })
     }
 }

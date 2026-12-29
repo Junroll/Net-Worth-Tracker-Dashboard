@@ -12,14 +12,6 @@ use std::{
 // The caller owns an isolated, quiescent snapshot throughout the read. Reject
 // WAL format even without sidecars: SQLite might otherwise create WAL/SHM.
 fn preflight(path: &Path) -> Result<()> {
-    let meta = fs::symlink_metadata(path)?;
-    if !meta.is_file() {
-        return Err(ErrorKind::UnsupportedSnapshot.into());
-    }
-    #[cfg(unix)]
-    if std::os::unix::fs::MetadataExt::nlink(&meta) != 1 {
-        return Err(ErrorKind::UnsupportedSnapshot.into());
-    }
     for suffix in ["-wal", "-shm", "-journal"] {
         let mut sidecar = path.as_os_str().to_owned();
         sidecar.push(suffix);
@@ -29,6 +21,15 @@ fn preflight(path: &Path) -> Result<()> {
             Err(e) => return Err(e.into()),
         }
     }
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.is_file() {
+        return Err(ErrorKind::UnsupportedSnapshot.into());
+    }
+    #[cfg(unix)]
+    if std::os::unix::fs::MetadataExt::nlink(&meta) != 1 {
+        return Err(ErrorKind::UnsupportedSnapshot.into());
+    }
+    require(meta.len() >= 512)?;
     let mut header = [0; 100];
     fs::File::open(path)?.read_exact(&mut header)?;
     require(&header[..16] == b"SQLite format 3\0")?;
@@ -38,13 +39,19 @@ fn preflight(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn open(path: &Path) -> Result<Connection> {
+pub(crate) fn open_snapshot(path: &Path) -> Result<Connection> {
     preflight(path)?;
-    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let db =
+        Connection::open_with_flags(std::path::absolute(path)?, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     db.busy_timeout(Duration::ZERO)?;
     db.execute_batch(
         "PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA temp_store=MEMORY; BEGIN DEFERRED",
     )?;
+    Ok(db)
+}
+
+fn open(path: &Path) -> Result<Connection> {
+    let db = open_snapshot(path)?;
     match db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))? {
         1 => Ok(db),
         0 => Err(ErrorKind::Unversioned.into()),

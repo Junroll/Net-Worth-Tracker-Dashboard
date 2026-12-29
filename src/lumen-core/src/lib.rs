@@ -3,6 +3,7 @@
 pub mod clock;
 mod error;
 mod model;
+pub mod planner;
 mod storage;
 
 pub use error::{ErrorKind, ReadError};

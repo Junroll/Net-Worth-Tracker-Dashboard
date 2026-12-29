@@ -60,3 +60,20 @@ Verified, **unencrypted** copies live beside the database at `.lumen-upgrades/be
 - [x] [Trigger and migration tests](../src/backend/tests/test_migrations.py) exercise selective tracking, cascades, rollback, classification, dirty dates, order, reuse, test-only skips and no-op launches.
 - [x] [Pinned readers](../src/backend/tests/pinned_upgrades.py), [archive operations](../src/backend/tests/test_data.py) and [portable rekeying](../src/backend/tests/test_storage.py) cover historical and current modes, protected streams, cancellation, reset and recovery. Stale task revisions reject. Unversioned stale delete commands remain a later contract defect.
 - [x] [Fault tests](../src/backend/tests/test_migrations.py) cover abrupt exits during first launch and around backup, commit, checkpoint and filename publication, real SQLite page exhaustion and job gating. [Native and recovery checks](TESTING.md#phase-1c-recovery) remain separate from release readiness.
+
+## Read-only planning in Phase 3B.1
+
+[plan_snapshot](../src/lumen-core/src/planner.rs) accepts one explicit, closed synthetic snapshot. A plan records the observed marker when readable, target 1, disposition and ordered operations. A statement reference is the pinned filename and one-based ordinal. Classification reports a count, followed by the version marker even when that count is zero. Only the test build reveals predicted IDs and types.
+
+| Input | Disposition and work |
+| --- | --- |
+| Missing, zero bytes, non-SQLite, busy, linked or sidecar evidence, including clean WAL format | Refuse with a typed reason. Missing stays absent. Never remove evidence, recover or infer another filename. |
+| Empty catalog with zero application ID and user version, zero freelist, page count and schema cookie each at most one | Initialize with all 79 statements of 001.sql, including the seed once at 79, classify zero accounts and mark 1. Prior activity outside these limits fails. |
+| Complete tracked v0 with both columns, original or appended | Baseline with classification and marker only. |
+| Historical v0 prefix or missing nullable columns | Upgrade with missing canonical statements in file order, including the seed only for absent maintenance state. Append missing details and open_price statements in that order, classify and mark 1. |
+| Recognized v1 including appended columns | Current with no operations. Never repeat classification. |
+| Other markers, foreign application IDs, layout drift, partial groups, holes or invalid cards receipt | Refuse with no partial plan. The receipt basename is validated as text only. |
+
+The [build verifier](../src/lumen-core/assets.rs) pins the same manifest as Python, checks contiguous versions, primary names, uniqueness, SQL inventory and SHA-256 over exact bytes. [Cargo](../src/lumen-core/build.rs) embeds those verified assets. Update both pins only when appending reviewed history. The [parser](../src/lumen-core/src/planner/history.rs) checks SQLite completeness at LF boundaries. The [reference builder](../src/lumen-core/src/planner/catalog.rs) uses private memory for the canonical catalog and both nullable variants. Only that metadata is cached. Snapshot SQL is compared as data by unique name, object type, table and line-trimmed definition, including implicit indexes. Nothing from an inspected catalog is submitted for execution.
+
+A missing whole suffix can still be damage. A recognized catalog can lack a seed row, contain invalid postings or name the wrong live object. No plan grants authority to write. Before any execution, establish single ownership, resolve file ambiguity and recovery, re-read and re-plan under exclusive lock, validate integrity, ownership, links and replay, and verify an independent recovery image where required. Prove atomic execution, rollback, post-change fingerprints, validation, restart and recovery separately. Python retains all live responsibilities. See the [comparison](REFERENCE.md#phase-3b1-planner-comparison).

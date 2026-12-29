@@ -39,8 +39,9 @@ jobs:
       - name: Compare closed ledger snapshots with Python
         working-directory: src/backend
         run: |
-          uv run --locked --python 3.12 ruff check tests/core_reference.py tests/reference_cases.py
+          uv run --locked --python 3.12 ruff check tests/core_reference.py tests/reference_cases.py tests/planner_cases.py tests/planner_reference.py
           uv run --locked --python 3.12 python -W error tests/core_reference.py
+          uv run --locked --python 3.12 python -W error tests/planner_reference.py
       - run: uv run --locked python -m pytest -W error
         working-directory: src/backend
       - run: npm ci && npm test && npm run build
