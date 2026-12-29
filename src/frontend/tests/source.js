@@ -31,7 +31,7 @@ export const renderer = {
 }
 
 const cache = new Map()
-function compile(path) {
+export function compile(path) {
   if (!cache.has(path)) {
     const file = new URL('../src/' + path, import.meta.url)
     const text = readFileSync(file, 'utf8')

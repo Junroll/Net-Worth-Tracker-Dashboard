@@ -51,7 +51,7 @@ During subsequent feature changes, extend strict TypeScript checks, move direct 
 
 ## 3.13–3.14 · Contracts and Rust foundation
 
-- In Phase 2 (3.13), classify responsibilities using the [retirement audit](#repository-hygiene-and-retirement-audit) before choosing which contracts to preserve.
+- Phase 2 (3.13) established the [responsibility inventory](RETIREMENT.md), [reference cases and measurements](REFERENCE.md) and [writer blockers](REFERENCE.md#writer-blockers). Use them for 3.14 comparisons and revisit the [retirement audit](#repository-hygiene-and-retirement-audit) at each cutover.
 - Freeze the existing React request and response behavior through `localRequest`, including path, payload, startup currency, JSON names, omissions, nulls, status codes, empty responses and errors. Capture desktop commands outside the dashboard as well. Add explicit, tested extensions for provider settings later.
 - Expand [regression checks](TESTING.md) and the shared ledger replay fixtures. Run identical command sequences against independent copies of synthetic ledgers. Compare returned data, persisted effects, revisions and derived balances after restart. Investigate differences against accounting rules before accepting reference outputs. Use isolated fixtures only. Never test on a live ledger.
 - Benchmark launch, first usable dashboard, saves, history rebuild, database size and memory against 3.11.1. Preserve cached startup with background catch-up. Test offline and slow networks. Measure before setting performance budgets.

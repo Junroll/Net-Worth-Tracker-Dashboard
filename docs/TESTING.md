@@ -60,3 +60,28 @@ First-launch tests terminate a child before and during schema creation and immed
 Local Linux x86-64 measurement used CPython 3.12.16, SQLite 3.55.0, WAL, 4 KiB pages, 175,000 daily equities and 75,000 daily crypto rows across 25 symbols per market plus a synthetic cash account. A 48,193,536-byte file took 3,996.46 ms to upgrade. Five same-process calls with new engines took 3.04, 2.04, 2.34, 2.07 and 1.70 ms. Only one verified copy was created. These timings exclude imports, UI and background work. No performance target or cold-device result follows from this sample.
 
 When testing an authorized Lab installer, use disposable profiles on both Mac architectures, Windows x64 and Debian amd64. Check resource loading, an upgrade with committed WAL, lock contention, private permissions, offline cached dashboard, protected restore, preference and policy recovery, and two restarts. Verify production remains untouched. Do not trigger packaging as part of the local drill.
+
+## Phase 2 reference contracts
+
+Read the [inventory](RETIREMENT.md), [fixture protocol](REFERENCE.md#replaying-the-portable-case) and [writer blockers](REFERENCE.md#writer-blockers) together. Use a fresh full-history checkout, an empty backend working directory apart from tracked code and build tools, and a disposable home. The following example runs in a subshell from the root. Keep the temporary directory private and discard it after testing.
+
+```sh
+(
+  set -e
+  export HOME="$(mktemp -d)" TZ=UTC PYTHON_KEYRING_BACKEND=keyring.backends.fail.KeyringBackend
+  export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache" XDG_DATA_HOME="$HOME/data"
+  export TMPDIR="$HOME/tmp"
+  mkdir -p "$TMPDIR"
+  unset LUMEN_DESKTOP
+  (cd src/backend && uv run --locked python -m pytest -W error &&
+    uv run --locked python tests/pinned_upgrades.py &&
+    uv run --locked ruff check tests/*reference*.py)
+  (cd src/frontend && npm ci && npm test && npm run build && node --test desktop.test.mjs)
+  python3 .github/test_desktop.py
+  (cd src/backend && uv run --locked python tests/reference_bench.py)
+)
+```
+
+For the optional browser leg set `LUMEN_TEST_PYTHON` to a Python executable with Playwright and `LUMEN_TEST_BROWSER` to a compatible Chromium executable before the drill. No browser packages are added to production. Use the built web dist and an isolated headless browser. [Measurements and limits](REFERENCE.md#measurements) distinguish source sidecar responses and rendered browser frames.
+
+For focused repeats run `uv run --locked python -m pytest -W error tests/test_reference.py` twice in src/backend and `node --test tests/reference.test.js` in src/frontend. Inspect the XFAIL reasons. A corrected case should pass, unexpected errors must fail. The subprocess harness creates its own empty homes, database paths, clock and provider doubles. Do not point the child scripts at an existing ledger. Keep the [portable sequence](../tests/reference.json) and [shared trade cases](../tests/ledger-replay.json) under review. Never regenerate expectations from a running implementation.
