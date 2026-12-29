@@ -111,7 +111,12 @@ impl Ledger {
                 ("CASH_CHECKING" | "CASH_SAVINGS", "DEPOSIT" | "WITHDRAW") => false,
                 _ => return Err(ErrorKind::Malformed.into()),
             };
-            require(decimal_text(&t.shares, false) && decimal_text(&t.price, market))?;
+            require(decimal_text(&t.shares, false))?;
+            require(if market {
+                decimal_text(&t.price, true)
+            } else {
+                cash_unit(&t.price)
+            })?;
             if let Some(link) = t.link_id.as_deref() {
                 require(!link.is_empty() && !item.is_liability)?;
                 pairs.entry(link).or_default().push(t);
@@ -158,4 +163,25 @@ fn decimal_text(text: &str, allow_zero: bool) -> bool {
     } else {
         allow_zero
     }
+}
+
+// The only nonzero digit must be a 1 shifted to the units place.
+// Compare its position directly, even for exponents too large to expand.
+fn cash_unit(text: &str) -> bool {
+    let unsigned = text.strip_prefix('+').unwrap_or(text);
+    let (base, power) = unsigned.split_once(['E', 'e']).unwrap_or((unsigned, "0"));
+    let Ok(power) = power.parse::<i64>() else {
+        return false;
+    };
+    let (whole, fraction) = base.split_once('.').unwrap_or((base, ""));
+    let mut found = false;
+    for (index, digit) in whole.bytes().chain(fraction.bytes()).enumerate() {
+        match digit {
+            b'0' => (),
+            // String lengths are bounded by isize::MAX.
+            b'1' if !found && power == (index + 1) as i64 - whole.len() as i64 => found = true,
+            _ => return false,
+        }
+    }
+    found
 }

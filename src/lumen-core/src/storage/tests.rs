@@ -387,3 +387,54 @@ fn all_stored_categories_are_readable_without_postings() {
         assert_eq!(categories, Holding::CATEGORIES);
     });
 }
+
+#[test]
+fn cash_price_is_exactly_one() {
+    let (_dir, path) = populated();
+    for category in ["CASH_CHECKING", "CASH_SAVINGS"] {
+        for side in ["DEPOSIT", "WITHDRAW"] {
+            let db = Connection::open(&path).unwrap();
+            db.execute("UPDATE holdings SET category=? WHERE id=2", [category])
+                .unwrap();
+            db.execute("UPDATE transactions SET trade_type=? WHERE id=11", [side])
+                .unwrap();
+            drop(db);
+            for (valid, prices) in [
+                (
+                    false,
+                    &[
+                        "2",
+                        "0",
+                        "-0",
+                        "-0E-12",
+                        "-1",
+                        "1E",
+                        "1E+-1",
+                        "1E9999999999999999999999999",
+                        "1E-9999999999999999999999999",
+                        "0.999999999999999999999999999999",
+                        "1.000000000000000000000000000001",
+                    ][..],
+                ),
+                (
+                    true,
+                    &["1", "1.00", "10E-1", "0.0100E+2", "1E-0", "100.00E-0002"][..],
+                ),
+            ] {
+                for price in prices {
+                    Connection::open(&path)
+                        .unwrap()
+                        .execute("UPDATE transactions SET price=? WHERE id=11", [price])
+                        .unwrap();
+                    if valid {
+                        unchanged(&path, || {
+                            assert_eq!(&read_snapshot(&path).unwrap().transactions[0].price, price)
+                        });
+                    } else {
+                        refused(&path, Malformed);
+                    }
+                }
+            }
+        }
+    }
+}
