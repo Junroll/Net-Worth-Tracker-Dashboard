@@ -1,4 +1,5 @@
 use super::{codec::*, document::*, *};
+use chrono::Timelike;
 use serde_json::Value;
 use std::collections::HashMap;
 const FIVE: i64 = 300_000_000;
@@ -7,25 +8,26 @@ struct Series<'a> {
     span: &'a str,
     slot: i64,
     crypto: bool,
+    us_equity: bool,
     zone: chrono_tz::Tz,
 }
-struct Bar {
-    day: String,
+struct Bar<'a> {
+    day: &'a str,
     start: i64,
     end: i64,
     source: Option<i64>,
     observed: Option<i64>,
-    feed: String,
-    origin: String,
-    source_span: Option<String>,
-    status: String,
+    feed: &'a str,
+    origin: &'a str,
+    source_span: Option<&'a str>,
+    status: &'a str,
     coverage: Option<Value>,
-    source_rev: Option<String>,
-    open: Option<String>,
-    close: Option<String>,
+    source_rev: Option<&'a str>,
+    open: Option<&'a str>,
+    close: Option<&'a str>,
 }
-impl Bar {
-    fn prior(v: &Value) -> Result<Self> {
+impl<'a> Bar<'a> {
+    fn prior(v: &'a Value) -> Result<Self> {
         let names="day start_at end_at source_at observed_at feed origin source_span status coverage source_rev open close reason";
         keys(v, names)?;
         ensure!(
@@ -33,11 +35,11 @@ impl Bar {
                 && !text(&v["reason"])?.trim().is_empty(),
             "prior fields"
         );
-        let opt = |s: &str| -> Result<Option<String>> {
+        let opt = |s: &str| -> Result<Option<&'a str>> {
             Ok(if v[s].is_null() {
                 None
             } else {
-                Some(text(&v[s])?.into())
+                Some(text(&v[s])?)
             })
         };
         let us = |s: &str| -> Result<Option<i64>> {
@@ -48,15 +50,15 @@ impl Bar {
             })
         };
         Ok(Self {
-            day: text(&v["day"])?.into(),
+            day: text(&v["day"])?,
             start: us("start_at")?.context("start")?,
             end: us("end_at")?.context("end")?,
             source: us("source_at")?,
             observed: us("observed_at")?,
-            feed: text(&v["feed"])?.into(),
-            origin: text(&v["origin"])?.into(),
+            feed: text(&v["feed"])?,
+            origin: text(&v["origin"])?,
             source_span: opt("source_span")?,
-            status: text(&v["status"])?.into(),
+            status: text(&v["status"])?,
             coverage: v.get("coverage").filter(|x| !x.is_null()).cloned(),
             source_rev: opt("source_rev")?,
             open: opt("open")?,
@@ -64,13 +66,13 @@ impl Bar {
         })
     }
     fn check(&self, s: &Series) -> Result<()> {
-        let d = day(&self.day)?;
+        let d = day(self.day)?;
         let start = instant(self.start)?;
         instant(self.end)?;
         for us in [self.source, self.observed].into_iter().flatten() {
             instant(us)?;
         }
-        let duration = self.end - self.start;
+        let duration = self.end.checked_sub(self.start).context("duration")?;
         let midnight = d
             .and_hms_opt(0, 0, 0)
             .context("midnight")?
@@ -113,7 +115,7 @@ impl Bar {
         }
         if self.origin == "legacy" {
             ensure!(
-                matches!(self.status.as_str(), "legacy" | "gap")
+                matches!(self.status, "legacy" | "gap")
                     && self.coverage.is_none()
                     && self.source_span.is_none()
                     && !self.feed.trim().is_empty(),
@@ -124,7 +126,7 @@ impl Bar {
         ensure!(
             s.span != "1m"
                 && matches!(
-                    (s.provider, self.feed.as_str(), s.crypto),
+                    (s.provider, self.feed, s.crypto),
                     ("yahoo", "yahoo", _)
                         | ("coinbase", "coinbase", true)
                         | ("alpaca", "iex" | "sip" | "mixed", false)
@@ -132,22 +134,30 @@ impl Bar {
                 ),
             "source"
         );
+        // Daily slots are date labels. Legacy rows do not assert a modern
+        // source grid. Direct intervals need not be locally rolled hours.
+        if s.span != "1d" {
+            ensure!(
+                self.start % FIVE == 0 && self.end % FIVE == 0,
+                "five-minute grid"
+            );
+        }
         if self.origin == "direct" {
             ensure!(
                 self.source.is_some()
-                    && self.source_span.as_deref() == Some(s.span)
+                    && self.source_span == Some(s.span)
                     && self.coverage.is_none()
-                    && !matches!(self.feed.as_str(), "mixed" | "unknown"),
+                    && !matches!(self.feed, "mixed" | "unknown"),
                 "direct"
             );
             ensure!(
-                matches!(self.status.as_str(), "gap" | "confirmed" | "provisional")
+                matches!(self.status, "gap" | "confirmed" | "provisional")
                     && !(self.feed == "iex" && self.status == "confirmed"),
                 "direct status"
             );
             if self.feed == "sip" && s.span == "5m" && self.status == "confirmed" {
                 ensure!(
-                    self.observed.is_some_and(|at| at >= self.end + 3 * FIVE),
+                    self.observed.context("missing SIP time")? >= sip_eligible(self.end)?,
                     "early SIP"
                 )
             }
@@ -157,9 +167,22 @@ impl Bar {
                     && self.source.is_none()
                     && self.source_rev.is_none()
                     && s.span == "1h"
-                    && self.source_span.as_deref() == Some("5m"),
+                    && self.source_span == Some("5m"),
                 "derived"
             );
+            if s.us_equity {
+                // Only the shape of a regular session is knowable here.
+                // Whether this particular date closes early needs a calendar.
+                let local = start.with_timezone(&chrono_tz::America::New_York);
+                let hour = local.hour();
+                ensure!(
+                    local.date_naive() == d
+                        && local.minute() == 30
+                        && ((duration == 12 * FIVE && (9..=14).contains(&hour))
+                            || (duration == 6 * FIVE && matches!(hour, 12 | 15))),
+                    "US rollup bounds"
+                );
+            }
             let cov = self.coverage.as_ref().context("coverage")?;
             keys(cov, "slots")?;
             let mask = text(&cov["slots"])?;
@@ -168,10 +191,18 @@ impl Bar {
                 "coverage length"
             );
             let mut bits = 0;
+            let mut earliest = self.end;
+            let mut constituent_end = self.start;
             for b in mask.bytes() {
+                constituent_end = constituent_end
+                    .checked_add(FIVE)
+                    .context("constituent end")?;
                 bits |= match b {
                     b'I' => 1,
-                    b'S' => 2,
+                    b'S' => {
+                        earliest = earliest.max(sip_eligible(constituent_end)?);
+                        2
+                    }
                     b'C' => 4,
                     b'Y' => 8,
                     b'-' | b'?' => 0,
@@ -195,30 +226,76 @@ impl Bar {
                 "confirmed"
             };
             ensure!(self.feed == feed && self.status == status, "coverage state");
+            // Gap letters are last-known evidence, not a fresh calculation.
+            if let Some(at) = self.observed.filter(|_| status != "gap") {
+                ensure!(at >= earliest, "early derived observation");
+            }
         }
         Ok(())
     }
 }
+fn sip_eligible(end: i64) -> Result<i64> {
+    end.checked_add(3 * FIVE).context("SIP deadline")
+}
 pub(super) fn validate(c: &Connection) -> Result<()> {
     let mut instruments = HashMap::new();
-    each(c, "SELECT id,kind,zone FROM instrument", |r| {
+    each(c, "SELECT id,kind,zone,venue FROM instrument", |r| {
         let zone = r
             .get::<_, String>(2)?
             .parse::<chrono_tz::Tz>()
             .map_err(|_| anyhow::anyhow!("zone"))?;
         let crypto = r.get::<_, String>(1)? == "CRYPTO";
         ensure!(!crypto || zone == chrono_tz::UTC, "crypto zone");
-        instruments.insert(r.get::<_, Id<Instrument>>(0)?, (crypto, zone));
+        let us_equity = !crypto
+            && matches!(
+                r.get_ref(3)?.as_str()?,
+                "US" | "XNYS" | "XNAS" | "ARCX" | "XASE" | "NYSE" | "NASDAQ"
+            );
+        instruments.insert(r.get::<_, Id<Instrument>>(0)?, (crypto, zone, us_equity));
         Ok(())
     })?;
-    each(c,"SELECT instrument_id,provider,span,slot,day,start_at,end_at,source_at,observed_at,feed,origin,source_span,status,coverage,source_rev,open,close,prior FROM bar",|r|{
- let &(crypto,zone)=instruments.get(&r.get(0)?).context("instrument")?;
- let series=Series{provider:r.get_ref(1)?.as_str()?,span:r.get_ref(2)?.as_str()?,slot:r.get(3)?,crypto,zone};
- let current=Bar{day:r.get(4)?,start:r.get(5)?,end:r.get(6)?,source:r.get(7)?,observed:r.get(8)?,feed:r.get(9)?,origin:r.get(10)?,source_span:r.get(11)?,status:r.get(12)?,coverage:r.get::<_,Option<String>>(13)?.as_deref().map(|s|decode(c,s)).transpose()?,source_rev:r.get(14)?,open:r.get(15)?,close:r.get(16)?};
- current.check(&series)?;
- if let Some(raw)=r.get::<_,Option<String>>(17)?{
- let prior=Bar::prior(&decode(c,&raw)?)?;
- prior.check(&series)?;
- ensure!(prior.status!="gap"&&!(prior.status=="confirmed"&&current.status=="provisional"),"prior downgrade");
- }Ok(())})
+    let sql = "SELECT instrument_id,provider,span,slot,day,start_at,end_at,source_at,
+        observed_at,feed,origin,source_span,status,coverage,source_rev,open,close,prior FROM bar";
+    each(c, sql, |r| {
+        let &(crypto, zone, us_equity) = instruments.get(&r.get(0)?).context("instrument")?;
+        let series = Series {
+            provider: r.get_ref(1)?.as_str()?,
+            span: r.get_ref(2)?.as_str()?,
+            slot: r.get(3)?,
+            crypto,
+            zone,
+            us_equity,
+        };
+        let current = Bar {
+            day: r.get_ref(4)?.as_str()?,
+            start: r.get(5)?,
+            end: r.get(6)?,
+            source: r.get(7)?,
+            observed: r.get(8)?,
+            feed: r.get_ref(9)?.as_str()?,
+            origin: r.get_ref(10)?.as_str()?,
+            source_span: r.get_ref(11)?.as_str_or_null()?,
+            status: r.get_ref(12)?.as_str()?,
+            coverage: r
+                .get_ref(13)?
+                .as_str_or_null()?
+                .map(|s| decode(c, s))
+                .transpose()?,
+            source_rev: r.get_ref(14)?.as_str_or_null()?,
+            open: r.get_ref(15)?.as_str_or_null()?,
+            close: r.get_ref(16)?.as_str_or_null()?,
+        };
+        current.check(&series)?;
+        if let Some(raw) = r.get_ref(17)?.as_str_or_null()? {
+            let value = decode(c, raw)?;
+            let prior = Bar::prior(&value)?;
+            prior.check(&series)?;
+            ensure!(
+                prior.status != "gap"
+                    && !(prior.status == "confirmed" && current.status == "provisional"),
+                "prior downgrade"
+            );
+        }
+        Ok(())
+    })
 }

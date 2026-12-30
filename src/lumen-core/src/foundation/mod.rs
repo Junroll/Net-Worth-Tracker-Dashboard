@@ -5,6 +5,7 @@ mod constraints;
 mod document;
 mod links;
 mod market;
+mod market_tests;
 #[cfg(target_os = "linux")]
 mod profile;
 mod structural_tests;
@@ -34,4 +35,19 @@ fn configure(c: Connection) -> Result<Connection> {
 }
 fn memory() -> Result<Connection> {
     configure(Connection::open_in_memory()?)
+}
+
+// Enabled only on the thread running the ignored workload. Nested intervals
+// are inclusive, so a full check already contains the per-scan timings.
+thread_local! {
+    static MEASURE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+fn timed<T>(label: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    if !MEASURE.get() {
+        return f();
+    }
+    let start = std::time::Instant::now();
+    let result = f();
+    println!("timing {label} {}", start.elapsed().as_micros());
+    result
 }

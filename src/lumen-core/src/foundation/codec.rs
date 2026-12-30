@@ -74,8 +74,18 @@ pub(super) fn currency(s: &str) -> Result<()> {
     Ok(())
 }
 pub(super) fn day(s: &str) -> Result<NaiveDate> {
-    let d = NaiveDate::parse_from_str(s, "%Y-%m-%d")?;
-    ensure!(s.len() == 10 && d.year() > 0 && s == d.to_string(), "day");
+    // Chrono accepts flexible widths. Check the wire shape without formatting
+    // a second date string for every stored observation.
+    ensure!(
+        s.len() == 10
+            && s.bytes().enumerate().all(|(i, b)| match i {
+                4 | 7 => b == b'-',
+                _ => b.is_ascii_digit(),
+            }),
+        "day"
+    );
+    let d = s.parse::<NaiveDate>()?;
+    ensure!(d.year() > 0, "day");
     Ok(d)
 }
 pub(super) fn instant(us: i64) -> Result<DateTime<Utc>> {
@@ -209,6 +219,16 @@ fn boundaries() -> Result<()> {
         Decimal::stored(&Decimal::parse(s)?.0)?;
     }
     day("2024-02-29")?;
+    for malformed in [
+        "2024-2-029",
+        " 024-02-29",
+        "2024/02/29",
+        "2024-02-29 ",
+        "+024-02-29",
+        "２０２４-02-29",
+    ] {
+        assert!(day(malformed).is_err());
+    }
     assert!(day("0000-01-01").is_err() && day("2025-02-29").is_err());
     assert!(
         instant(i64::MAX).is_err()

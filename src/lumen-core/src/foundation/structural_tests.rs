@@ -114,3 +114,159 @@ fn displaced_hour() -> Result<()> {
     structural(&c)?;
     Ok(())
 }
+
+fn regression(sql: &str, reason: &str) -> Result<()> {
+    let c = populated()?;
+    structural(&c)?;
+    assert_eq!(c.execute(sql, [])?, 1, "{sql}");
+    let err = structural(&c).expect_err("accepted a malformed fixture");
+    assert_eq!(err.to_string(), reason, "{sql}");
+    Ok(())
+}
+
+#[test]
+fn regression_a_security() -> Result<()> {
+    regression("UPDATE occurrence SET posting_id=(SELECT id FROM posting WHERE side='BUY') WHERE outcome='posted';", "posted deposit")
+}
+#[test]
+fn regression_b_day() -> Result<()> {
+    regression(
+        "UPDATE occurrence SET due='2025-12-07' WHERE outcome='posted';",
+        "posted day",
+    )
+}
+#[test]
+fn regression_c_grid() -> Result<()> {
+    regression(
+        "UPDATE bar SET slot=slot+1,start_at=start_at+1,end_at=end_at+1;",
+        "five-minute grid",
+    )
+}
+#[test]
+fn regression_d_observation() -> Result<()> {
+    regression("UPDATE bar SET observed_at=start_at-1,feed='sip',coverage=json_object('slots','SSSSSSSSSSSS'),status='confirmed';", "early derived observation")
+}
+#[test]
+fn regression_missing() -> Result<()> {
+    regression(
+        "UPDATE occurrence SET posting_id=zeroblob(16) WHERE outcome='posted'",
+        "history",
+    )
+}
+
+// Always validate the surrounding ledger first. Changing only the slot's
+// reference must be what makes an otherwise valid transfer or repayment fail.
+#[test]
+fn posted_legs() -> Result<()> {
+    let c = populated()?;
+    c.execute_batch(
+        "
+        INSERT INTO holding(id, account_id, position, category, is_liability, currency)
+          SELECT zeroblob(16), id, 20, 'CASH_CHECKING', 0, 'USD' FROM account WHERE portfolio;
+        INSERT INTO posting(id,holding_id,seq,day,side,cash,pair_id)
+          VALUES (randomblob(16),zeroblob(16),21,'2026-01-05','DEPOSIT',2000,randomblob(16));
+    ",
+    )?;
+    c.execute("INSERT INTO posting(id,holding_id,seq,day,side,cash,pair_id)
+       SELECT randomblob(16),holding_id,22,day,'WITHDRAW',cash,(SELECT pair_id FROM posting WHERE seq=21)
+       FROM posting WHERE seq=7", [])?;
+    c.execute(
+        "INSERT INTO posting(id,holding_id,seq,day,side,cash)
+       SELECT randomblob(16),holding_id,23,day,'DEPOSIT',cash FROM posting WHERE seq=7",
+        [],
+    )?;
+    c.execute("INSERT INTO manual_event(id,holding_id,seq,day,kind,amount,cash_posting_id)
+       SELECT randomblob(16),holding_id,24,day,'Repayment',2000,(SELECT id FROM posting WHERE seq=23)
+       FROM manual_event WHERE kind='Payment'", [])?;
+    c.execute(
+        "INSERT INTO posting(id,holding_id,seq,day,side,cash)
+       SELECT randomblob(16),holding_id,25,day,'WITHDRAW',cash FROM posting WHERE seq=7",
+        [],
+    )?;
+    structural(&c)?;
+    for seq in [21, 23, 25] {
+        assert_eq!(c.execute("UPDATE occurrence SET posting_id=(SELECT id FROM posting WHERE seq=?) WHERE outcome='posted'",[seq])?,1);
+        assert_eq!(structural(&c).unwrap_err().to_string(), "posted deposit");
+    }
+    Ok(())
+}
+
+#[test]
+fn historical_attribution() -> Result<()> {
+    let c = populated()?;
+    structural(&c)?;
+    for sql in [
+        "UPDATE posting SET income_token=NULL WHERE seq=7",
+        "UPDATE posting SET income_token=(SELECT income_token FROM retired) WHERE seq=7",
+        "UPDATE posting SET income_token=NULL,annotation=json_object('type','Interest') WHERE seq=7",
+        "INSERT INTO account(id,position,name,portfolio,account_type) VALUES(zeroblob(16),30,'New',0,'Savings');
+         INSERT INTO holding(id,account_id,position,category,is_liability,currency,opening_amount)
+           VALUES(randomblob(16),zeroblob(16),31,'CASH_SAVINGS',0,'USD',0);
+         UPDATE task SET rev=rev+1,amount=777,title='Edited',due='2027-03-31',account_id=zeroblob(16),
+           holding_id=(SELECT id FROM holding WHERE position=31) WHERE kind='income'",
+        "INSERT INTO retired SELECT id,'scheduled_tasks',rev+1,income_token FROM task WHERE kind='income';
+         DELETE FROM task WHERE kind='income'",
+        "INSERT INTO retired(id,kind,last_rev) SELECT id,'transactions',rev+1 FROM posting WHERE seq=7;
+         DELETE FROM posting WHERE seq=7",
+    ]{
+        c.execute_batch(sql)?;
+        structural(&c)?;
+    }
+    assert_eq!(
+        c.execute(
+            "UPDATE retired SET kind='goals' WHERE kind='transactions'",
+            []
+        )?,
+        1
+    );
+    assert_eq!(structural(&c).unwrap_err().to_string(), "history");
+    Ok(())
+}
+
+#[test]
+fn other_outcomes() -> Result<()> {
+    let c = populated()?;
+    c.execute_batch("INSERT INTO task(id,position,kind,title,repeat,due,legacy_due_at)
+       VALUES(zeroblob(16),26,'legacy','Old','Weekly','2026-01-12',1768176000000000);
+       INSERT INTO task(id,position,kind,title,repeat,due) VALUES(randomblob(16),27,'template','Preset','Weekly','2026-01-12');
+       INSERT INTO occurrence(task_id,due,outcome) VALUES(zeroblob(16),'2026-01-05','advanced');
+       INSERT INTO occurrence(task_id,due,outcome) SELECT id,'2026-01-12','skipped' FROM task WHERE kind='income'")?;
+    structural(&c)?;
+    for (outcome, position) in [
+        ("advanced", 27),
+        ("skipped", 26),
+        ("completed", 27),
+        ("posted", 27),
+    ] {
+        let tx = c.unchecked_transaction()?;
+        assert_eq!(tx.execute("UPDATE occurrence SET task_id=(SELECT id FROM task WHERE position=?) WHERE outcome=? AND due>='2026-01-01'",rusqlite::params![position,outcome])?,1);
+        assert_eq!(structural(&tx).unwrap_err().to_string(), "slot kind");
+        tx.rollback()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn receipt_spellings() -> Result<()> {
+    let c = populated()?;
+    for json in [
+        r#"{"code":"accepted","rev":"1"}"#,
+        r#"{ "rev": "1", "code":"accepted" }"#,
+        r#"{"co\u0064e":"accepted","rev":"1"}"#,
+    ] {
+        assert_eq!(c.execute("UPDATE intent SET result=?", [json])?, 1);
+        structural(&c)?;
+    }
+    for json in [
+        r#"{"code":"created","code":"accepted","rev":"1"}"#,
+        r#"{"code":"accepted","rev":"1","r\u0065v":"2"}"#,
+        r#"{"code":"accepted","rev":{"a":1,"a":2}}"#,
+    ] {
+        assert_eq!(c.execute("UPDATE intent SET result=?", [json])?, 1);
+        assert_eq!(
+            structural(&c).unwrap_err().to_string(),
+            "duplicate JSON key"
+        );
+    }
+    Ok(())
+}

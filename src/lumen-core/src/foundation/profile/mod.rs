@@ -119,7 +119,7 @@ fn close(c: Connection) -> Result<()> {
 }
 fn check(c: &Connection, h: &History) -> Result<usize> {
     let v = h.recognize(c)?;
-    structural(c)?;
+    timed("structural", || structural(c))?;
     Ok(v)
 }
 fn reserve(root: &Path) -> Result<File> {
@@ -215,7 +215,7 @@ fn identity(c: &Connection) -> Result<String> {
     )
 }
 fn preflight(c: Connection, h: &History, binding: &Path) -> Result<String> {
-    check(&c, h)?;
+    timed("preflight_check", || check(&c, h))?;
     let id = identity(&c)?;
     if exists(binding)? {
         ensure!(fs::read_to_string(binding)? == id, "different lineage");
@@ -298,7 +298,12 @@ fn inspect(folder: &Path, h: &History, binding: &Path, hook: Hook) -> Result<((u
         space(tmp.path(), total, hook)?;
         for src in files {
             if exists(src)? {
-                fs::copy(src, tmp.path().join(src.file_name().context("file")?))?;
+                timed("copy", || {
+                    Ok(fs::copy(
+                        src,
+                        tmp.path().join(src.file_name().context("file")?),
+                    )?)
+                })?;
             }
         }
         preflight(connect(&tmp.path().join(DB), true)?, h, binding)?
@@ -335,7 +340,7 @@ fn prove_lock(p: &Path) -> Result<()> {
     Ok(())
 }
 fn open(root: &Path, h: &History, hook: Hook) -> Result<Guard> {
-    let lock = reserve(root)?;
+    let lock = timed("profile_lock", || reserve(root))?;
     clean_root(root)?;
     let folder = root.join(STORE);
     let binding = root.join(".bound");
@@ -353,12 +358,12 @@ fn open(root: &Path, h: &History, hook: Hook) -> Result<Guard> {
         stage(root, h, hook)?;
     }
     let p = folder.join(DB);
-    let (id, lineage) = inspect(&folder, h, &binding, hook)?;
+    let (id, lineage) = timed("inspect", || inspect(&folder, h, &binding, hook))?;
     hook("inspected")?;
     ensure!(private(&p, false)? == id, "source changed");
-    let db = exclusive(&p)?;
+    let db = timed("sqlite_lock", || exclusive(&p))?;
     ensure!(private(&p, false)? == id, "source changed");
-    let version = check(&db, h)?;
+    let version = timed("locked_check", || check(&db, h))?;
     ensure!(identity(&db)? == lineage, "lineage changed");
     if !exists(&binding)? {
         let mut file = tempfile::Builder::new()

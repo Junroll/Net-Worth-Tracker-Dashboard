@@ -130,7 +130,7 @@ impl History {
         ensure!(&fingerprint(c)? == expected, "transition catalog");
         Ok(())
     }
-    pub fn recognize(&self, c: &Connection) -> Result<usize> {
+    fn catalog_version(&self, c: &Connection) -> Result<usize> {
         ensure!(
             number(c, "PRAGMA application_id")? == APP,
             "foreign or Python ledger"
@@ -139,12 +139,24 @@ impl History {
         ensure!(v > 0 && v <= self.latest(), "unsupported Rust version");
         ensure!(fingerprint(c)? == self.steps[v - 1].1, "catalog drift");
         ensure!(number(c,"SELECT count(*) FROM ledger WHERE family='lumen.local.rust' AND owner=1 AND money_policy=1")?==1&&number(c,"SELECT count(*) FROM worker")?==1,"family or seed");
+        Ok(v)
+    }
+    pub fn recognize(&self, c: &Connection) -> Result<usize> {
+        let v = timed("catalog", || self.catalog_version(c))?;
         ensure!(
-            c.query_one("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))? == "ok",
+            timed("integrity", || Ok(c.query_one(
+                "PRAGMA integrity_check",
+                [],
+                |r| r.get::<_, String>(0)
+            )?))?
+                == "ok",
             "integrity"
         );
         ensure!(
-            number(c, "SELECT count(*) FROM pragma_foreign_key_check")? == 0,
+            timed("catalog_fk", || number(
+                c,
+                "SELECT count(*) FROM pragma_foreign_key_check"
+            ))? == 0,
             "foreign keys"
         );
         Ok(v)

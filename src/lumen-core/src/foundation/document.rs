@@ -2,11 +2,24 @@ use super::{codec::*, *};
 use serde_json::Value;
 use std::collections::HashSet;
 
-// Check every object before Value can collapse repeated keys.
-pub(super) fn decode(c: &Connection, s: &str) -> Result<Value> {
+fn unique_keys(c: &Connection, s: &str) -> Result<()> {
     let unique=c.prepare_cached("SELECT NOT EXISTS(SELECT 1 FROM json_tree(?) WHERE key IS NOT NULL GROUP BY parent,key HAVING count(*)>1)")?.query_one([s],|r|r.get::<_,bool>(0))?;
     ensure!(unique, "duplicate JSON key");
+    Ok(())
+}
+pub(super) fn decode(c: &Connection, s: &str) -> Result<Value> {
+    unique_keys(c, s)?;
     Ok(serde_json::from_str(s)?)
+}
+pub(super) fn receipt(c: &Connection, raw: &str) -> Result<Value> {
+    ensure!(raw.len() <= 512, "acknowledgement");
+    let value: Value = serde_json::from_str(raw)?;
+    // A serialized Value contains each key once. Exact byte equality proves
+    // no key was collapsed. Other spellings still require the full check.
+    if serde_json::to_string(&value)? != raw {
+        unique_keys(c, raw)?;
+    }
+    Ok(value)
 }
 pub(super) fn keys(v: &Value, allowed: &str) -> Result<()> {
     for k in v.as_object().context("object")?.keys() {

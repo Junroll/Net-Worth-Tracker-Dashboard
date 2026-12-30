@@ -68,12 +68,14 @@ fn workload() -> Result<()> {
     println!("secondary bytes {}",number(&g.db,"SELECT sum(pgsize) FROM dbstat WHERE name IN (SELECT name FROM sqlite_schema WHERE type='index')")?);
     drop(g);
     let h = History::shipped()?;
+    MEASURE.set(true);
     for _ in 0..2 {
         let then = Instant::now();
         let g = open(s.path(), &h, &pass)?;
         println!("reopen {:?}", then.elapsed());
         drop(g);
     }
+    MEASURE.set(false);
     let g = s.open()?;
     let then = Instant::now();
     check(&g.db, &h)?;

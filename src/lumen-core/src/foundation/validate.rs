@@ -65,7 +65,10 @@ fn scalars(c: &Connection) -> Result<()> {
 }
 pub(super) fn structural(c: &Connection) -> Result<HashSet<Uuid>> {
     ensure!(
-        number(c, "SELECT count(*) FROM pragma_foreign_key_check")? == 0,
+        timed("structural_fk", || number(
+            c,
+            "SELECT count(*) FROM pragma_foreign_key_check"
+        ))? == 0,
         "foreign key"
     );
     let mut ids = HashSet::new();
@@ -94,51 +97,7 @@ pub(super) fn structural(c: &Connection) -> Result<HashSet<Uuid>> {
         );
         Ok(())
     })?;
-    each(c, "SELECT id,epoch,result FROM intent", |r| {
-        r.get::<_, Id<Intent>>(0)?;
-        r.get::<_, Id<Epoch>>(1)?;
-        let raw: String = r.get(2)?;
-        let ack = decode(c, &raw)?;
-        keys(&ack, "code id kind rev count more")?;
-        ensure!(
-            raw.len() <= 512
-                && matches!(
-                    text(&ack["code"])?,
-                    "accepted" | "created" | "updated" | "deleted" | "batch"
-                ),
-            "acknowledgement"
-        );
-        if let Some(v) = ack.get("rev") {
-            money(v)?;
-        }
-        if let Some(v) = ack.get("id") {
-            Id::<Uuid>::parse(text(v)?)?;
-            ensure!(
-                matches!(
-                    text(&ack["kind"])?,
-                    "account"
-                        | "holding"
-                        | "posting"
-                        | "task"
-                        | "goal"
-                        | "graph"
-                        | "settings"
-                        | "manual_event"
-                        | "alert"
-                ),
-                "result kind"
-            );
-        } else {
-            ensure!(ack.get("kind").is_none(), "result kind without id")
-        }
-        if let Some(v) = ack.get("count") {
-            ensure!(v.as_u64().is_some_and(|n| n <= 64), "count");
-            flag(&ack["more"])?;
-        } else {
-            ensure!(ack.get("more").is_none(), "batch flag")
-        }
-        Ok(())
-    })?;
+    timed("receipts", || receipts(c))?;
     let mut tokens = HashSet::new();
     each(
         c,
@@ -205,7 +164,7 @@ pub(super) fn structural(c: &Connection) -> Result<HashSet<Uuid>> {
     )?;
     scalars(c)?;
     links::validate(c)?;
-    market::validate(c)?;
+    timed("bars", || market::validate(c))?;
     Ok(ids)
 }
 const CHECKS:&[(&str,&str)]=&[
@@ -218,6 +177,14 @@ const CHECKS:&[(&str,&str)]=&[
  SELECT 1 FROM occurrence WHERE task_id NOT IN tasks OR successor_id NOT IN tasks OR posting_id NOT IN legs"),
 ("slot kind","SELECT 1 FROM occurrence o LEFT JOIN task t ON o.task_id=t.id LEFT JOIN task s ON s.id=o.successor_id
  WHERE t.kind<>CASE o.outcome WHEN 'completed' THEN 'occurrence' WHEN 'advanced' THEN 'legacy' ELSE 'income' END OR s.kind<>'occurrence'"),
+// The history check admits typed tombstones. Only live postings still have
+// facts to compare. Neither the current task nor attribution proves origin.
+("posted deposit","SELECT 1 FROM occurrence o JOIN posting p ON p.id=o.posting_id
+ JOIN holding h ON h.id=p.holding_id LEFT JOIN manual_event m ON m.cash_posting_id=p.id
+ WHERE o.outcome='posted' AND (p.side<>'DEPOSIT' OR p.pair_id IS NOT NULL OR m.id IS NOT NULL
+ OR h.category NOT IN ('CASH_CHECKING','CASH_SAVINGS'))"),
+("posted day","SELECT 1 FROM occurrence o JOIN posting p ON p.id=o.posting_id
+ WHERE o.outcome='posted' AND p.day<>o.due"),
 ("single or currency","SELECT a.id FROM account a LEFT JOIN holding h ON h.account_id=a.id GROUP BY a.id
  HAVING (NOT a.portfolio AND count(h.id)<>1) OR count(DISTINCT h.currency)>1
  OR sum(h.category IN ('CASH_SAVINGS','CASH_CHECKING'))>1 OR count(DISTINCT h.instrument_id)<>count(h.instrument_id)
@@ -258,3 +225,49 @@ const CHECKS:&[(&str,&str)]=&[
  WHERE t.account_id<>h.account_id OR (t.kind='income' AND (t.account_id IS NULL OR a.portfolio OR h.id IS NULL OR h.category NOT IN ('CASH_CHECKING','CASH_SAVINGS')))"),
 ("goal target","SELECT 1 FROM goal WHERE goal_type='TARGET_BALANCE' AND target=0")
 ];
+
+fn receipts(c: &Connection) -> Result<()> {
+    each(c, "SELECT id,epoch,result FROM intent", |r| {
+        r.get::<_, Id<Intent>>(0)?;
+        r.get::<_, Id<Epoch>>(1)?;
+        let ack = receipt(c, r.get_ref(2)?.as_str()?)?;
+        keys(&ack, "code id kind rev count more")?;
+        ensure!(
+            matches!(
+                text(&ack["code"])?,
+                "accepted" | "created" | "updated" | "deleted" | "batch"
+            ),
+            "acknowledgement"
+        );
+        if let Some(v) = ack.get("rev") {
+            money(v)?;
+        }
+        if let Some(v) = ack.get("id") {
+            Id::<Uuid>::parse(text(v)?)?;
+            ensure!(
+                matches!(
+                    text(&ack["kind"])?,
+                    "account"
+                        | "holding"
+                        | "posting"
+                        | "task"
+                        | "goal"
+                        | "graph"
+                        | "settings"
+                        | "manual_event"
+                        | "alert"
+                ),
+                "result kind"
+            );
+        } else {
+            ensure!(ack.get("kind").is_none(), "result kind without id")
+        }
+        if let Some(v) = ack.get("count") {
+            ensure!(v.as_u64().is_some_and(|n| n <= 64), "count");
+            flag(&ack["more"])?;
+        } else {
+            ensure!(ack.get("more").is_none(), "batch flag")
+        }
+        Ok(())
+    })
+}
