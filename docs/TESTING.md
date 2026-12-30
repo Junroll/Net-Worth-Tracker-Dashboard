@@ -141,3 +141,45 @@ uv run --locked --python 3.12 python tests/pinned_upgrades.py
 [Ordinary CI](../.github/workflows/ci.yml) runs one fresh [136-case drill](REFERENCE.md#phase-3b1-planner-comparison) with two independent Rust reads. No Git history is needed. The full option uses only the pinned historical writers for its four additional snapshots. The existing Python recovery suite exercises its own disposable databases. Never run startup against a comparison copy.
 
 Standalone Rust checks include [pin and inventory tampering](../src/lumen-core/tests/history.rs), [statement boundaries](../src/lumen-core/src/planner/history.rs), [test-only steps 2 and 3](../src/lumen-core/src/planner/tests.rs) starting at markers 0 through 3, and [storage safeguards](../src/lumen-core/src/storage/tests.rs) including actual write refusal, contention, WAL and links. No future migration ships. Permission denial is exercised when the test user lacks permission to read mode 000. See the [planning boundary](MIGRATIONS.md#read-only-planning-in-phase-3b1).
+
+## Phase 3B.3 foundation
+
+Run all [standalone checks](#phase-3a-reader) and [historical comparisons](#phase-3b1-planner) in a clean checkout with private HOME and TMPDIR. In src/lumen-core use the following focused checks. The last command runs the heavy measurement outside regular CI.
+
+```sh
+cargo check --locked
+cargo test --locked --lib foundation
+cargo test --locked --release --lib foundation::profile::measurement::workload -- --ignored --nocapture
+```
+
+### Invariant matrix
+
+| Area | SQL | Rust checks | Later acceptance |
+| --- | --- | --- | --- |
+| [Catalog](../src/lumen-core/src/foundation/constraints.rs) | 20 STRICT tables, 190 columns, 17 WITHOUT ROWID, 15 immediate RESTRICT links, 28 indexes in sqlite_schema including six partial, no views or triggers | Compare exact fingerprint, declared fields, keys and nullable shapes. Insert each table, reject invalid fields and duplicates. Check family, markers, seed counts, integrity and FKs. | Independent private source inventory and platform recovery |
+| [Identity](../src/lumen-core/src/foundation/codec.rs) | 16-byte BLOBs, positive revisions, nonnegative book revision and counters | Existing bits, canonical wire keys, repeated milliseconds, collision retries, typed lookups, global disjointness, next ordinal, checked increments | Epoch and stale-write tests, every parent and editor revision, append-only deletion enforcement across commands |
+| Amounts and time | Integer hundredths, decimal syntax, positive and signed shapes, day patterns, flags | Exact bounded parsing, 148 pinned currencies, Gregorian dates, UTC microseconds, JSON string money and boolean North Star tags | Settlement, replay, FX selection, valuation, toggling at zero, old binary64 reconciliation |
+| [Relationships](../src/lumen-core/src/foundation/validate.rs) | Mode, side, token, statement and singleton checks, cash-leg uniqueness | Single membership, homogeneous groups, snapshot presence, two legs and compatible sides, cash transfer amounts, manual funding day, amount, currency, side and statement order | Statement residuals, chronological balances, pair product, reversal and cache invalidation |
+| [Documents](../src/lumen-core/src/foundation/links.rs) | Object shape and four nullable JSON exceptions | Duplicate members, allowlists, bucket ownership and split sums, goal mirrors, graph topology, typed task references, historical planner tokens and template scopes | Full form validation, custom metadata interpretation, destructive edit guards and schedule cursor eligibility |
+| [Receipts](../src/lumen-core/src/foundation/structural_tests.rs) | Unique command and slot keys, 32-byte digest, unique posting and successor and one advancing completion | Compact acknowledgement shape, live or typed retired references, successor cycles, ownership of tokens, alert targets, survival after deletion | Canonical command envelope, pending queues, lost reply, retry conflicts and restore epochs. Receipt IDs are inert. |
+| [Market](../src/lumen-core/src/foundation/market.rs) | Composite slots, required fields by origin, null gap prices, bounded prior presence | Exact prices, bounds, label day, provenance shape, mask length and status, direct SIP delay, nonrecursive prior with reason and string microseconds | Exchange calendars, entitlements, actual replacement ordering, repair and retention |
+| [Recovery](../src/lumen-core/src/foundation/profile/tests.rs) | FULL, foreign keys, exclusive transactions and online backup | Byte-preserving refusals, competing processes, rollback and WAL, no-replace publication, altered backup, version and commit exits, two reopens | Windows and macOS, power cuts, partial sector writes, device state, archive modes and installed upgrades |
+
+The validator checks storage relationships in one image. It cannot prove historical intent, detect all old deletions, authenticate sidecars, authorize activation or certify financial results. Test-only acknowledgement fields and task form labels are internal. Treat unknown keys as exceptions pending explicit review. Preserve absent, JSON null and empty values. Use a separate historical reader for any old encodings.
+
+**Scheduling regression for 3.16.** Put a malformed due slot between two eligible unrelated schedules. Fail the batch without any posting, slot, acknowledgement or cursor advance. Report the blocking schedule. Exercise restart, repair or deliberate isolation, then retry in due and position order. Require eventual progress of the unrelated schedules with exactly one posting apiece. Include a lost response after commit. Never partially commit the failed batch.
+
+### Linux measurement
+
+[Repeatable workload](../src/lumen-core/src/foundation/profile/measurement.rs), Linux 6.18.64 x86-64, AMD EPYC 9V74 guest, Rust 1.101.0 optimized, bundled SQLite 3.55.0, 4096-byte pages, rollback journal and FULL. Fixed synthetic timestamps model 25 × 7,000 equity weekdays from 1998 with a missing week and 25 × 3,000 crypto days from 2017. Include 25 explicit gap rows, reject a duplicate, retain 73,000 compact intents at 20 per day for 3,650 days. These are storage fixtures with artificial session bounds.
+
+| Metric | One local run |
+| --- | --- |
+| Total, bar tree, range index, all secondary indexes | 58,359,808 / 34,197,504 / 15,167,488 / 15,278,080 bytes |
+| Intent tree and process peak RSS | 8,773,632 bytes, about 120 bytes per intent. 12,560 KiB peak |
+| Fill, reopen twice, separate full validation | 2.901 s, 4.085 and 4.113 s, 2.859 s |
+| Raw copy, backup including source and independent evidence | 0.203 s, 1.988 s |
+| Equity 2000–2019, 5,212 rows | Primary key prefix plus slot bounds, 0.880 ms mean |
+| All January 2020 bars, 1,350 rows | bar_span_day_instrument_id on span and day, 9.138 ms mean |
+
+Twenty prepared-query passes drain the rows. Same-process timings vary with cache and host load. They exclude UI and network. The wide range index accounts for nearly all secondary bytes. Unlike the [100,000-transaction prototype](IDENTITY_EVIDENCE.md#cost-and-limits), this fixture measures price and receipt trees, so its size cannot establish a transaction-layout improvement. Full validation runs at preflight and again under lock. Profile cold startup before integration and keep equivalent rejection coverage when optimizing.

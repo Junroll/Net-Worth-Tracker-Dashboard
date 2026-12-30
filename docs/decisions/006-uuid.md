@@ -1,5 +1,7 @@
 # 006 · UUID identity across storage and transport
 
+**Amended for Rust by [007](007-rust-ledger.md).** Its compatibility, revision and recovery decisions supersede conflicting text below. Original evidence retained.
+
 **Accepted direction · 28 December 2026 · implementation pending.** Supersedes the key choice in [ADR 002](002-identity.md). Its reference safeguards still apply. The [Phase 1C runner](../MIGRATIONS.md) must preserve the existing ledger unchanged with respect to identity.
 
 ## Decision

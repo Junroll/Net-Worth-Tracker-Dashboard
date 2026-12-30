@@ -1,5 +1,7 @@
 # 002 · Database identity
 
+**Amended for Rust by [007](007-rust-ledger.md).** Its compatibility, revision and recovery decisions supersede conflicting text below. Original evidence retained.
+
 **Key choice superseded by [ADR 006](006-uuid.md) · 28 December 2026.** The safeguards below still apply. Original decision follows.
 
 Retain SQLite integer keys and `lumen_records` for all seven tracked entities. Strengthen reference handling. No key conversion, schema change or release is approved.

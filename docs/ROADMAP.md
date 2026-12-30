@@ -25,7 +25,7 @@ Retire the Python executable, FastAPI, private process pipe, Docker and browser 
 | --- | --- | --- |
 | 3.12.0 | Audit, identity decision and versioned upgrades | Supported existing ledgers upgrade safely, interrupted upgrades recover, repeat startup makes no changes |
 | 3.13.0 | Reference results and contract tests | Repeatable fixtures cover financial outputs, mutations, errors, backups and desktop startup |
-| 3.14.0 | Rust core, SQLite and identity integration | Both runtimes read equivalent isolated data, apply one migration history and preserve links |
+| 3.14.0 | Rust core, SQLite and identity integration | Compare isolated data and preserve links across separate histories under [ADR 007](decisions/007-rust-ledger.md) |
 | 3.15.0 | Accounts, transactions, valuation and history | Replayed balances, cost basis, reversals and charts agree with reviewed expected results |
 | 3.16.0 | Remaining domains and recovery | Feature workflows, scheduled operations and archive round trips pass against Rust |
 | 3.17.0 | Provider choice and market history | Feed reconciliation, provider rebuilds, offline use and graph behavior pass |
@@ -45,14 +45,14 @@ Follow the [working guide](../AGENTS.md), record decisions in the [index](decisi
 
 1. **1A · Read-only audit.** Inventory schema, relationships, indexes, triggers, settings JSON, compatibility paths, exports, scheduled jobs, contracts and all readers and writers. Document each source of truth, tracking coverage, duplicate calculations and possible dead code. Record evidence and uncertainties without removing code or changing data.
 2. **1B · Database identity.** The [identity experiments](IDENTITY_EVIDENCE.md) informed [ADR 002](decisions/002-identity.md). [ADR 006](decisions/006-uuid.md) supersedes its key choice. Validate embedded links and storage costs before any separate conversion.
-3. **1C · Migration implementation.** Build the Python runner and shared immutable history under the [upgrade policy](MIGRATIONS.md). Prove recognition, ordered upgrades, failure recovery, archive compatibility and repeat startup. Reuse that history in the Rust runner at 3.14.
+3. **1C · Migration implementation.** Build the Python runner and immutable Python history under the [upgrade policy](MIGRATIONS.md). Prove recognition, ordered upgrades, failure recovery, archive compatibility and repeat startup. Keep it for historical comparison at 3.14.
 
 During subsequent feature changes, extend strict TypeScript checks, move direct DOM bindings into component lifecycles and split large modules along tested boundaries.
 
 ## 3.13–3.14 · Contracts and Rust foundation
 
 - Phase 2 (3.13) established the [responsibility inventory](RETIREMENT.md), [reference cases and measurements](REFERENCE.md) and [writer blockers](REFERENCE.md#writer-blockers). Use them for 3.14 comparisons and revisit the [retirement audit](#repository-hygiene-and-retirement-audit) at each cutover.
-- **Phase 3A** added a standalone [read-only model](ARCHITECTURE.md#standalone-snapshot-reader) and [comparison](REFERENCE.md#phase-3a-snapshot-comparison) for closed synthetic schema-1 snapshots. Python still owns live storage. Next prove recognition and validation against the one immutable history in isolation. Writer reservation, migration execution, recovery, retry safety, numeric parity and [UUID evidence](decisions/006-uuid.md) remain separate gates.
+- **Phase 3A** added a standalone [read-only model](ARCHITECTURE.md#standalone-snapshot-reader) and [comparison](REFERENCE.md#phase-3a-snapshot-comparison) for closed synthetic schema-1 snapshots. Python still owns live storage. Next prove recognition and validation against the Python history in isolation. Writer reservation, migration execution, recovery, retry safety, numeric parity and [UUID evidence](decisions/006-uuid.md) remain separate gates.
 - Freeze the existing React request and response behavior through `localRequest`, including path, payload, startup currency, JSON names, omissions, nulls, status codes, empty responses and errors. Capture desktop commands outside the dashboard as well. Add explicit, tested extensions for provider settings later.
 - Expand [regression checks](TESTING.md) and the shared ledger replay fixtures. Run identical command sequences against independent copies of synthetic ledgers. Compare returned data, persisted effects, revisions and derived balances after restart. Investigate differences against accounting rules before accepting reference outputs. Use isolated fixtures only. Never test on a live ledger.
 - Benchmark launch, first usable dashboard, saves, history rebuild, database size and memory against 3.11.1. Preserve cached startup with background catch-up. Test offline and slow networks. Measure before setting performance budgets.
@@ -101,7 +101,7 @@ Offer these choices during onboarding and in Settings. Preserve existing users' 
 ## 3.18–4.0 · Upgrade and removal
 
 1. Keep `app.lumen.local`, the existing application data directory, `lumen.db`, legacy path handling, signing identity and the [dedicated release feed](https://github.com/Junroll/lumen-releases). Preserve automatic launch and daily update checks, manual checks, release notes, installation consent and restart behavior. Keep signing secrets outside source control.
-2. Exercise the real updater in isolated profiles using a test release destination. Cover macOS Apple Silicon and Intel, Windows x64 and Debian amd64. Test direct upgrades from 3.11.1, skipped versions, offline launch, invalid signatures, canceled installation, failed migrations and recovery. Older feed users need the documented one-time move to 3.11.1.
+2. Exercise the real updater in isolated profiles using a test release destination. Cover macOS Apple Silicon and Intel, Windows x64 and Debian amd64. Test explicit private transition from 3.11.1 with the Python profile preserved, no automatic adoption or blank replacement, skipped versions, offline launch, invalid signatures, canceled installation, failed migrations and recovery. Older feed users need the documented one-time move to 3.11.1.
 3. Verify user data, encrypted backups, preferences, scheduled activity and balances before and after restart. A binary rollback alone cannot undo a schema change. Test restoration of the matching backup with the compatible application before shipping.
 4. Replace sidecar-specific packaging checks with native startup, write, restart, backup and update checks. Remove Python, PyInstaller, the pipe, browser transport, Docker, obsolete workflows and unused dependencies only after parity. Test the resulting installers on clean machines and document the native development process.
 5. Promote a verified release to `main` only when authorized. Preserve the baseline commit for recovery. Moving a source repository requires separate workflow secret setup and an end-to-end update test.

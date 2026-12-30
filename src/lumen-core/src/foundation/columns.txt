@@ -1,0 +1,20 @@
+ledger one:P family:Name ledger_id:Uid owner:P money_policy:P epoch:Uid zone:Name next_seq:P change_seq:N
+retired id:Uid kind:Name last_rev:P income_token:Uid?
+intent id:Uid epoch:Uid request:B32 result:Obj
+occurrence task_id:Uid due:Day outcome:Name posting_id:Uid? successor_id:Uid?
+account id:Uid rev:P position:P name:Name portfolio:Bit account_type:Name bank:S? meta:Obj created_at:At? updated_at:At?
+holding id:Uid rev:P account_id:Uid position:P name:S? category:Name is_liability:Bit currency:C opened:Day? instrument_id:Uid? opening_amount:Money? snapshot_amount:Money? snapshot_units:Dec? snapshot_price:Dec? fallback_price:Dec? attrs:Obj? created_at:At? updated_at:At?
+posting id:Uid rev:P holding_id:Uid seq:P day:Day side:Name cash:PosMoney? units:PosDec? price:Dec? pair_id:Uid? income_token:Uid? annotation:Obj? created_at:At? updated_at:At?
+manual_event id:Uid holding_id:Uid seq:P day:Day kind:Name amount:Money note:S? statement_id:Uid? cash_posting_id:Uid?
+goal id:Uid rev:P position:P color_seed:I title:Name goal_type:Name term_length:Name group_name:S? target:Money deadline:Day? holding_id:Uid? linked_metric:S? initial:Money? tracking:Obj? created_at:At? updated_at:At?
+graph id:Uid rev:P one:P data:Obj
+task id:Uid rev:P position:P kind:Name title:Name description:S? repeat:Name due:Day legacy_due_at:At? amount:Money? completed:Bit? account_id:Uid? other_id:Uid? holding_id:Uid? income_token:Uid? details:Obj? created_at:At?
+settings id:Uid rev:P one:P config:Obj
+budget one:P rev:N data:Obj
+instrument id:Uid kind:Name symbol:Name venue:Name currency:C zone:Name provider:Name basis:Name received_at:At?
+bar instrument_id:Uid provider:Name basis:Name span:Name slot:At day:Day start_at:At end_at:At source_at:At? observed_at:At? feed:Name origin:Name source_span:Name? status:Name coverage:Obj? source_rev:S? open:PosDec? close:PosDec? changes:N prior:Obj?
+fx currency:C day:Day rate:PosDec source:Name observed_at:At?
+alert id:Uid position:P type:Name severity:Name? title:S message:S goal_id:Uid? holding_id:Uid? retired_id:Uid? level:P? created_at:At? is_read:Bit?
+worker one:P input_rev:N dirty_from:Day? through_day:Day? refreshed_at:At? reconciled_day:Day? next_check:Day? discrepancies:N? calc_version:P? cleaned_day:Day? missing_from:Day? evaluated_day:Day? last_result:Obj?
+account_day account_id:Uid day:Day currency:C balance:Delta cash:Delta invested:Delta
+worth_day day:Day assets:Delta liabilities:Delta net:Delta cash:Delta invested:Delta equities:Delta crypto:Delta

@@ -1,2 +1,4 @@
 src/backend/app/migrations/sql/*.sql text eol=lf
 src/backend/app/migrations/sql/history.json text eol=lf
+src/lumen-core/migrations/*.sql text eol=lf
+src/lumen-core/migrations/history.json text eol=lf

@@ -2,6 +2,7 @@
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, error::Error, fs, path::Path};
 
+pub const RUST_PIN: &str = "26884e1c6ec948ed30acdf336eabd663e00a089d3cbf6a706eab47a909294fe7";
 pub const PIN: &str = "5a4580a972e88d023eff3e66508c7d31b8ddaf61504ad06bb62789931485f5f8";
 type Step = Vec<(String, String)>;
 

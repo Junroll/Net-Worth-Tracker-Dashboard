@@ -62,3 +62,20 @@ fn reject_invalid_manifests_even_with_matching_test_pins() {
         assert!(check(&bad.to_string()).is_err());
     }
 }
+
+#[test]
+fn rust_inventory() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
+    let tmp = tempfile::tempdir().unwrap();
+    for name in ["001.sql", "history.json"] {
+        fs::copy(root.join(name), tmp.path().join(name)).unwrap();
+    }
+    let check = || verify(tmp.path(), assets::RUST_PIN);
+    assert_eq!(check().unwrap().len(), 1);
+    let extra = tmp.path().join("002.sql");
+    fs::write(&extra, "").unwrap();
+    assert!(check().is_err());
+    fs::remove_file(extra).unwrap();
+    fs::write(tmp.path().join("001.sql"), "SELECT 1;").unwrap();
+    assert!(check().is_err());
+}

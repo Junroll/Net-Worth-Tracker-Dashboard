@@ -9,7 +9,8 @@ Acceptance sets direction. Check [migration status](../MIGRATION_STATUS.md) for 
 | [003 · Market providers](003-providers.md) | Accepted direction |
 | [004 · Release isolation](004-release.md) | Accepted |
 | [005 · Local and Sync](005-local-sync.md) | Accepted boundary |
-| [006 · UUID identity](006-uuid.md) | Accepted direction · implementation pending |
+| [006 · UUID identity](006-uuid.md) | Accepted direction · compatibility amended by 007 |
+| [007 · Separate Local ledger history](007-rust-ledger.md) | Accepted · isolated foundation only |
 
 ## Record format
 
