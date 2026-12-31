@@ -20,7 +20,7 @@ def minor(value):
     return str(int(n))
 
 
-def python_case():
+def python_case(*, archived=False):
     prepare()
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session
@@ -37,6 +37,48 @@ def python_case():
 
         def post(**payload):
             return client.post(url, json=payload).raise_for_status().json()["key"]
+
+        if archived:
+            key = post(
+                op="create",
+                type="Checking",
+                day="2026-01-01",
+                name="History",
+                amount=0,
+                currency="USD",
+            )
+            post(op="bucket", key=key, action="create", name="Trip", day="2026-01-05", amount=0)
+            post(
+                op="transaction",
+                key=key,
+                type="Deposit",
+                day="2026-01-05",
+                amount=5,
+                note="birthday",
+                parts=[[1, 300], [0, 200]],
+            )
+            post(op="archive_account", key=key, closed=True)
+            before = client.get(url).raise_for_status().json()
+            [original] = before["events"]
+            assert original["canClassify"] is True and original["type"] == "Deposit"
+            response = client.post(url, json=dict(op="classify", key=original["key"], type="Gift"))
+            assert response.status_code == 200
+            engine.dispose()
+            storage.initialize(engine)
+            after = client.get(url).raise_for_status().json()
+            [account] = after["accounts"]
+            [event] = after["events"]
+            assert account["closed"] == before["accounts"][0]["closed"]
+            assert_json(event, {**original, "type": "Gift"})
+            with Session(engine) as db:
+                [h] = dashboard.groups(db)[1][key]
+                balance = minor(h.value)
+            engine.dispose()
+            event.pop("key")
+            event["amount"] = minor(event["amount"])
+            event["parts"] = [[k, str(n)] for k, n in event["parts"]]
+            print("CASH", json.dumps(dict(closed=account["closed"], balance=balance, event=event)))
+            return
 
         a, b, c = [
             post(
@@ -190,10 +232,10 @@ def projection(args, **opts):
     return json.loads(row.removeprefix("CASH "))
 
 
-def compare():
+def compare(case, test, want):
     with tempfile.TemporaryDirectory() as folder:
         legacy = projection(
-            command("cash_reference.py", "child"), cwd=folder, env=isolated(Path(folder) / "home")
+            command("cash_reference.py", case), cwd=folder, env=isolated(Path(folder) / "home")
         )
     native = projection(
         [
@@ -201,21 +243,40 @@ def compare():
             "test",
             "--locked",
             "--lib",
-            "foundation::accounts::tests::cash_cases::reference_cash",
+            f"foundation::accounts::tests::cash_cases::{test}",
             "--",
             "--exact",
             "--nocapture",
         ],
         cwd=BACKEND.parent / "lumen-core",
     )
-    assert_json(legacy, expected())
-    assert_json(native, expected())
+    assert_json(legacy, want)
+    assert_json(native, want)
     assert_json(native, legacy)
-    print("Matched 3 balances, 9 signed legs, 7 visible events, splits and rejected shortfall.")
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["child"]:
-        python_case()
+    if sys.argv[1:] in (["child"], ["archived"]):
+        python_case(archived=sys.argv[1] == "archived")
     else:
-        compare()
+        compare("child", "reference_cash", expected())
+        print("Matched 3 balances, 9 signed legs, 7 visible events, splits and rejected shortfall.")
+        compare(
+            "archived",
+            "archived_deposit_gift",
+            {
+                "closed": "2026-01-31",
+                "balance": "500",
+                "event": dict(
+                    id=0,
+                    date="2026-01-05",
+                    type="Gift",
+                    amount="500",
+                    note="birthday",
+                    source="",
+                    canClassify=True,
+                    parts=[[1, "300"], [0, "200"]],
+                ),
+            },
+        )
+        print("Matched archived Gift after reopen, including eligibility, note and split.")

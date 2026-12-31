@@ -88,6 +88,16 @@ pub struct Selection {
     pub endpoint: Endpoint,
     pub postings: Vec<Id<Posting>>,
 }
+impl Selection {
+    /// Historical deposits can be annotated even when funding is closed.
+    pub fn new(a: &Group, postings: Vec<Id<Posting>>) -> Result<Self> {
+        Ok(Self {
+            endpoint: Endpoint::from_member(a, a.cash_member()?),
+            postings,
+        })
+    }
+}
+
 pub(super) fn revise(w: &Write, p: &Leg, info: &Value, clear_token: bool) -> Result<()> {
     w.db.execute("UPDATE posting SET annotation=?,income_token=CASE WHEN ? THEN NULL ELSE income_token END,rev=?,updated_at=? WHERE id=?",
         params![info.to_string(),clear_token,advance(p.rev)?,w.now,p.id])?;
@@ -105,7 +115,9 @@ pub(super) fn classify(
     let groups = sources(book);
     let mut count = 0usize;
     for s in selection {
-        let (a, h) = s.endpoint.resolve(book, &w.today, false)?;
+        let a = book.expect(&s.endpoint.version)?;
+        let h = a.cash_member()?;
+        s.endpoint.check_member(a, h, &w.today)?;
         ensure!(
             affected.insert(a.id) && !s.postings.is_empty(),
             "duplicate or empty selection"
@@ -114,7 +126,7 @@ pub(super) fn classify(
         ensure!(count <= 500, "batch limit");
         let mut wanted = s.postings.iter().copied().collect::<HashSet<_>>();
         ensure!(wanted.len() == s.postings.len(), "duplicate posting");
-        for p in &h.context("cash")?.postings {
+        for p in &h.postings {
             if !wanted.remove(&p.id) {
                 continue;
             }

@@ -22,12 +22,25 @@ pub struct Endpoint {
 }
 impl Endpoint {
     pub fn existing(a: &Group) -> Result<Self> {
-        let h = a.funding()?;
-        Ok(Self {
+        Ok(Self::from_member(a, a.funding()?))
+    }
+    fn from_member(a: &Group, h: &Balance) -> Self {
+        Self {
             version: a.version(),
             holding: Some(h.id),
             currency: h.currency.clone(),
-        })
+        }
+    }
+    fn check_member(&self, a: &Group, h: &Balance, at: &str) -> Result<()> {
+        ensure!(
+            h.account == a.id && self.holding == Some(h.id) && self.currency == h.currency,
+            "cash membership or currency"
+        );
+        ensure!(
+            opened(a, h)?.is_none_or(|start| at >= start),
+            "before cash opening"
+        );
+        Ok(())
     }
     fn resolve<'a>(
         &self,
@@ -41,16 +54,9 @@ impl Endpoint {
             a.meta["start"].as_str().is_none_or(|start| at >= start),
             "before account opening"
         );
-        if let Some(id) = self.holding {
+        if self.holding.is_some() {
             let h = a.funding()?;
-            ensure!(
-                h.account == a.id && id == h.id && self.currency == h.currency,
-                "cash membership or currency"
-            );
-            ensure!(
-                opened(a, h)?.is_none_or(|start| at >= start),
-                "before cash opening"
-            );
+            self.check_member(a, h, at)?;
             return Ok((a, Some(h)));
         }
         ensure!(

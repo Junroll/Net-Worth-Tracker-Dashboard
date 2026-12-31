@@ -75,10 +75,10 @@ fn classify(
     source: Option<&str>,
 ) -> Result<C> {
     Ok(C::Classify {
-        selection: vec![Selection {
-            endpoint: endpoint(app, id)?,
+        selection: vec![Selection::new(
+            app.snapshot(&clock())?.detail(id)?,
             postings,
-        }],
+        )?],
         kind,
         source: source.map(String::from),
     })
@@ -854,5 +854,169 @@ fn incoming_transfer_preserves_review_and_missing_annotation() -> Result<()> {
     assert_eq!(s.entries[0].leg.annotation, None);
     assert_eq!(s.entries[0].signed, Minor(10));
     assert_eq!(s.entries.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn archived_deposit_gift() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = bank(&mut app, "History", "USD", 0)?;
+    bucket(&mut app, a, create("Trip", 0))?;
+    let mut t = tx(&mut app, a, 500, deposit())?;
+    t.note = "birthday".into();
+    t.parts = vec![(1, Minor(300)), (0, Minor(200))];
+    let p = Id::parse(document::text(&run(&mut app, C::Post(t))?["id"])?)?;
+    let v = endpoint(&mut app, a)?.version;
+    send(&mut app, Command::Archive(v, true))?;
+    let before = app.snapshot(&clock())?;
+    let original = before.detail(a)?;
+    assert_eq!(original.meta["closed"], END);
+    let old = original.cash(END)?;
+    assert!(old.entries[0].can_classify);
+    assert_eq!(old.entries[0].label, "Deposit");
+    let cmd = classify(&mut app, a, vec![p], Inflow::Gift, None)?;
+    let request = intent(&app, cmd)?;
+    let ack = app.execute_cash(&request, &clock())?;
+    drop(app);
+
+    let mut app = open_file(&dir, false)?;
+    let committed = image(&app)?;
+    assert_eq!(app.execute_cash(&request, &clock())?, ack);
+    assert_eq!(image(&app)?, committed);
+    let book = app.snapshot(&clock())?;
+    let g = book.detail(a)?;
+    assert_eq!(g.meta, original.meta);
+    assert_eq!(g.members.len(), 1);
+    let s = g.cash(END)?;
+    assert_eq!(s.holding, old.holding);
+    assert_eq!(s.balance, Minor(500));
+    assert_eq!(s.buckets, old.buckets);
+    assert_eq!(s.entries.len(), 1);
+    let e = &s.entries[0];
+    assert_eq!(e.leg.id, p);
+    assert_eq!(e.leg.sequence, old.entries[0].leg.sequence);
+    assert_eq!(e.leg.rev, old.entries[0].leg.rev + 1);
+    assert_eq!(e.leg.day, DATE);
+    assert_eq!(e.signed, Minor(500));
+    assert_eq!(e.parts, [(1, Minor(300)), (0, Minor(200))]);
+    assert_eq!((e.label, e.note, e.source), ("Gift", "birthday", ""));
+    assert!(e.can_classify);
+    let event = json!({"id":0, "date":e.leg.day, "type":e.label, "amount":e.signed,
+                       "note":e.note, "source":e.source, "canClassify":e.can_classify, "parts":e.parts});
+    println!(
+        "CASH {}",
+        json!({"closed":g.meta["closed"],"balance":s.balance,"event":event})
+    );
+    Ok(())
+}
+
+#[test]
+fn archived_deposit_mixed_batch() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = bank(&mut app, "Open", "USD", 0)?;
+    let b = bank(&mut app, "History", "USD", 0)?;
+    let p = post_at(&mut app, a, 200, deposit(), DATE)?;
+    bucket(&mut app, b, create("Trip", 0))?;
+    let mut t = tx(&mut app, b, 500, deposit())?;
+    t.parts = vec![(1, Minor(500))];
+    let q = Id::parse(document::text(&run(&mut app, C::Post(t))?["id"])?)?;
+    bucket(
+        &mut app,
+        b,
+        Bucket::Move {
+            from: 1,
+            to: 0,
+            day: END.into(),
+            amount: Minor(100),
+        },
+    )?;
+    let before = app.snapshot(&clock())?;
+    let first = Selection::new(before.detail(a)?, vec![p])?;
+    let stale = Selection::new(before.detail(b)?, vec![q])?;
+    send(
+        &mut app,
+        Command::Archive(before.detail(b)?.version(), true),
+    )?;
+    let batch = |last, kind| C::Classify {
+        selection: vec![first.clone(), last],
+        kind,
+        source: None,
+    };
+    // The open account is edited first. Each refusal must roll back that edit too.
+    deny(&mut app, batch(stale, Inflow::Gift), "stale")?;
+    let book = app.snapshot(&clock())?;
+    let last = Selection::new(book.detail(b)?, vec![q])?;
+    for i in 0..3 {
+        let mut bad = last.clone();
+        match i {
+            0 => bad.endpoint.holding = None,
+            1 => bad.endpoint.holding = first.endpoint.holding,
+            _ => bad.endpoint.currency = "CAD".into(),
+        }
+        deny(&mut app, batch(bad, Inflow::Gift), "membership")?;
+    }
+    let cmd = classify(&mut app, b, vec![q], Inflow::Paycheck, None)?;
+    deny(&mut app, cmd, "source")?;
+    deny(
+        &mut app,
+        batch(last.clone(), Inflow::Interest),
+        "bucket 1 short",
+    )?;
+    run(&mut app, batch(last, Inflow::Gift))?;
+    let after = app.snapshot(&clock())?;
+    for id in [a, b] {
+        let g = after.detail(id)?;
+        assert_eq!(g.meta, book.detail(id)?.meta);
+        assert_eq!(g.cash(END)?.entries[0].label, "Gift");
+    }
+    Ok(())
+}
+
+#[test]
+fn archived_deposit_selection_cannot_fund() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = bank(&mut app, "Open", "USD", 1000)?;
+    let b = bank(&mut app, "History", "USD", 0)?;
+    let p = post_at(&mut app, b, 500, deposit(), DATE)?;
+    let t = transfer(&mut app, a, b, 100, None)?;
+    run(&mut app, C::Post(t))?;
+    let v = endpoint(&mut app, b)?.version;
+    send(&mut app, Command::Archive(v, true))?;
+    let book = app.snapshot(&clock())?;
+    let archived = book.detail(b)?;
+    assert!(Endpoint::existing(archived).is_err());
+    let e = Selection::new(archived, vec![p])?.endpoint;
+    let incoming = archived.cash(END)?.entries[1].leg.id;
+    let cmd = classify(&mut app, b, vec![incoming], Inflow::Gift, None)?;
+    deny(&mut app, cmd, "ineligible")?;
+    for movement in [
+        deposit(),
+        M::Withdraw,
+        M::Valuation,
+        M::Transfer {
+            to: endpoint(&mut app, a)?,
+            received: None,
+            parts: vec![],
+        },
+    ] {
+        let mut t = tx(&mut app, a, 100, movement)?;
+        t.from = e.clone();
+        deny(&mut app, C::Post(t), "closed")?;
+    }
+    let t = tx(
+        &mut app,
+        a,
+        100,
+        M::Transfer {
+            to: e.clone(),
+            received: None,
+            parts: vec![],
+        },
+    )?;
+    deny(&mut app, C::Post(t), "closed")?;
+    deny(&mut app, C::Bucket(e, create("Trip", 0)), "closed")?;
     Ok(())
 }
