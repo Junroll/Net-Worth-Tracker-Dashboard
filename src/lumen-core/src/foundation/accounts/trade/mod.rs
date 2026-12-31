@@ -66,7 +66,7 @@ impl Trade {
         let amount = settlement(&self.units, &self.price)?;
         ensure!(self.amount == amount, "total mismatch");
         let a = book.expect(&self.version)?;
-        let kind = create::market_kind(&a.account_type)?;
+        create::check_market_account(&a.account_type)?;
         ensure!(a.meta["closed"].is_null(), "closed");
         ensure!(
             a.meta["start"]
@@ -87,8 +87,13 @@ impl Trade {
         let cash = self.prepare_cash(w, book, a)?;
         let h = match (&self.target, found) {
             (Target::Existing(id), Some(h)) => {
+                // Structural validation already matched the instrument to the holding
+                // and account. Other investment permits either market, never both.
                 ensure!(
-                    h.id == *id && h.account == a.id && h.category == kind && !h.liability,
+                    h.id == *id
+                        && h.account == a.id
+                        && matches!(h.category.as_str(), "EQUITY" | "CRYPTO")
+                        && !h.liability,
                     "wrong security"
                 );
                 self.prepare_existing(w, a, h)?;

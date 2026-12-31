@@ -594,3 +594,90 @@ fn offline_crypto_buy_checks_market_and_preserves_exact_inputs() -> Result<()> {
     assert_eq!(a.cash(END)?.balance, Minor(0));
     Ok(())
 }
+
+#[test]
+fn other_investment_existing_crypto() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let mut n = new(Kind::Crypto, "Fund");
+    n.amount = Minor(8995);
+    let mut p = security("SYN");
+    if let Security::Facts { kind, .. } = &mut p.security {
+        *kind = Market::Crypto;
+    }
+    p.units = Decimal::parse("0.5")?;
+    p.price = Decimal::parse("20.10")?;
+    n.positions.push(p);
+    let id = Id::parse(document::text(&send(&mut app, Command::Create(n))?["id"])?)?;
+    let original = app.snapshot(&clock())?;
+    let h = original.detail(id)?.by_symbol("SYN")?.unwrap();
+    // Synthetic imported combination. No claim about form creation.
+    app.db.execute(
+        "UPDATE account SET account_type='Other investment' WHERE id=?",
+        [id],
+    )?;
+    drop(app);
+
+    let mut app = open_file(&dir, false)?;
+    let mut sale = trade(&mut app, id, Side::Sell, "0.2", "25", 500)?;
+    let cash = endpoint(&mut app, id)?.holding.unwrap();
+    sale.funding = Funding::Internal(Some(cash));
+    post(&mut app, sale)?;
+    drop(app);
+
+    let mut app = open_file(&dir, false)?;
+    let b = app.snapshot(&clock())?;
+    let a = b.detail(id)?;
+    assert_eq!(a.account_type, "Other investment");
+    let market = a.by_symbol("SYN")?.unwrap();
+    assert_eq!((market.id, market.instrument), (h.id, h.instrument));
+    assert_eq!(market.category, "CRYPTO");
+    assert_eq!(market.posted_units(END)?, Decimal::parse("0.3")?);
+    let statement = a.cash(END)?;
+    assert_eq!(statement.balance, Minor(9495));
+    assert_eq!(
+        b.visible_postings().len(),
+        original.visible_postings().len() + 1
+    );
+    assert_eq!((market.postings.len(), statement.entries.len()), (2, 2));
+    let sale = &market.postings[1];
+    let credit = &statement.entries[1];
+    assert!(sale.visible && sale.side == "SELL");
+    assert!(!credit.leg.visible && credit.leg.side == "DEPOSIT");
+    assert_eq!(credit.signed, Minor(500));
+    assert_eq!(sale.other.as_ref().unwrap().posting, credit.leg.id);
+    assert_eq!(credit.leg.other.as_ref().unwrap().posting, sale.id);
+
+    let mut purchase = trade(&mut app, id, Side::Buy, "0.1", "25", 250)?;
+    purchase.funding = Funding::Internal(Some(cash));
+    let mut wrong = purchase.clone();
+    wrong.target = Target::Existing(cash);
+    reject_trade(&mut app, wrong, "wrong security")?;
+    post(&mut app, purchase)?;
+    drop(app);
+    let b = open_file(&dir, false)?.snapshot(&clock())?;
+    let a = b.detail(id)?;
+    let market = b.member(id, h.id)?;
+    assert_eq!(market.instrument, h.instrument);
+    assert_eq!(market.posted_units(END)?, Decimal::parse("0.4")?);
+    assert_eq!(a.cash(END)?.balance, Minor(9245));
+    assert_eq!((market.postings.len(), a.cash(END)?.entries.len()), (3, 3));
+    Ok(())
+}
+
+#[test]
+fn other_investment_existing_equity() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let n = new(Kind::OtherInvestment, "Fund");
+    let id = Id::parse(document::text(&send(&mut app, Command::Create(n))?["id"])?)?;
+    let t = buy(&mut app, id)?;
+    post(&mut app, t)?;
+    let sale = trade(&mut app, id, Side::Sell, "0.2", "25", 500)?;
+    post(&mut app, sale)?;
+    let b = app.snapshot(&clock())?;
+    let h = b.detail(id)?.by_symbol("SYN")?.unwrap();
+    assert_eq!(h.category, "EQUITY");
+    assert_eq!(h.posted_units(END)?, Decimal::parse("0.3")?);
+    Ok(())
+}

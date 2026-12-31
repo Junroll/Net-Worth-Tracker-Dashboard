@@ -306,7 +306,7 @@ pub(super) fn check_inputs(units: &Decimal, price: &Decimal) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn market_kind(typ: &str) -> Result<&'static str> {
+pub(super) fn check_market_account(typ: &str) -> Result<()> {
     ensure!(
         matches!(
             typ,
@@ -314,7 +314,7 @@ pub(super) fn market_kind(typ: &str) -> Result<&'static str> {
         ),
         "investment account required"
     );
-    Ok(if typ == "Crypto" { "CRYPTO" } else { "EQUITY" })
+    Ok(())
 }
 
 pub(super) fn check_symbol(symbol: &str) -> Result<()> {
@@ -333,7 +333,8 @@ pub(super) fn market_holding(
     security: &Security,
     price: &Decimal,
 ) -> Result<Id<Holding>> {
-    let expected = market_kind(typ)?;
+    check_market_account(typ)?;
+    let expected = if typ == "Crypto" { "CRYPTO" } else { "EQUITY" };
     let instrument = instrument(w, security)?;
     let (symbol, category) = w.db.query_one(
         "SELECT symbol,kind FROM instrument WHERE id=? AND currency='USD'",
