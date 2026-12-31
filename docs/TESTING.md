@@ -291,3 +291,18 @@ On Linux the final all-target run passed 96 library tests and three history test
 Repeat the [4B.1 checks](#phase-4b1-cash-and-buckets). For the three focused regressions run `cargo test --locked --lib archived_deposit` in src/lumen-core. Run `uv run --locked --python 3.12 python -W error tests/cash_reference.py` in src/backend for the separate [offline comparison](../src/backend/tests/cash_reference.py).
 
 On the reviewed base, constructing a funding endpoint and executing with a refreshed endpoint both failed with `closed` for a classifiable deposit. [Selection::new](../src/lumen-core/src/foundation/accounts/cash/classification.rs) selects existing cash for annotations. New activity still requires an open account. The comparison changes a USD 5 deposit to Gift without a source and checks the reopened closure date, eligibility, note and USD 3 / USD 2 split. The [Rust tests](../src/lumen-core/src/foundation/accounts/tests/cash_cases.rs) also compare all 20 tables on retry and on refusals, including a stale second account and a split removal that would invalidate a later bucket move.
+
+## Phase 4B.2 investment trades
+
+Repeat the [4B.1 checks](#phase-4b1-cash-and-buckets) with the same disposable environment. From the repository root, add the following focused checks.
+
+```sh
+(cd src/lumen-core && cargo test --locked --lib trade_cases)
+(cd src/backend && uv run --locked --python 3.12 python -W error tests/trade_reference.py)
+```
+
+The [offline comparison](../src/backend/tests/trade_reference.py) checks two reopened ledgers against explicit expectations and each other. USD 100 buys 0.5 SYN at 20.10, leaving 89.95. Selling 0.2 at 25 leaves 0.3 units and 94.95. Match exact inputs, signed pairs, visibility, notes, mismatched totals and oversales. The [Rust cases](../src/lumen-core/src/foundation/accounts/tests/trade_cases.rs) also check same-day order, later shortfalls, snapshot openings and all 20 table digests on refusals, injected failures and retries.
+
+The [trade command](../src/lumen-core/src/foundation/accounts/trade/mod.rs) uses explicit USD instrument facts or an existing instrument for new grouped purchases. Standalone trades require the existing holding. Funding uses internal cash, another active USD balance or no cash leg. Only internal funding can create cash. Replay checks units after each trade and cash including Unallocated at each day end. Python retains live ownership pending review and eventual cutover.
+
+**Observed differences on 104b5d8.** With USD 100 each in a brokerage and checking, Python accepted a January 5 buy with both selectors and used checking. It then accepted a January 2 buy before that holding opened. Rust excludes conflicting selectors by construction and enforces the opening date. For 0.125 times 8.0399999999999999999999999999999999999999, Python decimal context rounded the intermediate product to the half-cent boundary and settled 101 cents. [Exact multiplication](../src/lumen-core/src/foundation/accounts/trade/exact.rs) gives 100 cents just below the boundary and 101 at 8.04.

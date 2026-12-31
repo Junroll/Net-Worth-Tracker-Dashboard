@@ -10,7 +10,7 @@ mod classification;
 pub use classification::*;
 use std::collections::HashSet;
 
-const LIMIT: i64 = 100_000_000_000_000;
+pub(super) const LIMIT: i64 = 100_000_000_000_000;
 
 /// None explicitly expects a portfolio with no cash child. An existing
 /// holding must be named even if the account has just one child.
@@ -42,7 +42,7 @@ impl Endpoint {
         );
         Ok(())
     }
-    fn resolve<'a>(
+    pub(super) fn resolve<'a>(
         &self,
         book: &'a Book,
         at: &str,
@@ -168,7 +168,7 @@ fn allocate(a: &Group, at: &str, amount: i64, parts: &Parts, info: &mut Value) -
     Ok(())
 }
 
-fn prepare(
+pub(super) fn prepare(
     w: &mut Write,
     a: &Group,
     h: Option<&Balance>,
@@ -187,6 +187,16 @@ fn prepare(
             params![advance(a.rev)?, a.id],
         )?;
     }
+    prepare_holding(w, a, h, at, checked)
+}
+
+pub(super) fn prepare_holding(
+    w: &mut Write,
+    a: &Group,
+    h: Option<&Balance>,
+    at: &str,
+    checked: bool,
+) -> Result<Id<Holding>> {
     if let Some(h) = h {
         if let Some(n) = &h.opening {
             ensure!(h.postings.is_empty(), "duplicate opening");

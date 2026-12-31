@@ -7,13 +7,13 @@ const END: &str = "2026-01-31";
 const DATE: &str = "2026-01-05";
 type A = Id<Account>;
 
-fn bank(app: &mut Local, name: &str, currency: &str, n: i64) -> Result<A> {
+pub(super) fn bank(app: &mut Local, name: &str, currency: &str, n: i64) -> Result<A> {
     let mut a = new(Kind::Checking, name);
     a.currency = currency.into();
     a.amount = Minor(n);
     Id::parse(document::text(&send(app, Command::Create(a))?["id"])?)
 }
-fn endpoint(app: &mut Local, id: A) -> Result<Endpoint> {
+pub(super) fn endpoint(app: &mut Local, id: A) -> Result<Endpoint> {
     Endpoint::existing(app.snapshot(&clock())?.detail(id)?)
 }
 fn tx(app: &mut Local, id: A, amount: i64, movement: M) -> Result<Transaction> {
@@ -56,10 +56,10 @@ fn refused(app: &mut Local, r: &Request<C>, reason: &str) -> Result<()> {
     assert_eq!(image(app)?, before);
     Ok(())
 }
-fn deny(app: &mut Local, cmd: C, reason: &str) -> Result<()> {
+pub(super) fn deny(app: &mut Local, cmd: C, reason: &str) -> Result<()> {
     refused(app, &intent(app, cmd)?, reason)
 }
-fn post_at(app: &mut Local, id: A, n: i64, m: M, date: &str) -> Result<Id<Posting>> {
+pub(super) fn post_at(app: &mut Local, id: A, n: i64, m: M, date: &str) -> Result<Id<Posting>> {
     let mut t = tx(app, id, n, m)?;
     t.day = date.into();
     Id::parse(document::text(&run(app, C::Post(t))?["id"])?)
@@ -67,7 +67,7 @@ fn post_at(app: &mut Local, id: A, n: i64, m: M, date: &str) -> Result<Id<Postin
 fn balance(app: &mut Local, id: A) -> Result<i64> {
     Ok(app.snapshot(&clock())?.detail(id)?.cash(END)?.balance.0)
 }
-fn classify(
+pub(super) fn classify(
     app: &mut Local,
     id: A,
     postings: Vec<Id<Posting>>,
@@ -90,14 +90,14 @@ fn style(name: &str) -> Style {
         color: "#abc123".into(),
     }
 }
-fn create(name: &str, amount: i64) -> Bucket {
+pub(super) fn create(name: &str, amount: i64) -> Bucket {
     Bucket::Create {
         style: style(name),
         day: DATE.into(),
         amount: Minor(amount),
     }
 }
-fn bucket(app: &mut Local, id: A, action: Bucket) -> Result<()> {
+pub(super) fn bucket(app: &mut Local, id: A, action: Bucket) -> Result<()> {
     let e = endpoint(app, id)?;
     run(app, C::Bucket(e, action))?;
     Ok(())

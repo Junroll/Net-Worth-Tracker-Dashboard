@@ -848,3 +848,4 @@ fn digest_and_counter_limits() -> Result<()> {
 }
 
 mod cash_cases;
+mod trade_cases;

@@ -289,13 +289,24 @@ fn open(
     start: &str,
     p: &Position,
 ) -> Result<Id<Holding>> {
-    for n in [&p.units, &p.price] {
+    check_inputs(&p.units, &p.price)?;
+    let h = market_holding(w, parent, typ, start, &p.security, &p.price)?;
+    post(w, h, start, Opening::Buy(&p.units, &p.price))?;
+    Ok(h)
+}
+
+pub(super) fn check_inputs(units: &Decimal, price: &Decimal) -> Result<()> {
+    for n in [units, price] {
         let whole = n.0.split('.').next().context("decimal")?;
         ensure!(
             n.0 != "0" && (whole.len() <= 12 || n.0 == "1000000000000"),
             "units or price out of range"
         );
     }
+    Ok(())
+}
+
+pub(super) fn market_kind(typ: &str) -> Result<&'static str> {
     ensure!(
         matches!(
             typ,
@@ -303,26 +314,39 @@ fn open(
         ),
         "investment account required"
     );
-    let instrument = instrument(w, &p.security)?;
+    Ok(if typ == "Crypto" { "CRYPTO" } else { "EQUITY" })
+}
+
+pub(super) fn check_symbol(symbol: &str) -> Result<()> {
+    ensure!(
+        regex::Regex::new(r"^[A-Z0-9^][A-Z0-9.=_^/-]{0,30}$")?.is_match(symbol),
+        "invalid symbol"
+    );
+    Ok(())
+}
+
+pub(super) fn market_holding(
+    w: &mut Write,
+    parent: Id<Account>,
+    typ: &str,
+    start: &str,
+    security: &Security,
+    price: &Decimal,
+) -> Result<Id<Holding>> {
+    let expected = market_kind(typ)?;
+    let instrument = instrument(w, security)?;
     let (symbol, category) = w.db.query_one(
         "SELECT symbol,kind FROM instrument WHERE id=? AND currency='USD'",
         [instrument],
         |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
     )?;
-    ensure!(
-        regex::Regex::new(r"^[A-Z0-9^][A-Z0-9.=_^/-]{0,30}$")?.is_match(&symbol),
-        "invalid symbol"
-    );
-    ensure!(
-        category == if typ == "Crypto" { "CRYPTO" } else { "EQUITY" },
-        "incompatible market"
-    );
+    check_symbol(&symbol)?;
+    ensure!(category == expected, "incompatible market");
     ensure!(!w.db.query_one("SELECT EXISTS(SELECT 1 FROM holding h JOIN instrument i ON h.instrument_id=i.id WHERE h.account_id=? AND (i.symbol=? COLLATE NOCASE OR i.kind<>?))",
         params![parent,symbol,category],|r|r.get::<_,bool>(0))?,"duplicate ticker or mixed markets");
     let h = w.allocate::<Holding>()?;
     let pos = w.ordinal()?;
     w.db.execute("INSERT INTO holding(id,account_id,position,name,category,is_liability,currency,opened,instrument_id,fallback_price,created_at,updated_at) VALUES(?,?,?,?,?,0,'USD',?,?,?,?,?)",
-        params![h,parent,pos,symbol,category,start,instrument,p.price.0,w.now,w.now])?;
-    post(w, h, start, Opening::Buy(&p.units, &p.price))?;
+        params![h,parent,pos,symbol,category,start,instrument,price.0,w.now,w.now])?;
     Ok(h)
 }
