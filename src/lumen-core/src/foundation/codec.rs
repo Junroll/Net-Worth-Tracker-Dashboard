@@ -9,7 +9,7 @@ pub struct Id<T>(pub(super) Uuid, PhantomData<T>);
 macro_rules! tags {($($t:ident),*)=>{$(#[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)] pub enum $t{})*};}
 tags!(
     Lineage, Epoch, Account, Holding, Posting, Goal, Task, Token, Event, Graph, Settings,
-    Instrument, Alert, Intent
+    Instrument, Alert, Intent, Pair
 );
 impl<T> std::fmt::Display for Id<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

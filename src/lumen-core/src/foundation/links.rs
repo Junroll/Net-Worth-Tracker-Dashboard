@@ -153,7 +153,7 @@ fn graph(g: &Value, goals: &HashSet<Id<Goal>>) -> Result<()> {
 }
 
 #[derive(Default)]
-struct Buckets(HashMap<i64, (String, Option<String>)>);
+pub(super) struct Buckets(HashMap<i64, (String, Option<String>)>);
 impl Buckets {
     fn check(&self, id: i64, at: &str) -> Result<()> {
         if id != 0 {
@@ -165,7 +165,7 @@ impl Buckets {
         }
         Ok(())
     }
-    fn read(meta: &Value, cash: bool) -> Result<Self> {
+    pub(super) fn read(meta: &Value, cash: bool) -> Result<Self> {
         keys(
             meta,
             "start checked closed customLabel include visible remind apyHistory undatedApy buckets",
@@ -224,23 +224,58 @@ struct Parent {
     cash: bool,
     buckets: Buckets,
 }
+pub(super) fn parts(v: &Value) -> Result<Vec<(i64, Minor)>> {
+    optional(v, "parts")?
+        .iter()
+        .map(|pair| {
+            ensure!(list(pair)?.len() == 2, "split");
+            Ok((integer(&pair[0])?, Minor::wire(text(&pair[1])?, true)?))
+        })
+        .collect()
+}
+impl Buckets {
+    pub(super) fn split(
+        &self,
+        at: &str,
+        amount: i64,
+        parts: &[(i64, Minor)],
+        active: bool,
+    ) -> Result<()> {
+        let mut seen = HashSet::new();
+        let mut sum = 0i128;
+        for (k, n) in parts {
+            self.available(*k, at, active)?;
+            ensure!(seen.insert(*k) && n.0.signum() == amount.signum(), "split");
+            sum = sum.checked_add(i128::from(n.0)).context("split overflow")?;
+        }
+        ensure!(sum == i128::from(amount), "split amount");
+        Ok(())
+    }
+    pub(super) fn available(&self, k: i64, at: &str, active: bool) -> Result<()> {
+        self.check(k, at)?;
+        ensure!(
+            !active || self.0.get(&k).is_none_or(|(_, end)| end.is_none()),
+            "archived bucket"
+        );
+        Ok(())
+    }
+}
 fn allocations(c: &Connection, parents: &HashMap<Id<Account>, Parent>) -> Result<()> {
     each(c,"SELECT h.account_id,p.day,p.side,p.cash,p.annotation,p.pair_id IS NULL,m.id IS NULL FROM posting p JOIN holding h ON h.id=p.holding_id LEFT JOIN manual_event m ON m.cash_posting_id=p.id WHERE p.annotation IS NOT NULL",|r|{
- let v=doc(c,r,4)?;keys(&v,"note type source parts")?;
- let deposit=r.get::<_,String>(2)?=="DEPOSIT";
- if v.get("type").is_some()||v.get("source").is_some(){ensure!(deposit&&r.get::<_,bool>(5)?&&r.get::<_,bool>(6)?,"hidden classification");}
- if let Some(parts)=v.get("parts"){
- let p=parents.get(&r.get(0)?).context("parent")?;
- ensure!(p.cash&&!matches!(v["type"].as_str(),Some("Interest"|"Dividend")),"split scope");
- let sign=if deposit{1}else{-1};
- let mut keys=HashSet::new();let mut sum=0i128;
- for pair in list(parts)?{
- let k=integer(&pair[0])?;p.buckets.check(k,&r.get::<_,String>(1)?)?;
- let n=Minor::wire(text(&pair[1])?,true)?.0;
- ensure!(list(pair)?.len()==2&&keys.insert(k)&&n.signum()==sign,"split");sum+=i128::from(n);
- }
- ensure!(sum==i128::from(sign*r.get::<_,i64>(3)?),"split amount");
- }Ok(())})
+        let v=doc(c,r,4)?;
+        keys(&v,"note type source parts")?;
+        let deposit=r.get::<_,String>(2)?=="DEPOSIT";
+        if v.get("type").is_some()||v.get("source").is_some(){
+            ensure!(deposit&&r.get::<_,bool>(5)?&&r.get::<_,bool>(6)?,"hidden classification");
+        }
+        if v.get("parts").is_some(){
+            let p=parents.get(&r.get(0)?).context("parent")?;
+            ensure!(p.cash&&!matches!(v["type"].as_str(),Some("Interest"|"Dividend")),"split scope");
+            let amount=r.get::<_,i64>(3)?;
+            p.buckets.split(&r.get::<_,String>(1)?,if deposit{amount}else{-amount},&parts(&v)?,false)?;
+        }
+        Ok(())
+    })
 }
 fn goals(c: &Connection, parents: &HashMap<Id<Account>, Parent>) -> Result<()> {
     let mut targets = HashSet::new();

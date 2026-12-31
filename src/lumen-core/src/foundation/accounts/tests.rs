@@ -846,3 +846,5 @@ fn digest_and_counter_limits() -> Result<()> {
     )?;
     Ok(())
 }
+
+mod cash_cases;

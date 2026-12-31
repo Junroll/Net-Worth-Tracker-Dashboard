@@ -63,6 +63,18 @@ pub struct Leg {
     pub units: Option<Decimal>,
     pub price: Option<Decimal>,
     pub visible: bool,
+    pub annotation: Option<Value>,
+    pub pair: Option<Id<Pair>>,
+    pub other: Option<Counterpart>,
+}
+pub struct Counterpart {
+    pub posting: Id<Posting>,
+    pub account: Id<Account>,
+    pub holding: Id<Holding>,
+    pub currency: String,
+    /// Positive magnitude in the other holding's units. None for a security.
+    pub cash: Option<Minor>,
+    pub parts: Vec<(i64, Minor)>,
 }
 impl Group {
     pub fn version(&self) -> Version {
@@ -87,6 +99,9 @@ impl Group {
     }
     pub fn funding(&self) -> Result<&Balance> {
         ensure!(self.meta["closed"].is_null(), "closed");
+        self.cash_member()
+    }
+    pub(super) fn cash_member(&self) -> Result<&Balance> {
         let mut cash = self.members.iter().filter(|h| {
             matches!(h.category.as_str(), "CASH_CHECKING" | "CASH_SAVINGS") && !h.liability
         });
@@ -285,9 +300,10 @@ pub(super) fn load(db: &Connection, today: &str) -> Result<Book> {
 fn legs(db: &Connection, holding: Id<Holding>) -> Result<Vec<Leg>> {
     let mut postings = Vec::new();
     let mut legs=db.prepare_cached("SELECT p.id,p.rev,p.seq,p.day,p.side,p.cash,p.units,p.price,
-             m.id IS NULL AND (p.units IS NOT NULL OR b.id IS NULL OR b.side='DEPOSIT')
+             m.id IS NULL AND (p.units IS NOT NULL OR b.id IS NULL OR b.side='DEPOSIT'),
+             p.annotation,p.pair_id,b.id,k.account_id,k.id,k.currency,b.cash,b.annotation
              FROM posting p LEFT JOIN manual_event m ON m.cash_posting_id=p.id
-             LEFT JOIN posting b ON b.pair_id=p.pair_id AND b.id<>p.id WHERE p.holding_id=? ORDER BY p.seq")?;
+             LEFT JOIN posting b ON b.pair_id=p.pair_id AND b.id<>p.id LEFT JOIN holding k ON k.id=b.holding_id WHERE p.holding_id=? ORDER BY p.seq")?;
     let mut events = legs.query([holding])?;
     while let Some(p) = events.next()? {
         let day: String = p.get(3)?;
@@ -302,6 +318,27 @@ fn legs(db: &Connection, holding: Id<Holding>) -> Result<Vec<Leg>> {
             units: p.get::<_, Option<String>>(6)?.map(Decimal),
             price: p.get::<_, Option<String>>(7)?.map(Decimal),
             visible: p.get(8)?,
+            annotation: p
+                .get::<_, Option<String>>(9)?
+                .as_deref()
+                .map(serde_json::from_str)
+                .transpose()?,
+            pair: p.get(10)?,
+            other: if let Some(posting) = p.get(11)? {
+                let v: Value = serde_json::from_str(
+                    &p.get::<_, Option<String>>(16)?.unwrap_or("null".into()),
+                )?;
+                Some(Counterpart {
+                    posting,
+                    account: p.get(12)?,
+                    holding: p.get(13)?,
+                    currency: p.get(14)?,
+                    cash: p.get::<_, Option<i64>>(15)?.map(Minor),
+                    parts: links::parts(&v)?,
+                })
+            } else {
+                None
+            },
         });
     }
     Ok(postings)

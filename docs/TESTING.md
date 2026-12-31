@@ -245,3 +245,43 @@ The [domain tests](../src/lumen-core/src/foundation/accounts/tests.rs) exercise 
 The [offline comparison](../src/backend/tests/accounts_reference.py) uses the existing isolated Python child, clock, provider doubles and strict JSON comparator. At restart, Python a2 and i1 correspond to the UUIDs returned by the Education and Savings commands at display indices 0 and 1. Compare ordered account fields, the two deposits and fractional buy in insertion order and APY history with explicit expected values. Use decimal strings and minor units for typed fields. No quote, settlement or computed valuation is compared. Never regenerate the frozen Phase 2 cases.
 
 **Limits.** Full recognition, structural scans and conservative daily cache invalidation favor correctness in this isolated slice. Measure their cost before integration. Treat UUIDs in opaque metadata as possible links. Arbitrary prose cannot prove a relationship. Keep transaction replay, settlement, reversals, hidden payment editing, general funding and projection rebuilding for later review. The ten live Python expected failures remain separate.
+
+## Phase 4B.1 cash and buckets
+
+Use the disposable Linux environment in [Phase 3A](#phase-3a-reader). Preserve the Cargo and rustup paths before changing HOME. Run in a fresh checkout with cached dependencies, private TMPDIR and no installed profiles. Repeat [4A](#phase-4a-accounts-and-holdings), the reader and [planner](#phase-3b1-planner), including the pinned writers when available. Keep the large profile workload opt-in.
+
+```sh
+(
+  set -e
+  cd src/lumen-core
+  cargo fmt --all -- --check
+  cargo check --locked
+  cargo check --locked --lib
+  cargo check --locked --all-targets
+  cargo build --locked --lib
+  cargo build --locked --release --lib
+  cargo test --locked --lib foundation::accounts
+  cargo test --locked --all-targets
+  cargo test --locked --doc
+  cargo clippy --locked --all-targets -- -D warnings
+  cd ../backend
+  uv run --locked --python 3.12 ruff check tests/*reference*.py tests/planner_cases.py
+  uv run --locked --python 3.12 python -W error tests/cash_reference.py
+  uv run --locked --python 3.12 python -W error tests/accounts_reference.py
+  uv run --locked --python 3.12 python -m pytest -W error -rx
+)
+```
+
+The [cash comparison](../src/backend/tests/cash_reference.py) runs the real dashboard commands with offline doubles and the compiled Rust commands against separate synthetic files. Both reopen. The [strict comparator](REFERENCE.md#json-comparison-rules) checks both projections against explicit expectations and each other. Account indices replace numeric and UUID identities. Visibility maps the event key to its leg. Calendar days use the fixed clock. Monetary fields use exact strings of hundredths, including signed splits. Keep leg order by day and sequence, event order by sequence, split order, omitted fields and nulls. The shortfall assertion checks the Python 409 and detail and the Rust bucket and day before comparing refusal and unchanged financial results. Ordinary CI runs the Rust case, reader and short planner. Run both cash and accounts cross-language comparisons explicitly.
+
+| Evidence | Local result |
+| --- | --- |
+| [Replay](../src/lumen-core/src/foundation/accounts/cash/replay.rs) and [commands](../src/lumen-core/src/foundation/accounts/tests/cash_cases.rs) | 28 focused tests including 4A. Same-day deficits may clear before close. Later shortfalls, negative Unallocated and nonzero archived balances fail. Hidden payments and trade funding affect cash. A positive opening with neither holding date nor explicit account start fails closed. |
+| Transfers | USD 500 and CAD 10 become USD 475 and CAD 60 for USD 25 sent and CAD 50 received. Distinct sequential legs share a pair. Only the withdrawal is visible. Check both memberships, currencies, dates, closure and versions. Preserve the destination review date. |
+| Annotations and buckets | Missing source on classification retains prior spelling. Explicit empty clears an optional source. Leaving earned income clears attribution while preserving occurrence evidence. Removing Interest or Dividend splits can invalidate later moves. Deletion merges zero parts, advances edited posting revisions, removes self-moves and blocks goal links. |
+| Reservation and recovery | Compare all 20 PK-ordered digests around refusals. Exercise contention, an abort after debit, receipt failure, partial batch edits, partial bucket rewrites, stale destination and conflicting namespaces. Reopen through catalog, integrity, foreign-key and structural checks. An identical retry returns the saved result even after later edits. |
+| Independent comparisons | Three balances, nine signed legs and seven visible events matched, including same- and cross-currency transfers, backdating, valuation and rejection. Both reader and short planner repeats, the 140-case planner and four pinned recovery drills passed. Python had 259 passes with the same ten [expected failures](REFERENCE.md#writer-blockers). |
+
+On Linux the final all-target run passed 96 library tests and three history tests, with the empty projection target successful and one workload ignored. Both compile-fail doctests passed. On the first parallel run the existing `upgrade_failures` test reported `profile busy`. The individual retry, the full parallel rerun and all 14 serial profile tests passed without changing the harness. The cause remains unconfirmed.
+
+**Limits.** The [cash writer](../src/lumen-core/src/foundation/accounts/cash/mod.rs) shares the 4A reservation and invalidation policy. It loads the book before and after each new command, then replays affected groups. Full membership versions include posting revisions. Measure read, digest, validation and cache rebuild costs before integration. No new session constructor or live path exists. Python retains ownership. New market settlement, general reversal and cross-domain edits require separate review.
