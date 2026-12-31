@@ -212,3 +212,36 @@ Three runs per variant on the Linux guest above gave six opens per variant. The 
 | Bar validation | 537 | 520 | 368 | 454 |
 
 Revised profile and SQLite lock acquisition medians were 0.043 and 0.853 ms. Receipt validation compares exact bytes after JSON serialization to prove uniqueness, falling back to the original duplicate-member check for any other spelling. Market validation borrows text and checks exact date shape without formatting another string. Every row is still checked. A 16 MiB SQLite cache trial roughly doubled peak RSS without a reliable benefit and was discarded. Full integrity dominates the locked check. Runs share filesystem caches and host load varies. Measure cold storage on supported systems before integration. Do not extrapolate to application launch.
+
+## Phase 4A accounts and holdings
+
+Use the isolated environment in [Phase 3A](#phase-3a-reader) and repeat its checks plus the [full-history planner and pinned upgrades](#phase-3b1-planner). Add the following from the repository root. All paths used by the new domain tests are disposable. The separate Python comparison runs explicitly.
+
+```sh
+(
+  set -e
+  cd src/lumen-core
+  cargo check --locked --lib
+  cargo build --locked --lib
+  cargo build --locked --release --lib
+  cargo test --locked --lib foundation::accounts
+  cargo test --locked --doc
+  cd ../backend
+  uv run --locked --python 3.12 ruff check tests/accounts_reference.py
+  uv run --locked --python 3.12 python -W error tests/accounts_reference.py
+)
+```
+
+The [domain tests](../src/lumen-core/src/foundation/accounts/tests.rs) exercise the ordinary [Local methods](../src/lumen-core/src/foundation/accounts/mod.rs) against the verified Rust catalog. Only tests construct sessions. Compile-fail examples check both raw construction and opening a path. Python still owns every application operation.
+
+| Source contract | Typed behavior and evidence |
+| --- | --- |
+| [Forms](../src/frontend/src/ui/forms.tsx), [model](../src/frontend/src/core/model.ts) and [dashboard](../src/backend/app/services/dashboard.py) | All 16 explicit choices, including misleading names. Form defaults and duplicate rejection, distinct same-name dashboard submissions, collapsed whitespace and case-folded banks, independent labels, account and holding positions. Portfolios appear first. Singles follow their child's position. Book indexes are transient. |
+| [Accounts](../src/backend/app/services/accounts.py) and [dispatch](../src/backend/app/services/dashboard_commands.py) | Create, partial edit, confirm, archive and restore. Type, currency and membership are absent from the edit patch. Preserve manual opening amounts, bucket documents, other settings and original close date. Block closure with unfinished income. Checking and Savings use dated decimal APY, latest effective rate and a prior undated fallback. |
+| [Holdings](../src/backend/app/services/holdings.py), [postings](../src/backend/app/services/postings.py) and [transactions](../src/backend/app/services/transactions.py) | One cash child for new USD portfolios. New market holdings require supplied facts or an existing compatible instrument. No symbol-only provider inference. Nonzero cash creates a visible deposit first. Ordered opening buys use no funding leg. Zero cash and manual amounts use the opening field. Imported partial snapshots remain partial. Funding requires exactly one eligible cash child. Ambiguity, duplicate tickers, mixed markets, missing facts or a bad later row fail atomically. |
+| [Removal](../src/lumen-core/src/foundation/accounts/remove.rs) and [writer risks](REFERENCE.md#writer-blockers) | Check goal links including buckets, tasks, templates, income, cross-account pairs, payments and UUIDs in custom metadata. Remove owned history child-first, preserving alert targets and historical slots through typed tombstones. Individual removal is limited to an empty portfolio instrument. Split and reparent refuse even without dependencies. HTTP compatibility operations do not become dashboard features. |
+| [Writer](../src/lumen-core/src/foundation/writer.rs) | BEGIN IMMEDIATE before scope, intent and editor checks. SHA-256 over the ordered accounts/v1 request includes ledger, epoch, key and typed command, including preconditions. Reuse returns the compact committed result only for an identical digest and epoch. Compare PK-ordered digests of all 20 tables around refusals. Exercise stale group, member, instrument and posting versions, restore, lock contention, exhausted counters and injected posting and receipt failures. Reopen files through the real catalog, integrity, FK and structural checks. |
+
+The [offline comparison](../src/backend/tests/accounts_reference.py) uses the existing isolated Python child, clock, provider doubles and strict JSON comparator. At restart, Python a2 and i1 correspond to the UUIDs returned by the Education and Savings commands at display indices 0 and 1. Compare ordered account fields, the two deposits and fractional buy in insertion order and APY history with explicit expected values. Use decimal strings and minor units for typed fields. No quote, settlement or computed valuation is compared. Never regenerate the frozen Phase 2 cases.
+
+**Limits.** Full recognition, structural scans and conservative daily cache invalidation favor correctness in this isolated slice. Measure their cost before integration. Treat UUIDs in opaque metadata as possible links. Arbitrary prose cannot prove a relationship. Keep transaction replay, settlement, reversals, hidden payment editing, general funding and projection rebuilding for later review. The ten live Python expected failures remain separate.

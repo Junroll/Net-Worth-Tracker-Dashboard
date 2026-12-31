@@ -5,14 +5,24 @@ use std::{collections::HashSet, marker::PhantomData};
 use uuid::{Builder, Uuid};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(super) struct Id<T>(pub Uuid, PhantomData<T>);
-macro_rules! tags {($($t:ident),*)=>{$(#[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)] pub(super) enum $t{})*};}
+pub struct Id<T>(pub(super) Uuid, PhantomData<T>);
+macro_rules! tags {($($t:ident),*)=>{$(#[derive(Clone,Copy,Debug,PartialEq,Eq,Hash)] pub enum $t{})*};}
 tags!(
     Lineage, Epoch, Account, Holding, Posting, Goal, Task, Token, Event, Graph, Settings,
     Instrument, Alert, Intent
 );
+impl<T> std::fmt::Display for Id<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl<T> serde::Serialize for Id<T> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.collect_str(self)
+    }
+}
 impl<T> Id<T> {
-    pub fn new(ms: i64) -> Result<Self> {
+    pub(super) fn new(ms: i64) -> Result<Self> {
         ensure!((0..1 << 48).contains(&ms), "UUID timestamp");
         let mut bytes = [0; 10];
         getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("entropy"))?;
@@ -26,6 +36,7 @@ impl<T> Id<T> {
         ensure!(id.to_string() == s, "canonical UUID");
         Ok(Self(id, PhantomData))
     }
+    #[cfg(test)]
     pub fn legacy(s: &str) -> Result<Self> {
         ensure!(
             s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit()),
@@ -33,7 +44,7 @@ impl<T> Id<T> {
         );
         Ok(Self(Uuid::parse_str(s)?, PhantomData))
     }
-    pub fn allocate(
+    pub(super) fn allocate(
         ids: &mut HashSet<Uuid>,
         mut next: impl FnMut() -> Result<Self>,
     ) -> Result<Self> {
@@ -102,9 +113,17 @@ pub(super) fn advance(n: i64) -> Result<i64> {
     n.checked_add(1).context("counter exhausted")
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Decimal(pub String);
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Decimal(pub(super) String);
+impl serde::Serialize for Decimal {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_str(&self.0)
+    }
+}
 impl Decimal {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
     pub fn parse(s: &str) -> Result<Self> {
         ensure!((1..=256).contains(&s.len()), "length");
         let (m, e) = match s.split_once(['e', 'E']) {
@@ -149,9 +168,17 @@ impl Decimal {
         Ok(d)
     }
 }
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Minor(pub i64);
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Minor(pub(super) i64);
+impl serde::Serialize for Minor {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.collect_str(&self.0)
+    }
+}
 impl Minor {
+    pub fn hundredths(&self) -> i64 {
+        self.0
+    }
     pub fn wire(s: &str, signed: bool) -> Result<Self> {
         ensure!(s.len() <= 20, "length");
         let i = s.parse::<i64>()?;

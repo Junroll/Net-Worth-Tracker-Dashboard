@@ -1,15 +1,21 @@
-//! Rust Local v1. Kept private to the crate test build pending activation review.
+//! Local v1. Only tests can construct a session.
+pub mod accounts;
 mod catalog;
 mod codec;
+#[cfg(test)]
 mod constraints;
 mod document;
 mod links;
 mod market;
+#[cfg(test)]
 mod market_tests;
-#[cfg(target_os = "linux")]
+mod posting;
+#[cfg(all(test, target_os = "linux"))]
 mod profile;
+#[cfg(test)]
 mod structural_tests;
 mod validate;
+mod writer;
 
 use anyhow::{ensure, Context, Result};
 use rusqlite::{Connection, Row};
@@ -39,9 +45,15 @@ fn memory() -> Result<Connection> {
 
 // Enabled only on the thread running the ignored workload. Nested intervals
 // are inclusive, so a full check already contains the per-scan timings.
+#[cfg(test)]
 thread_local! {
     static MEASURE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+#[cfg(not(test))]
+fn timed<T>(_: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    f()
+}
+#[cfg(test)]
 fn timed<T>(label: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
     if !MEASURE.get() {
         return f();

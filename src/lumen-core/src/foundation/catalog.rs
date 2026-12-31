@@ -1,6 +1,11 @@
-use super::{codec::*, *};
+#[cfg(test)]
+use super::codec::*;
+use super::*;
+#[cfg(test)]
 use crate::clock::Clock;
-use rusqlite::{types::ValueRef, TransactionBehavior};
+use rusqlite::types::ValueRef;
+#[cfg(test)]
+use rusqlite::TransactionBehavior;
 use sha2::{Digest, Sha256};
 pub(super) const APP: i64 = 0x4C554D52;
 pub(super) const SHIPPED: &[&[(&str, &str)]] =
@@ -62,6 +67,7 @@ fn ddl(c: &Connection, sql: &str) -> Result<()> {
 
 pub(super) struct History {
     steps: Vec<(String, [u8; 32])>,
+    #[cfg(test)]
     pub reads: Vec<String>,
 }
 impl History {
@@ -104,22 +110,31 @@ impl History {
             steps.push((sql.to_owned(), fp));
         }
         // Generate named-column projections from trusted reference metadata only.
-        let mut reads = Vec::new();
-        each(
-            &reference,
-            "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name",
-            |r| {
-                let name: String = r.get(0)?;
-                let (columns,pk):(String,String)=reference.query_one("SELECT group_concat(name,',' ORDER BY cid),group_concat(name,',' ORDER BY pk) FILTER (WHERE pk>0) FROM pragma_table_info(?)",[&name],|r|Ok((r.get(0)?,r.get(1)?)))?;
-                reads.push(format!("SELECT {columns} FROM {name} ORDER BY {pk}"));
-                Ok(())
-            },
-        )?;
-        Ok(Self { steps, reads })
+        #[cfg(test)]
+        let reads = {
+            let mut reads = Vec::new();
+            each(
+                &reference,
+                "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name",
+                |r| {
+                    let name: String = r.get(0)?;
+                    let (columns,pk):(String,String)=reference.query_one("SELECT group_concat(name,',' ORDER BY cid),group_concat(name,',' ORDER BY pk) FILTER (WHERE pk>0) FROM pragma_table_info(?)",[&name],|r|Ok((r.get(0)?,r.get(1)?)))?;
+                    reads.push(format!("SELECT {columns} FROM {name} ORDER BY {pk}"));
+                    Ok(())
+                },
+            )?;
+            reads
+        };
+        Ok(Self {
+            steps,
+            #[cfg(test)]
+            reads,
+        })
     }
     pub fn latest(&self) -> usize {
         self.steps.len()
     }
+    #[cfg(test)]
     pub fn apply(&self, c: &Connection, v: usize) -> Result<()> {
         ensure!(
             v > 0 && number(c, "PRAGMA user_version")? == v as i64 - 1,
@@ -161,6 +176,7 @@ impl History {
         );
         Ok(v)
     }
+    #[cfg(test)]
     pub fn initialize(&self, c: &mut Connection, clock: &impl Clock) -> Result<()> {
         let tx = c.transaction_with_behavior(TransactionBehavior::Exclusive)?;
         ensure!(

@@ -1,4 +1,4 @@
-//! Isolated reads of closed synthetic Lumen snapshots.
+//! Closed snapshot readers and the unconnected Local domain.
 
 pub mod clock;
 mod error;
@@ -10,6 +10,5 @@ pub use error::{ErrorKind, ReadError};
 pub use model::{Account, Holding, Ledger, Record, Transaction};
 pub use storage::read_snapshot;
 
-// Synthetic files only. No public storage interface.
-#[cfg(test)]
 mod foundation;
+pub use foundation::accounts;
