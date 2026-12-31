@@ -1,5 +1,5 @@
 //! Live links block destruction. Historical consumers retain the exact UUID.
-//! Only a complete account may take owned posting history with it.
+//! Whole-account deletion and individual reversals share terminal revisions.
 use super::*;
 
 pub(super) fn dependencies(db: &Connection, a: &Group) -> Result<()> {
@@ -47,6 +47,10 @@ pub(super) fn dependencies(db: &Connection, a: &Group) -> Result<()> {
     for event in events.query_map([a.id], |r| r.get::<_, Id<Event>>(0))? {
         ids.insert(event?.0);
     }
+    metadata(db, &ids)
+}
+
+pub(super) fn metadata(db: &Connection, ids: &std::collections::HashSet<uuid::Uuid>) -> Result<()> {
     let matches = |s: &str| uuid::Uuid::parse_str(s.trim()).is_ok_and(|id| ids.contains(&id));
     each(
         db,
@@ -110,12 +114,23 @@ fn remove_child(db: &Connection, h: &Balance) -> Result<i64> {
     )?;
     db.execute("DELETE FROM manual_event WHERE holding_id=?", [h.id])?;
     for leg in &h.postings {
-        db.execute(
-            "INSERT INTO retired(id,kind,last_rev) VALUES(?,'transactions',?)",
-            params![leg.id, advance(leg.rev)?],
-        )?;
+        retire_posting(db, leg)?;
     }
     db.execute("DELETE FROM posting WHERE holding_id=?", [h.id])?;
+    retire_holding(db, h)
+}
+
+pub(super) fn retire_posting(db: &Connection, leg: &Leg) -> Result<i64> {
+    let terminal = advance(leg.rev)?;
+    db.execute(
+        "INSERT INTO retired(id,kind,last_rev) VALUES(?,'transactions',?)",
+        params![leg.id, terminal],
+    )?;
+    Ok(terminal)
+}
+
+pub(super) fn retire_holding(db: &Connection, h: &Balance) -> Result<i64> {
+    let terminal = advance(h.rev)?;
     db.execute(
         "INSERT INTO retired(id,kind,last_rev) VALUES(?,'holdings',?)",
         params![h.id, terminal],

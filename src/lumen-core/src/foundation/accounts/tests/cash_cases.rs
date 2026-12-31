@@ -1020,3 +1020,255 @@ fn archived_deposit_selection_cannot_fund() -> Result<()> {
     deny(&mut app, C::Bucket(e, create("Trip", 0)), "closed")?;
     Ok(())
 }
+
+#[test]
+fn reference_reversal() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = bank(&mut app, "Bank", "USD", 50000)?;
+    let b = bank(&mut app, "Travel", "CAD", 1000)?;
+    bucket(&mut app, a, create("Trip", 10000))?;
+    bucket(&mut app, b, create("Trip", 0))?;
+    let mut t = transfer(&mut app, a, b, 2500, Some(5000))?;
+    t.day = "2026-01-07".into();
+    t.parts = vec![(1, Minor(-2000)), (0, Minor(-500))];
+    if let M::Transfer { parts, .. } = &mut t.movement {
+        *parts = vec![(1, Minor(3500)), (0, Minor(1500))];
+    }
+    let id = Id::parse(document::text(&run(&mut app, C::Post(t))?["id"])?)?;
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    let project = |book: &Book| -> Result<Value> {
+        let x = book.detail(a)?.cash(END)?;
+        let y = book.detail(b)?.cash(END)?;
+        Ok(json!([
+            [x.balance, x.buckets[&0], x.buckets[&1]],
+            [y.balance, y.buckets[&0], y.buckets[&1]],
+            [
+                x.entries.len() + y.entries.len(),
+                book.visible_postings().len()
+            ]
+        ]))
+    };
+    let book = app.snapshot(&clock())?;
+    let before = project(&book)?;
+    assert_eq!(
+        before,
+        json!([["47500", "39500", "8000"], ["6000", "2500", "3500"], [4, 3]])
+    );
+    let src = book.detail(a)?.cash(END)?;
+    let dst = book.detail(b)?.cash(END)?;
+    let (x, y) = (&src.entries[1], &dst.entries[1]);
+    assert!(x.leg.visible && !y.leg.visible);
+    assert_eq!((x.signed.0, y.signed.0), (-2500, 5000));
+    assert_eq!(x.leg.other.as_ref().unwrap().posting, y.leg.id);
+    assert_eq!(y.leg.other.as_ref().unwrap().posting, id);
+    let hidden = removal(&mut app, y.leg.id)?;
+    blocked(&mut app, &hidden, "hidden posting")?;
+    let stale = removal(&mut app, id)?;
+    let spend = post_at(&mut app, b, 2000, M::Withdraw, "2026-01-08")?;
+    let refill = post_at(&mut app, b, 2000, deposit(), "2026-01-09")?;
+    let v = endpoint(&mut app, b)?.version;
+    send(&mut app, Command::Archive(v, true))?;
+    blocked(&mut app, &stale, "stale group")?;
+    let req = removal(&mut app, id)?;
+    blocked(&mut app, &req, "insufficient cash on 2026-01-08")?;
+    erase(&mut app, spend)?;
+    erase(&mut app, refill)?;
+    erase(&mut app, id)?;
+    drop(app);
+    let book = open_file(&dir, false)?.snapshot(&clock())?;
+    assert_eq!(book.detail(b)?.meta["closed"], END);
+    assert!(book.detail(b)?.funding().is_err());
+    let after = project(&book)?;
+    assert_eq!(
+        after,
+        json!([["50000", "40000", "10000"], ["1000", "1000", "0"], [2, 2]])
+    );
+    println!(
+        "CASH {}",
+        json!({"before":before,"after":after,"shortfall":true})
+    );
+    Ok(())
+}
+
+#[test]
+fn reversal_reentry_and_lost_replies() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = bank(&mut app, "Cash", "USD", 50000)?;
+    let mut t = tx(&mut app, a, 7700, deposit())?;
+    t.note = "mistake".into();
+    let creation = intent(&app, C::Post(t))?;
+    let created = app.execute_cash(&creation, &clock())?;
+    let id = Id::parse(document::text(&created["id"])?)?;
+    let stale = removal(&mut app, id)?;
+    let edit = classify(&mut app, a, vec![id], Inflow::Gift, Some("Family"))?;
+    let correction = intent(&app, edit)?;
+    let corrected = app.execute_cash(&correction, &clock())?;
+    blocked(&mut app, &stale, "stale")?;
+    let req = removal(&mut app, id)?;
+    let deleted = app.remove_posting(&req, &clock())?;
+    assert_eq!(
+        deleted,
+        json!({"code":"deleted","id":id,"kind":"posting","rev":"3"})
+    );
+    let replacement = post_at(&mut app, a, 1100, deposit(), DATE)?;
+    assert_ne!(id, replacement);
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    let before = image(&app)?;
+    assert_eq!(created, app.execute_cash(&creation, &clock())?);
+    assert_eq!(corrected, app.execute_cash(&correction, &clock())?);
+    assert_eq!(deleted, app.remove_posting(&req, &clock())?);
+    assert_eq!(image(&app)?, before);
+    let mut changed = req.clone();
+    changed.command.target.posting = replacement;
+    blocked(&mut app, &changed, "intent conflict")?;
+    let mut fresh = Request::fresh(req.scope, req.command.clone(), &clock())?;
+    blocked(&mut app, &fresh, "stale")?;
+    fresh.command.target.version = endpoint(&mut app, a)?.version;
+    blocked(&mut app, &fresh, "posting unavailable")?;
+    let book = app.snapshot(&clock())?;
+    let s = book.detail(a)?.cash(END)?;
+    assert_eq!(s.balance, Minor(51100));
+    let entry = &s.entries[1];
+    assert_eq!(entry.leg.id, replacement);
+    assert_eq!((entry.label, entry.note, entry.source), ("Deposit", "", ""));
+    assert!(entry.parts.is_empty() && entry.can_classify);
+    Ok(())
+}
+
+#[test]
+fn reversal_pair_selection_split_and_faults() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = bank(&mut app, "From", "USD", 2000)?;
+    let b = bank(&mut app, "To", "USD", 0)?;
+    bucket(&mut app, a, create("Trip", 500))?;
+    bucket(&mut app, b, create("Trip", 0))?;
+    let mut t = transfer(&mut app, a, b, 700, None)?;
+    t.parts = vec![(1, Minor(-500)), (0, Minor(-200))];
+    if let M::Transfer { parts, .. } = &mut t.movement {
+        *parts = vec![(1, Minor(100)), (0, Minor(600))];
+    }
+    let id = Id::parse(document::text(&run(&mut app, C::Post(t))?["id"])?)?;
+    let r = removal(&mut app, id)?;
+    let mut bad = r.clone();
+    bad.scope.epoch = Id::new(1)?;
+    blocked(&mut app, &bad, "wrong ledger or epoch")?;
+    bad = r.clone();
+    bad.scope.ledger = Id::new(2)?;
+    blocked(&mut app, &bad, "wrong ledger or epoch")?;
+    bad = r.clone();
+    bad.command.target.holding = endpoint(&mut app, b)?.holding.unwrap();
+    blocked(&mut app, &bad, "wrong parent")?;
+    bad = r.clone();
+    bad.command.linked = None;
+    blocked(&mut app, &bad, "missing counterpart")?;
+    bad = r.clone();
+    bad.command.linked.as_mut().unwrap().0 = Id::new(3)?;
+    blocked(&mut app, &bad, "wrong counterpart")?;
+    bad = r.clone();
+    bad.command.linked.as_mut().unwrap().1.version.members[0].postings[0].1 = "2".into();
+    blocked(&mut app, &bad, "stale")?;
+    app.db.execute(
+        "INSERT INTO account_day VALUES(?,'2026-01-05','USD',1300,1300,0)",
+        [a],
+    )?;
+    app.db.execute(
+        "INSERT INTO worth_day VALUES('2026-01-05',2000,0,2000,2000,0,0,0)",
+        [],
+    )?;
+    reversal_faults(&mut app, &r)?;
+    app.remove_posting(&r, &clock())?;
+    assert_eq!(number(&app.db, "SELECT count(*) FROM account_day")?, 0);
+    assert_eq!(number(&app.db, "SELECT count(*) FROM worth_day")?, 0);
+    let book = app.snapshot(&clock())?;
+    let x = book.detail(a)?.cash(END)?;
+    let y = book.detail(b)?.cash(END)?;
+    assert_eq!((x.buckets[&0].0, x.buckets[&1].0), (1500, 500));
+    assert_eq!((y.buckets[&0].0, y.buckets[&1].0), (0, 0));
+    assert!(y.entries.is_empty());
+    assert_eq!(book.detail(b)?.funding()?.opening, Some(Minor(0)));
+    Ok(())
+}
+
+#[test]
+fn reversal_opening_valuation_and_bucket_history() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = bank(&mut app, "Cash", "USD", 1000)?;
+    let opening = app.snapshot(&clock())?.detail(a)?.funding()?.postings[0].id;
+    let valuation = post_at(&mut app, a, 2000, M::Valuation, DATE)?;
+    bucket(&mut app, a, create("Trip", 1000))?;
+    let spent = post_at(&mut app, a, 500, M::Withdraw, "2026-01-06")?;
+    post_at(&mut app, a, 500, deposit(), "2026-01-07")?;
+    let r = removal(&mut app, valuation)?;
+    blocked(&mut app, &r, "bucket 0 short on 2026-01-06")?;
+    // A later deposit cannot repair yesterday, but same-day cash can.
+    post_at(&mut app, a, 500, deposit(), "2026-01-06")?;
+    erase(&mut app, valuation)?;
+    erase(&mut app, spent)?;
+    let mut t = tx(&mut app, a, 500, M::Withdraw)?;
+    t.parts = vec![(1, Minor(-500))];
+    let split = Id::parse(document::text(&run(&mut app, C::Post(t))?["id"])?)?;
+    bucket(&mut app, a, Bucket::Archive(1))?;
+    let r = removal(&mut app, split)?;
+    blocked(&mut app, &r, "archived balance")?;
+    let r = removal(&mut app, opening)?;
+    blocked(&mut app, &r, "2026-01-05")?;
+    let b = bank(&mut app, "Opening", "USD", 250)?;
+    let first = app.snapshot(&clock())?.detail(b)?.funding()?.postings[0].id;
+    erase(&mut app, first)?;
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    assert_eq!(balance(&mut app, b)?, 0);
+    post_at(&mut app, b, 123, deposit(), DATE)?;
+    assert_eq!(balance(&mut app, b)?, 123);
+    Ok(())
+}
+
+#[test]
+fn reversal_payment_and_income_ownership() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, true)?;
+    let b = app.snapshot(&clock())?;
+    let a = &b.groups[1];
+    let legs = &a.funding()?.postings;
+    let manual = removal(&mut app, legs[2].id)?;
+    blocked(&mut app, &manual, "hidden posting")?;
+    let history = |app: &Local| -> Result<Vec<_>> {
+        ["manual_event", "task", "occurrence", "budget", "goal"]
+            .iter()
+            .map(|t| catalog::digest(&app.db, &format!("SELECT * FROM {t}")))
+            .collect()
+    };
+    let before = history(&app)?;
+    post_at(&mut app, a.id, 2000, deposit(), DATE)?;
+    let income = legs[0].id;
+    app.db.execute(
+        "UPDATE posting SET income_token=randomblob(16) WHERE id=?",
+        [income],
+    )?;
+    let r = removal(&mut app, income)?;
+    blocked(&mut app, &r, "unresolved income")?;
+    app.db.execute("UPDATE posting SET income_token=(SELECT income_token FROM task WHERE kind='income') WHERE id=?",[income])?;
+    erase(&mut app, income)?;
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    assert_eq!(history(&app)?, before);
+    assert_eq!(balance(&mut app, a.id)?, 949);
+    assert_eq!(number(&app.db,"SELECT count(*) FROM occurrence o JOIN retired r ON o.posting_id=r.id WHERE r.kind='transactions' AND last_rev=2")?,1);
+    // The original (task, due) remains consumed, even with a different outcome.
+    assert_eq!(
+        app.db.execute(
+            "INSERT OR IGNORE INTO occurrence(task_id,due,outcome)
+        SELECT task_id,due,'skipped' FROM occurrence WHERE posting_id=?",
+            [income]
+        )?,
+        0
+    );
+    assert_eq!(history(&app)?, before);
+    Ok(())
+}

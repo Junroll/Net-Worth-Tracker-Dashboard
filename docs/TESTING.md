@@ -306,3 +306,17 @@ The [offline comparison](../src/backend/tests/trade_reference.py) checks two reo
 The [trade command](../src/lumen-core/src/foundation/accounts/trade/mod.rs) uses explicit USD instrument facts or an existing instrument for new grouped purchases. Standalone trades require the existing holding. Funding uses internal cash, another active USD balance or no cash leg. Only internal funding can create cash. Replay checks units after each trade and cash including Unallocated at each day end. Python retains live ownership pending review and eventual cutover.
 
 **Observed differences on 104b5d8.** With USD 100 each in a brokerage and checking, Python accepted a January 5 buy with both selectors and used checking. It then accepted a January 2 buy before that holding opened. Rust excludes conflicting selectors by construction and enforces the opening date. For 0.125 times 8.0399999999999999999999999999999999999999, Python decimal context rounded the intermediate product to the half-cent boundary and settled 101 cents. [Exact multiplication](../src/lumen-core/src/foundation/accounts/trade/exact.rs) gives 100 cents just below the boundary and 101 at 8.04.
+
+## Phase 4B.3 transaction corrections
+
+Repeat the [4B.2 checks](#phase-4b2-investment-trades) in the disposable environment. For a focused run from the root use the following commands.
+
+```sh
+(cd src/lumen-core && cargo test --locked --lib reversal)
+(cd src/backend && uv run --locked --python 3.12 python -W error tests/cash_reference.py)
+(cd src/backend && uv run --locked --python 3.12 python -W error tests/trade_reference.py)
+```
+
+The dashboard edits deposit classifications and sources in place. Other corrections delete a visible posting and re-enter it with a fresh request. [Rust removal](../src/lumen-core/src/foundation/accounts/reversal.rs) accepts archived history without reopening the account. Openings and valuation deltas are eligible when posted. Removing a transfer also removes the receiving deposit. Removing a funded trade also removes the stored cash settlement. Manual payment cash stays with its event and statement. Consumed occurrences retain their original posting IDs through retirement. Unresolved income ownership or missing slot evidence on an attributed deposit blocks removal.
+
+Check USD 500 and CAD 10 becoming 475 and 60, then 500 and 10 after reversal. Check 0.3 units and USD 94.95 becoming 0.5 and 89.95, then USD 100. A zero-unit history remains until its last trade is removed. Retire an unreferenced grouped holding and keep empty cash at zero. Refuse a final standalone trade to avoid the [orphan defect](REFERENCE.md#writer-blockers). For both paired paths compare all 20 table digests after faults before the second deletion and at receipt insertion.

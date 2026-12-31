@@ -174,11 +174,67 @@ fn reference_trades() -> Result<()> {
         None,
     )?;
     deny(&mut app, cmd, "ineligible deposit")?;
+    let buy_id = h.postings[0].id;
+    let sale_id = h.postings[1].id;
+    let first = removal(&mut app, buy_id)?;
+    blocked(&mut app, &first, "insufficient units on 2026-01-06")?;
+    for e in &cash.entries[1..] {
+        let hidden = removal(&mut app, e.leg.id)?;
+        blocked(&mut app, &hidden, "hidden posting")?;
+    }
+    erase(&mut app, sale_id)?;
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    let middle = app.snapshot(&clock())?;
+    let fund = middle.detail(id)?;
+    let position = fund.by_symbol("SYN")?.unwrap();
+    assert_eq!(position.posted_units(END)?.as_str(), "0.5");
+    assert_eq!(fund.cash(END)?.balance, Minor(8995));
+    assert_eq!(position.postings[0].id, buy_id);
+    assert_eq!((fund.rev, position.rev, fund.funding()?.rev), (4, 3, 4));
+    let last = removal(&mut app, buy_id)?;
+    let ack = app.remove_posting(&last, &clock())?;
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    let state = image(&app)?;
+    assert_eq!(app.execute_trade(&r, &clock())?, receipt);
+    assert_eq!(app.remove_posting(&last, &clock())?, ack);
+    assert_eq!(image(&app)?, state);
+    let end = app.snapshot(&clock())?;
+    let final_group = end.detail(id)?;
+    assert_eq!(final_group.members.len(), 1);
+    assert_eq!(final_group.cash(END)?.balance, Minor(10000));
+    assert_eq!(
+        number(
+            &app.db,
+            "SELECT count(*) FROM retired WHERE kind='transactions' AND last_rev=2"
+        )?,
+        4
+    );
+    assert_eq!(
+        number(
+            &app.db,
+            "SELECT count(*) FROM retired WHERE kind='holdings' AND last_rev=4"
+        )?,
+        1
+    );
+    let reversed = json!([
+        [
+            fund.cash(END)?.balance,
+            position.posted_units(END)?,
+            middle.visible_postings().len()
+        ],
+        [
+            final_group.cash(END)?.balance,
+            final_group.by_symbol("SYN")?.is_some(),
+            end.visible_postings().len()
+        ]
+    ]);
     println!(
         "TRADES {}",
         json!({"symbol":h.symbol,"kind":h.category,"quantity":h.posted_units(END)?,
         "cash":cash.balance,"visible":b.visible_postings().iter().map(|(_,_,p)|&p.side).collect::<Vec<_>>(),
-        "trades":trades,"refused":["total","units"]})
+        "trades":trades,"refused":["total","units","remove buy"],"reversed":reversed})
     );
     Ok(())
 }
@@ -679,5 +735,139 @@ fn other_investment_existing_equity() -> Result<()> {
     let h = b.detail(id)?.by_symbol("SYN")?.unwrap();
     assert_eq!(h.category, "EQUITY");
     assert_eq!(h.posted_units(END)?, Decimal::parse("0.3")?);
+    Ok(())
+}
+
+#[test]
+fn reversal_external_proceeds_and_unfunded_history() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = portfolio(&mut app, "Fund", 0)?;
+    let b = bank(&mut app, "Cash", "USD", 0)?;
+    let t = buy(&mut app, a)?;
+    let purchase = Id::parse(document::text(&post(&mut app, t)?["id"])?)?;
+    let mut t = trade(&mut app, a, Side::Sell, "0.5", "25", 1250)?;
+    t.funding = Funding::Other(endpoint(&mut app, b)?);
+    let sale = Id::parse(document::text(&post(&mut app, t)?["id"])?)?;
+    let book = app.snapshot(&clock())?;
+    let h = book.detail(a)?.by_symbol("SYN")?.unwrap();
+    assert_eq!(h.posted_units(END)?.as_str(), "0");
+    assert_eq!(h.postings.len(), 2);
+    let spend = post_at(&mut app, b, 1000, Movement::Withdraw, "2026-01-06")?;
+    post_at(
+        &mut app,
+        b,
+        1200,
+        Movement::Deposit(Inflow::Deposit, None),
+        "2026-01-07",
+    )?;
+    let r = removal(&mut app, sale)?;
+    blocked(&mut app, &r, "insufficient cash on 2026-01-06")?;
+    erase(&mut app, spend)?;
+    erase(&mut app, sale)?;
+    let t = trade(&mut app, a, Side::Sell, "0.5", "25", 1250)?;
+    let unfunded = Id::parse(document::text(&post(&mut app, t)?["id"])?)?;
+    // Final units would be zero, but the same-day sale precedes the new buy.
+    let t = buy(&mut app, a)?;
+    let later = Id::parse(document::text(&post(&mut app, t)?["id"])?)?;
+    let r = removal(&mut app, purchase)?;
+    blocked(&mut app, &r, "insufficient units")?;
+    erase(&mut app, unfunded)?;
+    erase(&mut app, purchase)?;
+    erase(&mut app, later)?;
+    drop(app);
+    let book = open_file(&dir, false)?.snapshot(&clock())?;
+    assert!(book.holding(h.id).is_err());
+    assert_eq!(book.detail(b)?.cash(END)?.balance, Minor(1200));
+    Ok(())
+}
+
+#[test]
+fn reversal_last_standalone_preserves_external_cash() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = portfolio(&mut app, "Legacy", 0)?;
+    let b = bank(&mut app, "Cash", "USD", 10000)?;
+    let mut t = buy(&mut app, a)?;
+    t.funding = Funding::Other(endpoint(&mut app, b)?);
+    let id = Id::parse(document::text(&post(&mut app, t)?["id"])?)?;
+    // Synthetic legacy shape from the public funded single-holding path.
+    app.db.execute(
+        "DELETE FROM holding WHERE account_id=? AND instrument_id IS NULL",
+        [a],
+    )?;
+    app.db
+        .execute("UPDATE account SET portfolio=0 WHERE id=?", [a])?;
+    let r = removal(&mut app, id)?;
+    blocked(&mut app, &r, "last standalone market posting")?;
+    drop(app);
+    let book = open_file(&dir, false)?.snapshot(&clock())?;
+    assert_eq!(book.detail(b)?.cash(END)?.balance, Minor(8995));
+    assert_eq!(
+        book.detail(a)?.members[0].posted_units(END)?.as_str(),
+        "0.5"
+    );
+    Ok(())
+}
+
+#[test]
+fn reversal_market_dependencies_and_stored_cash() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, true)?;
+    // A synthetic legacy settlement differs from current rounding. Reversing
+    // it must erase exactly the stored debit, irrespective of fallback price.
+    app.db.execute_batch(
+        "UPDATE posting SET cash=1002 WHERE seq=9;
+        UPDATE posting SET annotation=NULL WHERE seq=7;
+        UPDATE holding SET fallback_price='999' WHERE category='EQUITY';
+        INSERT INTO alert(id,position,type,title,message,holding_id)
+        SELECT randomblob(16),18,'PRICE_ALERT','T','M',id FROM holding WHERE category='EQUITY'",
+    )?;
+    let book = app.snapshot(&clock())?;
+    let h = &book.groups[0].members[0];
+    let bank = book.groups[1].id;
+    assert_eq!(book.detail(bank)?.cash(END)?.balance, Minor(948));
+    let sibling = portfolio(&mut app, "Other", 0)?;
+    let mut opening = security("TEST");
+    opening.security = Security::Existing(h.instrument.unwrap());
+    let version = app.snapshot(&clock())?.detail(sibling)?.version();
+    send(&mut app, Command::OpenPosition(version, opening))?;
+    let r = removal(&mut app, h.postings[0].id)?;
+    app.db
+        .execute("UPDATE task SET holding_id=? WHERE position=15", [h.id])?;
+    blocked(&mut app, &r, "linked market holding")?;
+    app.db
+        .execute("UPDATE task SET holding_id=NULL WHERE position=15", [])?;
+    app.db
+        .execute("UPDATE goal SET holding_id=?,tracking=NULL", [h.id])?;
+    blocked(&mut app, &r, "linked market holding")?;
+    app.db.execute("UPDATE goal SET holding_id=NULL", [])?;
+    app.db.execute(
+        "UPDATE holding SET attrs=json_object('metadata',json_array(?)) WHERE position=5",
+        [h.postings[0].id.to_string()],
+    )?;
+    blocked(&mut app, &r, "unresolved metadata")?;
+    app.db
+        .execute("UPDATE holding SET attrs=NULL WHERE position=5", [])?;
+    let bars = catalog::digest(&app.db, "SELECT * FROM bar")?;
+    reversal_faults(&mut app, &r)?;
+    app.remove_posting(&r, &clock())?;
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    let after = app.snapshot(&clock())?;
+    assert_eq!(after.detail(bank)?.cash(END)?.balance, Minor(1950));
+    assert!(after.detail(h.account)?.members.is_empty());
+    let other = after.detail(sibling)?.by_symbol("TEST")?.unwrap();
+    assert_eq!(other.instrument, h.instrument);
+    assert_eq!(bars, catalog::digest(&app.db, "SELECT * FROM bar")?);
+    let retired: Id<Holding> = app.db.query_one(
+        "SELECT retired_id FROM alert WHERE position=18",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(retired, h.id);
+    erase(&mut app, other.postings[0].id)?;
+    assert_eq!(number(&app.db, "SELECT count(*) FROM instrument")?, 1);
+    assert_eq!(bars, catalog::digest(&app.db, "SELECT * FROM bar")?);
     Ok(())
 }

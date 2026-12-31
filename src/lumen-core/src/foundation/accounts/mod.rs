@@ -21,10 +21,12 @@ mod create;
 mod edit;
 mod read;
 mod remove;
+mod reversal;
 mod trade;
 pub use create::*;
 pub use edit::*;
 pub use read::*;
+pub use reversal::*;
 pub use trade::*;
 #[cfg(test)]
 mod tests;

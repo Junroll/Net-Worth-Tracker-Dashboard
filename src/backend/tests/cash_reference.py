@@ -20,7 +20,7 @@ def minor(value):
     return str(int(n))
 
 
-def python_case(*, archived=False):
+def python_case(*, archived=False, reverse=False):
     prepare()
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session
@@ -111,6 +111,38 @@ def python_case(*, archived=False):
             parts=[[1, -2000], [0, -500]],
             otherParts=[[1, 3500], [0, 1500]],
         )
+        if reverse:
+
+            def snapshot():
+                engine.dispose()
+                storage.initialize(engine)
+                state = client.get(url).raise_for_status().json()
+                with Session(engine) as db:
+                    _, meta = dashboard.settings(db)
+                    _, groups = dashboard.groups(db)
+                    rows = []
+                    for key in (a, b):
+                        [h] = groups[key]
+                        split = buckets.replay(db, meta, h, meta[key]["buckets"])
+                        rows.append([minor(h.value), str(split[0]), str(split[1])])
+                    rows.append([db.query(Transaction).count(), len(state["events"])])
+                return rows
+
+            before = snapshot()
+            post(op="transaction", key=b, type="Withdraw", day="2026-01-08", amount=20)
+            post(op="transaction", key=b, type="Deposit", day="2026-01-09", amount=20)
+            post(op="archive_account", key=b, closed=True)
+            events = client.get(url).raise_for_status().json()["events"]
+            keys = {e["date"]: e["key"] for e in events}
+            res = client.post(url, json=dict(op="delete", key=keys["2026-01-07"]))
+            assert res.status_code == 409
+            assert res.json()["detail"] == "Insufficient cash at the end of 2026-01-08"
+            for day in ("2026-01-08", "2026-01-09", "2026-01-07"):
+                post(op="delete", key=keys[day])
+            after = snapshot()
+            engine.dispose()
+            print("CASH", json.dumps(dict(before=before, after=after, shortfall=True)))
+            return
         post(op="transaction", key=a, type="Transfer", other=c, day="2026-01-08", amount=40)
         post(
             op="transaction",
@@ -256,8 +288,8 @@ def compare(case, test, want):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] in (["child"], ["archived"]):
-        python_case(archived=sys.argv[1] == "archived")
+    if sys.argv[1:] in (["child"], ["archived"], ["reverse"]):
+        python_case(archived=sys.argv[1] == "archived", reverse=sys.argv[1] == "reverse")
     else:
         compare("child", "reference_cash", expected())
         print("Matched 3 balances, 9 signed legs, 7 visible events, splits and rejected shortfall.")
@@ -280,3 +312,13 @@ if __name__ == "__main__":
             },
         )
         print("Matched archived Gift after reopen, including eligibility, note and split.")
+        compare(
+            "reverse",
+            "reference_reversal",
+            dict(
+                before=[["47500", "39500", "8000"], ["6000", "2500", "3500"], [4, 3]],
+                after=[["50000", "40000", "10000"], ["1000", "1000", "0"], [2, 2]],
+                shortfall=True,
+            ),
+        )
+        print("Matched archived transfer reversal, cash, splits, visibility and later shortfall.")

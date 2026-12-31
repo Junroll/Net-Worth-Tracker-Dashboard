@@ -107,6 +107,29 @@ def python_case():
             trades=trades,
             refused=refused,
         )
+    with closing(TestClient(app)) as client:
+        orders = {e["type"]: e["key"] for e in events}
+
+        def remove(side):
+            return client.post(url, json=dict(op="delete", key=orders[side]))
+
+        failure = remove("Buy")
+        assert failure.status_code == 409
+        assert (
+            failure.json()["detail"]
+            == "This change would sell more units than you owned on that date"
+        )
+        refused.append("remove buy")
+        result["reversed"] = []
+        for side in ("Sell", "Buy"):
+            remove(side).raise_for_status()
+            engine.dispose()
+            storage.initialize(engine)
+            shown = client.get(url).raise_for_status().json()["events"]
+            with Session(engine) as db:
+                cash, *positions = dashboard.groups(db)[1][key]
+                units = str(positions[0].attributes["holdings"]) if positions else False
+                result["reversed"].append([minor(cash.value), units, len(shown)])
     engine.dispose()
     print("TRADES", json.dumps(result))
 
@@ -124,7 +147,8 @@ def compare():
         quantity="0.3",
         cash="9495",
         visible=["DEPOSIT", "BUY", "SELL"],
-        refused=["total", "units"],
+        refused=["total", "units", "remove buy"],
+        reversed=[["8995", "0.5", 2], ["10000", False, 1]],
         trades=[
             ["2026-01-05", "BUY", "0.5", "20.1", "order", True, "WITHDRAW", "-1005", False, True],
             ["2026-01-06", "SELL", "0.2", "25", "order", True, "DEPOSIT", "500", False, True],
@@ -150,7 +174,7 @@ def compare():
     assert_json(legacy, expected)
     assert_json(native, expected)
     assert_json(native, legacy)
-    print("Matched reopened SYN units, cash, both pairs, visibility and two refusals.")
+    print("Matched reopened SYN units, cash, both pairs, reversals and three refusals.")
 
 
 if __name__ == "__main__":

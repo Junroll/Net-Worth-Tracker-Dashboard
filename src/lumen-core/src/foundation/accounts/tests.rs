@@ -849,3 +849,58 @@ fn digest_and_counter_limits() -> Result<()> {
 
 mod cash_cases;
 mod trade_cases;
+
+fn removal(app: &mut Local, id: Id<Posting>) -> Result<Request<RemovePosting>> {
+    let b = app.snapshot(&clock())?;
+    let reference = |holding, posting| -> Result<PostingRef> {
+        Ok(PostingRef {
+            version: b.detail(b.holding(holding)?.account)?.version(),
+            holding,
+            posting,
+        })
+    };
+    for h in b.groups.iter().flat_map(|a| &a.members) {
+        if let Some(p) = h.postings.iter().find(|p| p.id == id) {
+            let linked = match &p.other {
+                Some(o) => Some((p.pair.unwrap(), reference(o.holding, o.posting)?)),
+                None => None,
+            };
+            return Request::fresh(
+                b.scope,
+                RemovePosting {
+                    target: reference(h.id, id)?,
+                    linked,
+                },
+                &clock(),
+            );
+        }
+    }
+    anyhow::bail!("test posting missing")
+}
+fn erase(app: &mut Local, id: Id<Posting>) -> Result<Value> {
+    let request = removal(app, id)?;
+    app.remove_posting(&request, &clock())
+}
+fn blocked(app: &mut Local, req: &Request<RemovePosting>, reason: &str) -> Result<()> {
+    let before = image(app)?;
+    assert_eq!(before.len(), 20);
+    let error = app.remove_posting(req, &clock()).unwrap_err().to_string();
+    assert!(error.contains(reason), "{error}, expected {reason}");
+    assert_eq!(image(app)?, before);
+    Ok(())
+}
+
+fn reversal_faults(app: &mut Local, req: &Request<RemovePosting>) -> Result<()> {
+    for trigger in [
+        "DELETE ON main.posting WHEN OLD.pair_id IS NOT NULL AND
+         (SELECT count(*) FROM posting WHERE pair_id=OLD.pair_id)=1",
+        "INSERT ON main.intent",
+    ] {
+        app.db.execute_batch(&format!(
+            "CREATE TEMP TRIGGER stop BEFORE {trigger} BEGIN SELECT RAISE(ABORT,'injected'); END"
+        ))?;
+        blocked(app, req, "injected")?;
+        app.db.execute_batch("DROP TRIGGER temp.stop")?;
+    }
+    Ok(())
+}
