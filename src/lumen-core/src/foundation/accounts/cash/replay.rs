@@ -56,11 +56,7 @@ impl Day {
 }
 
 pub(super) fn opened<'a>(a: &'a Group, h: &'a Balance) -> Result<Option<&'a str>> {
-    let start = a.meta["start"].as_str();
-    if let (Some(begin), Some(at)) = (start, h.opened.as_deref()) {
-        ensure!(begin <= at, "holding before account opening");
-    }
-    let at = h.opened.as_deref().or(start);
+    let at = read::opening_date(a, h)?;
     ensure!(
         at.is_some() || h.opening.as_ref().is_none_or(|m| m.0 == 0),
         "unknown cash opening date"

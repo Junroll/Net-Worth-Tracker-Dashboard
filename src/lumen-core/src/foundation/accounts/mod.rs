@@ -8,7 +8,8 @@ use super::{
 };
 pub use super::{
     codec::{
-        Account, Decimal, Epoch, Holding, Id, Instrument, Intent, Lineage, Minor, Pair, Posting,
+        Account, Decimal, Epoch, Event, Holding, Id, Instrument, Intent, Lineage, Minor, Pair,
+        Posting,
     },
     writer::{Request, Scope},
 };
@@ -19,6 +20,7 @@ use serde_json::{json, Value};
 pub mod cash;
 mod create;
 mod edit;
+pub mod manual;
 mod read;
 mod remove;
 mod reversal;

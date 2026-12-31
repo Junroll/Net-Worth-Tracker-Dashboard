@@ -848,6 +848,7 @@ fn digest_and_counter_limits() -> Result<()> {
 }
 
 mod cash_cases;
+mod manual_cases;
 mod trade_cases;
 
 fn removal(app: &mut Local, id: Id<Posting>) -> Result<Request<RemovePosting>> {

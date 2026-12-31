@@ -74,27 +74,32 @@ impl Entry<'_> {
     fn erase(&self, db: &Connection) -> Result<i64> {
         let h = self.holding;
         let p = self.leg;
-        let terminal = remove::retire_posting(db, p)?;
-        ensure!(
-            db.execute(
-                "DELETE FROM posting WHERE id=? AND holding_id=? AND rev=?",
-                params![p.id, h.id, p.rev]
-            )? == 1,
-            "posting changed"
-        );
-        if self.last_market() {
-            remove::retire_holding(db, h)?;
-        } else {
-            // A cash child with no history requires an explicit zero opening.
-            // Keep dates and review timestamps, including implicit fallbacks.
-            let opening = (h.postings.len() == 1).then_some(0);
-            db.execute(
-                "UPDATE holding SET rev=?,opening_amount=? WHERE id=?",
-                params![advance(h.rev)?, opening, h.id],
-            )?;
-        }
-        Ok(terminal)
+        erase_leg(db, h, p)
     }
+}
+
+/// The caller verifies ownership and removes any manual event FK first.
+pub(super) fn erase_leg(db: &Connection, h: &Balance, p: &Leg) -> Result<i64> {
+    let terminal = remove::retire_posting(db, p)?;
+    ensure!(
+        db.execute(
+            "DELETE FROM posting WHERE id=? AND holding_id=? AND rev=?",
+            params![p.id, h.id, p.rev]
+        )? == 1,
+        "posting changed"
+    );
+    if h.instrument.is_some() && h.postings.len() == 1 {
+        remove::retire_holding(db, h)?;
+    } else {
+        // A cash child with no history requires an explicit zero opening.
+        // Keep dates and review timestamps, including implicit fallbacks.
+        let opening = (h.postings.len() == 1).then_some(0);
+        db.execute(
+            "UPDATE holding SET rev=?,opening_amount=? WHERE id=?",
+            params![advance(h.rev)?, opening, h.id],
+        )?;
+    }
+    Ok(terminal)
 }
 
 impl RemovePosting {

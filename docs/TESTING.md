@@ -320,3 +320,16 @@ Repeat the [4B.2 checks](#phase-4b2-investment-trades) in the disposable environ
 The dashboard edits deposit classifications and sources in place. Other corrections delete a visible posting and re-enter it with a fresh request. [Rust removal](../src/lumen-core/src/foundation/accounts/reversal.rs) accepts archived history without reopening the account. Openings and valuation deltas are eligible when posted. Removing a transfer also removes the receiving deposit. Removing a funded trade also removes the stored cash settlement. Manual payment cash stays with its event and statement. Consumed occurrences retain their original posting IDs through retirement. Unresolved income ownership or missing slot evidence on an attributed deposit blocks removal.
 
 Check USD 500 and CAD 10 becoming 475 and 60, then 500 and 10 after reversal. Check 0.3 units and USD 94.95 becoming 0.5 and 89.95, then USD 100. A zero-unit history remains until its last trade is removed. Retire an unreferenced grouped holding and keep empty cash at zero. Refuse a final standalone trade to avoid the [orphan defect](REFERENCE.md#writer-blockers). For both paired paths compare all 20 table digests after faults before the second deletion and at receipt insertion.
+
+## Phase 4C manual events
+
+Repeat the [4B.3 checks](#phase-4b3-transaction-corrections) with disposable databases. From the root add the following checks.
+
+```sh
+(cd src/lumen-core && cargo test --locked --lib manual_cases)
+(cd src/backend && uv run --locked --python 3.12 python -W error tests/manual_reference.py)
+```
+
+The [offline comparison](../src/backend/tests/manual_reference.py) maps statement and funding IDs to row positions. With USD 80 owed and 430 cash, linking the second payment changes only the statement remainder from 75 to 50. Unlink and reverse it to recover 105 owed, 75 outstanding and 455 cash. Both writers refuse excess allocation and deleting a referenced statement.
+
+[Manual replay](../src/lumen-core/src/foundation/accounts/manual/replay.rs) checks every event in day and sequence order, including after the requested date. [Rust tests](../src/lumen-core/src/foundation/accounts/tests/manual_cases.rs) compare all 20 tables after injected faults and retries. New entries require active accounts and mark only the manual account checked. Historical links and removals preserve closure and review dates. Rust rejects unsupported funding and checks both opening dates. The [Python payment deletion blocker](REFERENCE.md#writer-blockers) stays pinned. Rust denies direct removal of hidden cash and preserves the unrelated USD 77 deposit, leaving 577.

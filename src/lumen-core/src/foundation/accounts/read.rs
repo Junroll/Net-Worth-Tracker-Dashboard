@@ -52,6 +52,7 @@ pub struct Balance {
     pub symbol: Option<String>,
     pub attrs: Option<Value>,
     pub postings: Vec<Leg>,
+    pub events: Vec<manual::ManualEvent>,
 }
 pub struct Leg {
     pub id: Id<Posting>,
@@ -201,6 +202,13 @@ pub(super) fn normalize(s: &str) -> String {
 pub(super) fn folded(s: &str) -> String {
     s.case_fold().collect()
 }
+pub(super) fn opening_date<'a>(a: &'a Group, h: &'a Balance) -> Result<Option<&'a str>> {
+    let start = a.meta["start"].as_str();
+    if let (Some(begin), Some(at)) = (start, h.opened.as_deref()) {
+        ensure!(begin <= at, "holding before account opening");
+    }
+    Ok(h.opened.as_deref().or(start))
+}
 fn stamp(us: Option<i64>, today: &str) -> Result<String> {
     Ok(match us {
         Some(u) => instant(u)?.date_naive().to_string(),
@@ -240,13 +248,22 @@ pub(super) fn load(db: &Connection, today: &str) -> Result<Book> {
             if let Some(first) = postings.iter().map(|p| &p.day).min() {
                 start = start.min(first.clone());
             }
+            let category: String = h.get(4)?;
+            let instrument: Option<Id<Instrument>> = h.get(13)?;
+            let events = if instrument.is_none()
+                && !matches!(category.as_str(), "CASH_CHECKING" | "CASH_SAVINGS")
+            {
+                manual::load(db, holding)?
+            } else {
+                Vec::new()
+            };
             members.push(Balance {
                 id: holding,
                 account: id,
                 rev: h.get(1)?,
                 position: h.get(2)?,
                 name: h.get(3)?,
-                category: h.get(4)?,
+                category,
                 liability: h.get(5)?,
                 currency: h.get(6)?,
                 opened,
@@ -255,7 +272,7 @@ pub(super) fn load(db: &Connection, today: &str) -> Result<Book> {
                 snapshot_units: h.get::<_, Option<String>>(10)?.map(Decimal),
                 snapshot_price: h.get::<_, Option<String>>(11)?.map(Decimal),
                 fallback_price: h.get::<_, Option<String>>(12)?.map(Decimal),
-                instrument: h.get(13)?,
+                instrument,
                 symbol: h.get(14)?,
                 attrs: h
                     .get::<_, Option<String>>(15)?
@@ -263,6 +280,7 @@ pub(super) fn load(db: &Connection, today: &str) -> Result<Book> {
                     .map(|s| document::decode(db, s))
                     .transpose()?,
                 postings,
+                events,
             });
         }
         let bank: Option<String> = r.get(6)?;
