@@ -1,6 +1,8 @@
 # Migration status
 
-**1 January 2027 · Phase 4D.3 · completed daily history**
+**1 January 2027 · Phase 4D.3A · investment chart windows**
+
+Phase 4D.3A started at the reviewed [385f25c](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/385f25cb12ee4c4536c0c17d21a067c0215337d0) on lumen-dev.
 
 Phase 4D.3 started at the reviewed 4D.2A commit [7f65ebc](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/7f65ebcf2f39a4f9c43c86b83247a227c01c3f02) on lumen-dev. Phase 4D.2A started at [c895e42](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/c895e421bc97b2e415de85045bed19065133719c). Phase 4D.2 started at [284a349](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/284a349635d5a342941170ef8f69cb15008dd97a). Phase 4D.1B reviewed [a05f392](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/a05f3929622cafa61aca1c7e88dcc2b1d5ec8bf0). Phase 4D.1A reviewed [17520e2](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/17520e263957a7035b5f23124566397b06ccd830). Phase 4D.1 started at [c1b79b5](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/c1b79b59d9079722099e38925184111b3be9efd3).
 
@@ -36,11 +38,12 @@ Phase 4C started at [b953963](https://github.com/Junroll/Net-Worth-Tracker-Dashb
 | 4D.1A imported holdings | [First-trade tests](TESTING.md#phase-4d1a-imported-holdings) preserve dated basis and reject missing acquisition cost with all 20 tables unchanged. | Date persistence addressed in 4D.1B. |
 | 4D.1B opening date | [Conversion regression](../src/lumen-core/src/foundation/accounts/tests/trade_cases/basis_cases.rs) keeps January 4 in `holding.opened` through reopen and reversal. Fresh January 3 buys fail without changing any of the 20 tables. | New conversions only. Python remains the sole live writer. |
 | 4D.2 portfolio valuation | [Read-only valuation and offline comparison](TESTING.md#phase-4d2-portfolio-valuation) matched the current investment report and seven historical checkpoints before and after reopening. Phase 4D.2A also matched both FX ties against Python and an exact fraction oracle. | 4D.2A review passed. Python remains the sole live writer. |
-| 4D.3 daily history | [Read-only ranges and charts](TESTING.md#phase-4d3-daily-history) matched Python on 16 completed days, a first gap and a six-day slice. A 15-year synthetic replay produced 5,479 days and 16,437 account rows with one bar and one FX range query. | Independent review pending. No live activation, intraday series or cache publication. |
+| 4D.3 daily history | [Read-only ranges and charts](TESTING.md#phase-4d3-daily-history) matched Python on 16 completed days, a first gap and a six-day slice. A 15-year synthetic replay produced 5,479 days and 16,437 account rows with one bar and one FX range query. | Reviewed at 385f25c. No cache publication. |
+| 4D.3A investment charts | [Offline 1D and 1W reads](TESTING.md#phase-4d3a-investment-charts) matched 16 Python windows. Rust tests cover current and dated baskets, missing evidence, session boundaries and reopen. | Independent review pending. Python remains the sole live writer. No runtime integration. |
 
 ## Next work
 
-1. Review Phase 4D.3 before separate intraday work and 4D.4 cache publication, invalidation and reconciliation. Schedule execution remains outside the Rust writer. Preserve [historical planning](MIGRATIONS.md#read-only-planning-in-phase-3b1) and the original Python recovery environment. Require private reconciliation and separate approval for conversion, activation and retirement.
+1. Review Phase 4D.3A before 4D.4 cache publication, invalidation and reconciliation. Schedule execution remains outside the Rust writer. Preserve [historical planning](MIGRATIONS.md#read-only-planning-in-phase-3b1) and the original Python recovery environment. Require private reconciliation and separate approval for conversion, activation and retirement.
 2. Carry [writer blockers](REFERENCE.md#writer-blockers) and [open identity checks](IDENTITY_EVIDENCE.md#remaining-work) into the responsible milestones. Update [retirement evidence](RETIREMENT.md) at each cutover and repeat the [full audit](ROADMAP.md#repository-hygiene-and-retirement-audit) before 4.0.
 
 Keep Python/FastAPI, the packaged sidecar and pipe, browser/Docker transport and TypeScript replay until their replacements pass parity. Preserve the versioned startup boundary and supported archive readers through the transition. Numeric representation and [provider coverage and rights](ROADMAP.md#317--market-data-and-currencies) still need validation. The [delivery sequence](ROADMAP.md#delivery-sequence) through 4.0 desktop and 4.1 mobile is a plan, never release approval.

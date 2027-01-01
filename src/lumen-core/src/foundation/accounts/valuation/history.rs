@@ -111,7 +111,17 @@ struct SecurityState<'a> {
     unknown: bool,
 }
 
-struct AccountState<'a> {
+impl SecurityState<'_> {
+    fn through(&mut self, at: &str) -> Option<Number> {
+        if self.unknown && self.holding.snapshot_day.as_deref().is_none_or(|d| d <= at) {
+            None
+        } else {
+            Some(self.units.through(at))
+        }
+    }
+}
+
+pub(super) struct AccountState<'a> {
     group: &'a Group,
     cash: Changes,
     manual: Changes,
@@ -120,13 +130,25 @@ struct AccountState<'a> {
 
 impl<'a> AccountState<'a> {
     fn load(group: &'a Group, end: &str) -> Result<Self> {
+        Self::movements(group, end, false)
+    }
+
+    pub(super) fn movements(group: &'a Group, end: &str, current: bool) -> Result<Self> {
         let mut cash = Changes::default();
         let mut manual = Changes::default();
         let mut positions = Vec::new();
         for h in &group.members {
             if let Some(instrument) = h.instrument {
                 let mut units = Changes::default();
-                let book = h.investment_with(Some(end), |date, n| units.record(date, n))?;
+                // Match View::Current for undated imports, without assigning
+                // an acquisition date to weekly or completed-day history.
+                let book = if current && h.postings.is_empty() && h.snapshot_day.is_none() {
+                    let book = h.investment(None)?;
+                    units.value = book.units;
+                    book
+                } else {
+                    h.investment_with(Some(end), |date, n| units.record(date, n))?
+                };
                 positions.push(SecurityState {
                     holding: h,
                     instrument,
@@ -147,6 +169,25 @@ impl<'a> AccountState<'a> {
         })
     }
 
+    /// Shared forward-only movement cursor. A chart can combine units across
+    /// accounts before pricing them, unlike per-holding accounting totals.
+    pub(super) fn basket(
+        &mut self,
+        at: &str,
+        mut add: impl FnMut(Id<Instrument>, Option<Number>),
+    ) -> Number {
+        if !self.group.started(at) {
+            return Number::default();
+        }
+        for p in &mut self.positions {
+            let units = p.through(at);
+            if units.is_none_or(|n| !n.is_zero()) {
+                add(p.instrument, units);
+            }
+        }
+        self.cash.through(at)
+    }
+
     fn close(
         &mut self,
         date: NaiveDate,
@@ -157,10 +198,9 @@ impl<'a> AccountState<'a> {
         let mut invested = Number::default();
         let mut crypto = false;
         for p in &mut self.positions {
-            if p.unknown && p.holding.snapshot_day.as_deref().is_some_and(|d| d <= at) {
+            let Some(units) = p.through(at) else {
                 return Ok(Err(Cause::Quantity(p.holding.id)));
-            }
-            let units = p.units.through(at);
+            };
             if units.is_zero() {
                 continue;
             }

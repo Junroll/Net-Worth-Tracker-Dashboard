@@ -386,3 +386,27 @@ The [offline comparison](../src/backend/tests/history_reference.py) calls Python
 [Local::daily_history](../src/lumen-core/src/foundation/accounts/valuation/history.rs) takes a clock and inclusive DateRange ending before ledger today. Empty and pre-opening days have zero totals and no accounts. Charts omit those leading dates, matching the first-opening cutoff in [snapshots](../src/backend/app/services/snapshots.py). Use `complete()` before any future publication. The first missing quantity, close or required FX rate leaves a diagnostic prefix and a dated cause. Invalid ledger state and overflow return errors.
 
 Follow [dashboard chartFractions](../src/frontend/src/ui/app.tsx) and [YTD initialization](../src/frontend/src/ui/api.tsx). Daily spans use 30, 183 and 365 days plus YTD from January 1 (one day back on January 1). Use Sunday closes over 1,825 days and month ends over 5,475 days. Keep the first available and last completed dates once, including partial periods. A missing anchor has no baseline. A separate live valuation requires continuous coverage through yesterday. This uses the dashboard's 183-day 6M span over the 180 days in [history.py](../src/backend/app/services/history.py). Never substitute execution prices, today’s marks or [client replay](../src/frontend/src/core/model.ts) for missing completed history.
+
+## Phase 4D.3A investment charts
+
+Repeat the [daily checks](#phase-4d3-daily-history) and run these offline from the root with locked dependencies available.
+
+```sh
+(cd src/lumen-core && cargo test --locked --lib intraday_cases)
+(cd src/backend && uv run --locked --python 3.12 python -W error tests/intraday_reference.py)
+```
+
+The [comparison](../src/backend/tests/intraday_reference.py) checks bounds, ordered UTC milliseconds, prices and missing streams against 16 calls to [intraday and weekly](../src/backend/app/services/intraday.py). [Rust tests](../src/lumen-core/src/foundation/accounts/tests/trade_cases/intraday_cases.rs) verify baskets separately and compare all 20 table digests across reads and reopen. Two equity instruments use four bar statements in either horizon. Day seeks backward to the first eligible session and then reads that session for each ID. Week reads both indexed spans. A long run of ineligible bars can extend discovery. Structural validation still visits all bars once per request.
+
+[Local::quote_window and investment_chart](../src/lumen-core/src/foundation/accounts/valuation/intraday/mod.rs) follow [dashboard windows](../src/backend/app/services/dashboard.py) and the [visible chart consumers](../src/frontend/src/ui/markets.tsx). The older market totals route can substitute execution prices. Rust keeps missing evidence explicit. Use the raw window for prices, inspect chart availability and skip unavailable samples. Never plot a partial sum.
+
+| Window | Evidence |
+| --- | --- |
+| Equity 1D | Latest regular session observed for any requested instrument, Eastern 09:30–16:00 or 13:00 early close. Five-minute start labels. A prior session is stale for the aggregate during scheduled trading. |
+| Crypto 1D | Rolling 24 hours of five-minute starts including UTC midnight. Only tagged five-minute bars qualify. |
+| Equity 1W | Seven Eastern dates. Actual 09:30 opens, completed session-aligned hours and final half hours, then at most one newer five-minute tail per symbol today. No overnight carry. |
+| Crypto 1W | Rolling seven days of UTC hour ends. A separate current endpoint requires a five-minute bar ending less than five minutes ago or an observed provisional update. No duplicate hourly endpoint. |
+
+One day reprices today's units and cash. Week uses the New York sample date for both markets. The Investments tab includes active accounts excluded from net worth. Group units by instrument before rounding each product to cents and adding cash. Rust retains exact quantities where JavaScript rounds units to ten decimal places. Accounting still rounds per holding. Keep currencies separate and use recorded crypto kind for Other investment.
+
+No future receipts or sources qualify. A forming five-minute close requires provisional status and a receipt. Actual opens can precede interval completion. A legacy untyped tick, close-stamped tick at the bell or nominal full hour extending past the session cannot establish a valid final interval. Recurring closures follow the dashboard calendar. Exceptional closures and other venues need separate calendar evidence.

@@ -114,7 +114,7 @@ pub enum Security {
         basis: String,
     },
 }
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 pub enum Market {
     Equity,
     Crypto,

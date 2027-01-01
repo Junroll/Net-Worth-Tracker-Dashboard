@@ -1,4 +1,5 @@
 mod basis_cases;
+mod intraday_cases;
 mod valuation_cases;
 use super::*;
 use cash::{Inflow, Movement};

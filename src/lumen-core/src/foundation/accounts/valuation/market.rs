@@ -44,7 +44,8 @@ pub enum Fx {
 
 // In reverse slot order, stop at the first usable interval in each span.
 // A range on the PK avoids sorting or walking unrelated price histories.
-const BARS: &str = "SELECT day,start_at,end_at,source_at,observed_at,feed,status,origin,close
+pub(super) const BARS: &str =
+    "SELECT day,start_at,end_at,source_at,observed_at,feed,status,origin,close,open
     FROM bar WHERE instrument_id=? AND provider=? AND basis=? AND span=?
     AND slot BETWEEN ? AND ? ORDER BY slot DESC";
 const RATES: &str = "SELECT day,rate,source FROM fx WHERE currency=? AND day BETWEEN ? AND ?
@@ -98,6 +99,7 @@ impl Inputs<'_> {
             basis,
             zone,
             crypto,
+            ..
         } = active(self.db, id)?;
         let date = if self.current {
             self.now.with_timezone(&zone).date_naive()
@@ -199,22 +201,28 @@ fn read_rate(r: &rusqlite::Row<'_>) -> Result<(NaiveDate, Fx)> {
     Ok((day, rate))
 }
 
-struct Active {
-    provider: String,
-    basis: String,
-    zone: chrono_tz::Tz,
-    crypto: bool,
+pub(super) struct Active {
+    pub provider: String,
+    pub basis: String,
+    pub zone: chrono_tz::Tz,
+    pub crypto: bool,
+    pub symbol: String,
+    pub currency: String,
 }
 
-fn active(db: &Connection, id: Id<Instrument>) -> Result<Active> {
-    let (provider, basis, zone, crypto) = db
-        .prepare_cached("SELECT provider,basis,zone,kind='CRYPTO' FROM instrument WHERE id=?")?
+pub(super) fn active(db: &Connection, id: Id<Instrument>) -> Result<Active> {
+    let (provider, basis, zone, crypto, symbol, currency) = db
+        .prepare_cached(
+            "SELECT provider,basis,zone,kind='CRYPTO',symbol,currency FROM instrument WHERE id=?",
+        )?
         .query_one([id], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, String>(2)?,
                 r.get::<_, bool>(3)?,
+                r.get(4)?,
+                r.get(5)?,
             ))
         })?;
     let zone = zone.parse::<chrono_tz::Tz>().ok().context("market zone")?;
@@ -224,18 +232,20 @@ fn active(db: &Connection, id: Id<Instrument>) -> Result<Active> {
         basis,
         zone,
         crypto,
+        symbol,
+        currency,
     })
 }
 
-struct Timing {
-    start_at: i64,
-    end_at: i64,
-    quoted_at: i64,
-    observed_at: Option<i64>,
+pub(super) struct Timing {
+    pub start_at: i64,
+    pub end_at: i64,
+    pub quoted_at: i64,
+    pub observed_at: Option<i64>,
 }
 
 impl Timing {
-    fn read(row: &rusqlite::Row<'_>) -> Result<Self> {
+    pub fn read(row: &rusqlite::Row<'_>) -> Result<Self> {
         let start_at = row.get(1)?;
         Ok(Self {
             start_at,
@@ -244,10 +254,12 @@ impl Timing {
             observed_at: row.get(4)?,
         })
     }
-    fn received(&self, cutoff: i64) -> bool {
-        self.end_at <= cutoff
-            && self.quoted_at <= cutoff
-            && self.observed_at.is_none_or(|t| t <= cutoff)
+    pub fn received(&self, cutoff: i64) -> bool {
+        self.end_at <= cutoff && self.known(cutoff)
+    }
+
+    pub fn known(&self, cutoff: i64) -> bool {
+        self.quoted_at <= cutoff && self.observed_at.is_none_or(|t| t <= cutoff)
     }
     // Late receipt can repair an earlier market day, a later quote cannot.
     fn effective(&self, zone: chrono_tz::Tz) -> Result<NaiveDate> {
@@ -310,6 +322,7 @@ impl DailyMarket {
                     basis,
                     zone,
                     crypto,
+                    ..
                 } = active(db, id)?;
                 let carry = if crypto { 0 } else { CARRY };
                 let mut rows = bars.query(params![

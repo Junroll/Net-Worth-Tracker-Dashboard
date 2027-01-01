@@ -8,6 +8,7 @@ use num_rational::BigRational;
 use std::collections::BTreeMap;
 use PerformanceDecimal as Number;
 pub mod history;
+pub mod intraday;
 mod market;
 #[cfg(test)]
 pub(super) use market::query_counts;
