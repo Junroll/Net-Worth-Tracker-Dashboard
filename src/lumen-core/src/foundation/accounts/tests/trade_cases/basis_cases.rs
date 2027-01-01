@@ -291,3 +291,174 @@ fn product_precision_and_reporting_boundaries() -> Result<()> {
     assert_eq!(text(report.cost_basis), "1");
     Ok(())
 }
+
+fn imported(dir: &tempfile::TempDir, price: Option<&str>) -> Result<(Local, A)> {
+    let mut app = open_file(dir, false)?;
+    let id = portfolio(&mut app, "Imported", 0)?;
+    app.db.execute_batch(
+        "UPDATE ledger SET next_seq=101;
+        INSERT INTO instrument(id,kind,symbol,venue,currency,zone,provider,basis)
+        VALUES(randomblob(16),'EQUITY','SYN','Synthetic','USD','UTC','Test','raw')",
+    )?;
+    let created = "2026-01-05T01:00:00Z"
+        .parse::<chrono::DateTime<chrono::Utc>>()?
+        .timestamp_micros();
+    app.db.execute(
+        "INSERT INTO holding(id,account_id,position,category,is_liability,currency,
+        instrument_id,created_at,snapshot_units,snapshot_price,fallback_price)
+        SELECT randomblob(16),?,100,'EQUITY',0,'USD',id,?,'0.25',?,'999' FROM instrument",
+        params![id, created, price],
+    )?;
+    drop(app);
+    Ok((open_file(dir, false)?, id))
+}
+
+fn history(h: &Balance) -> Result<Vec<Investment>> {
+    ["2026-01-03", "2026-01-04", "2026-01-05", "2026-01-06"]
+        .into_iter()
+        .map(|d| h.investment(Some(d)))
+        .collect()
+}
+
+#[test]
+fn imported_missing_cost_rolls_back() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, id) = imported(&dir, None)?;
+    let before = history(syn(&app.snapshot(&clock())?, id)?)?;
+    assert_eq!(before[0], Investment::default());
+    assert_eq!(before[1].missing, Some(SnapshotGap::PurchasePrice));
+    assert_eq!(text(before[1].units), "0.25");
+    assert!(before[1].report()?.cost_basis.is_zero());
+    let original = image(&app)?;
+    for (side, qty, cents, funded) in [
+        (Side::Buy, "1", 1000, false),
+        (Side::Sell, "0.25", 250, true),
+    ] {
+        let mut t = trade(&mut app, id, side, qty, "10", cents)?;
+        t.day = "2026-01-06".into();
+        if funded {
+            t.funding = Funding::Internal(endpoint(&mut app, id)?.holding);
+        }
+        reject_trade(&mut app, t, "missing snapshot purchase price")?;
+    }
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    assert_eq!(image(&app)?, original);
+    assert_eq!(history(syn(&app.snapshot(&clock())?, id)?)?, before);
+    Ok(())
+}
+
+#[test]
+fn imported_history_survives_conversion_retry_and_reversal() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, id) = imported(&dir, Some("4"))?;
+    let original = app.snapshot(&clock())?;
+    let h = syn(&original, id)?;
+    let before = history(h)?;
+    assert_eq!(before[0], Investment::default());
+    for m in &before[1..] {
+        assert_eq!(
+            row(m)?,
+            json!(["0.25", "1", "4", "0", "1", "1", "0", "1", false])
+        );
+    }
+    let mut t = trade(&mut app, id, Side::Buy, "1", "10", 1000)?;
+    t.day = "2026-01-03".into();
+    reject_trade(&mut app, t.clone(), "before holding opening")?;
+    t.day = "2026-01-06".into();
+    let request = intent(&app, t)?;
+    let receipt = app.execute_trade(&request, &clock())?;
+    let first = Id::parse(document::text(&receipt["id"])?)?;
+    let book = app.snapshot(&clock())?;
+    let converted = syn(&book, id)?;
+    assert_eq!((converted.id, converted.instrument), (h.id, h.instrument));
+    assert!(
+        converted.snapshot_units.is_none()
+            && converted.snapshot_price.is_none()
+            && converted.snapshot_amount.is_none()
+    );
+    let after = history(converted)?;
+    assert_eq!(before[..3], after[..3]);
+    assert_eq!(
+        row(&after[3])?,
+        json!(["1.25", "11", "8.8", "0", "11", "11", "0", "11", false])
+    );
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    let saved = image(&app)?;
+    assert_eq!(app.execute_trade(&request, &clock())?, receipt);
+    assert_eq!(image(&app)?, saved);
+    assert_eq!(history(syn(&app.snapshot(&clock())?, id)?)?, after);
+    let second = order(&mut app, id, 7, (Side::Buy, "1", "2", 200), false)?;
+    let book = app.snapshot(&clock())?;
+    let h = syn(&book, id)?;
+    assert_eq!(h.postings.len(), 3);
+    assert_eq!(history(h)?, after);
+    erase(&mut app, second)?;
+    erase(&mut app, first)?;
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    let book = app.snapshot(&clock())?;
+    let h = syn(&book, id)?;
+    assert_eq!(h.postings.len(), 1);
+    assert_eq!(h.postings[0].day, "2026-01-04");
+    assert_eq!(history(h)?, before);
+    Ok(())
+}
+
+#[test]
+fn imported_opening_precedence_and_zero_cost() -> Result<()> {
+    for (opened, day) in [(Some("2026-01-05"), 5), (None, 1)] {
+        let dir = tempfile::tempdir()?;
+        let (mut app, id) = imported(&dir, Some("0"))?;
+        app.db.execute(
+            "UPDATE holding SET opened=?1,
+            created_at=CASE WHEN ?1 IS NULL THEN NULL ELSE created_at END
+            WHERE instrument_id IS NOT NULL",
+            [opened],
+        )?;
+        order(&mut app, id, day, (Side::Sell, "0.25", "10", 250), false)?;
+        let b = app.snapshot(&clock())?;
+        let h = syn(&b, id)?;
+        let [opening, sale] = &h.postings[..] else {
+            panic!("expected opening and sale")
+        };
+        assert_eq!(opening.day, format!("2026-01-{day:02}"));
+        assert_eq!(opening.day, sale.day);
+        assert!(opening.sequence < sale.sequence);
+        assert_eq!(opening.price, Some(Decimal::parse("0")?));
+        assert_eq!(text(h.investment(None)?.realized), "2.5");
+    }
+    Ok(())
+}
+
+#[test]
+fn imported_conflicting_and_unknown_dates() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let (mut app, id) = imported(&dir, Some("4"))?;
+    app.db.execute(
+        "UPDATE account SET meta=json_set(meta,'$.start','2026-01-05')",
+        [],
+    )?;
+    let t = buy(&mut app, id)?;
+    reject_trade(&mut app, t, "holding before account opening")?;
+    app.db.execute_batch(
+        "UPDATE account SET meta=json_remove(meta,'$.start');
+        UPDATE holding SET created_at=NULL WHERE instrument_id IS NOT NULL",
+    )?;
+    let b = app.snapshot(&clock())?;
+    let h = syn(&b, id)?;
+    assert_eq!(text(h.investment(None)?.basis), "1");
+    assert!(h.investment(Some(END)).is_err());
+    let t = buy(&mut app, id)?;
+    reject_trade(&mut app, t, "unknown security opening date")?;
+    app.db.execute(
+        "UPDATE holding SET snapshot_units=NULL,snapshot_price=NULL
+        WHERE instrument_id IS NOT NULL",
+        [],
+    )?;
+    let t = buy(&mut app, id)?;
+    post(&mut app, t)?;
+    assert_eq!(syn(&app.snapshot(&clock())?, id)?.postings.len(), 1);
+    Ok(())
+}

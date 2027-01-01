@@ -172,7 +172,13 @@ impl Trade {
 
     fn prepare_existing(&self, w: &mut Write, a: &Group, h: &Balance) -> Result<()> {
         let start = a.meta["start"].as_str();
-        let opened = h.opened.as_deref().or(start);
+        let opening_units = h.snapshot_units.as_ref().filter(|n| n.as_str() != "0");
+        // Materialize on the same day used by historical investment reads.
+        let opened = if opening_units.is_some() {
+            h.snapshot_day.as_deref()
+        } else {
+            h.opened.as_deref().or(start)
+        };
         if let Some(date) = opened {
             ensure!(
                 start.is_none_or(|s| date >= s),
@@ -189,13 +195,11 @@ impl Trade {
         );
         // Preserve complete snapshot facts on the first movement. Never
         // derive a quantity from value or invent a historical purchase price.
-        if let Some(units) = h.snapshot_units.as_ref().filter(|n| n.as_str() != "0") {
+        if let Some(units) = opening_units {
             let price = h
                 .snapshot_price
                 .as_ref()
-                .filter(|n| n.as_str() != "0")
-                .or(h.fallback_price.as_ref())
-                .context("unknown opening price")?;
+                .context("missing snapshot purchase price")?;
             posting::post(
                 w,
                 h.id,
