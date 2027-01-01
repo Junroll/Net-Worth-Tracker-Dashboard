@@ -287,6 +287,7 @@ impl Transaction {
             }
         };
         allocate(a, at, signed, &self.parts, &mut info)?;
+        invalidation::changed(w.db, None, Some(at))?;
         let src = prepare(w, a, h, at, true)?;
         let pair = if target.is_some() {
             Some(w.allocate::<Pair>()?)

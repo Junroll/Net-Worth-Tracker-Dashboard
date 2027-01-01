@@ -414,3 +414,21 @@ No future receipts or sources qualify. A forming five-minute close requires prov
 ## Phase 4D.3B weekly target isolation
 
 Repeat the [investment chart checks](#phase-4d3a-investment-charts). Compare projected samples and availability separately from the shared raw window. Rust deliberately corrects the broader timeline in React’s unchanged `weekSeries`. Only a tick for a position in the target’s basket on that New York date can create a weekly sample or mark it live. Unrelated ticks cannot satisfy the two-point minimum. Earlier quotes remain available for valid carry, with equity prices reset each session. A live aggregate still needs current evidence for every required symbol.
+
+## Phase 4D.4 completed-day cache
+
+Repeat the [weekly and daily checks](#phase-4d3b-weekly-target-isolation) and [locked suite](#phase-3a-reader). From the root run
+
+```sh
+(cd src/lumen-core && cargo test --locked --lib cache)
+(cd src/lumen-core && cargo test --locked --release --lib fifteen_year_cache -- --nocapture)
+(cd src/backend && uv run --locked --python 3.12 python -W error tests/cache_reference.py)
+```
+
+[Local::cached_history](../src/lumen-core/src/foundation/accounts/valuation/cache/mod.rs) returns ordered native and USD hundredths, actual coverage and worker state. Only Current certifies freshness. Pending can retain complete stale days or just a compatible prefix. Incomplete keys require a forced check. Unbuilt and incompatible versions expose no rows. A successful empty evaluation can have a watermark without rows. Reads validate the file and load the book without valuation replay.
+
+[Local::refresh_history](../src/lumen-core/src/foundation/accounts/valuation/cache/refresh.rs) captures inputs in one read transaction, replays outside SQLite and checks the same reserved connection, ledger, epoch, zone and worker before atomic publication. A gap preserves successful rows and queues the whole attempted range. Full checks count key and value differences through the prior watermark, including expected edits. New days do not count. Repeat six calendar months from the successful full check, clamping at month end.
+
+[Invalidation](../src/lumen-core/src/foundation/invalidation.rs) takes the earliest old or new movement, opening, closure, FX or bar date. Inclusion starts at opening. A provider or basis change without a bound requests full replay. Removal and currency changes trim incompatible whole days. Classification, confirmation, display metadata, bucket allocation, payment links and retries preserve history. Unpublished fixture rows have no coverage guarantee.
+
+The [offline comparison](../src/backend/tests/cache_reference.py) checks 12 days, backdating and scheduled repair against Python. [Rust fixtures](../src/lumen-core/src/foundation/accounts/tests/trade_cases/valuation_cases/history_cases/cache_cases.rs) separately test ties, gaps, concurrency, rollback and drift. Expect two missing, one extra and two changed rows. A four-day repair touches 33 rows including metadata. A warm read writes none. Timings include strict validation.

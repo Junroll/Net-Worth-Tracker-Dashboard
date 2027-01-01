@@ -83,15 +83,21 @@ pub(super) fn delete(w: &Write, a: &Group, only: Option<&Balance>) -> Result<Val
     }
     let db = w.db;
     dependencies(db, a)?;
-    db.execute("DELETE FROM account_day WHERE account_id=?", [a.id])?;
+
     if let Some(h) = only {
         let rev = remove_child(db, h)?;
+        let after = read::load(db, &w.today)?;
+        let new = after.detail(a.id)?.first_day();
+        if new != a.first_day() {
+            invalidation::changed(db, Some(a.first_day()), Some(new))?;
+        }
         db.execute(
             "UPDATE account SET rev=?,updated_at=? WHERE id=?",
             params![advance(a.rev)?, w.now, a.id],
         )?;
         return Ok(json!({"code":"deleted","id":h.id,"kind":"holding","rev":rev.to_string()}));
     }
+    invalidation::incompatible(db, a.id, a.first_day())?;
     for h in &a.members {
         remove_child(db, h)?;
     }

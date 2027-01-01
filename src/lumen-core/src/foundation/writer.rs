@@ -59,6 +59,15 @@ pub(super) fn scope(db: &Connection) -> Result<Scope> {
     })?)
 }
 
+pub(super) fn reserve(db: &mut Connection) -> Result<rusqlite::Transaction<'_>> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    ensure!(
+        number(&tx, "PRAGMA foreign_keys")? == 1 && number(&tx, "PRAGMA synchronous")? == 2,
+        "connection policy"
+    );
+    Ok(tx)
+}
+
 // Versioned, ordered structs/enums only. No maps, floats, wall clock or
 // generated entity IDs in the digest. Decimal and money codecs emit strings.
 pub(super) fn run<C: Serialize>(
@@ -69,11 +78,7 @@ pub(super) fn run<C: Serialize>(
     req: &Request<C>,
     apply: impl FnOnce(&mut Write, &C) -> Result<Value>,
 ) -> Result<Value> {
-    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    ensure!(
-        number(&tx, "PRAGMA foreign_keys")? == 1 && number(&tx, "PRAGMA synchronous")? == 2,
-        "connection policy"
-    );
+    let tx = reserve(db)?;
     ensure!(history.recognize(&tx)? == 1, "version");
     let current = scope(&tx)?;
     ensure!(
@@ -129,11 +134,6 @@ pub(super) fn run<C: Serialize>(
         "UPDATE ledger SET change_seq=?,next_seq=?",
         params![change, w.next],
     )?;
-    // Conservative invalidation until incremental projections own these dates.
-    let input = advance(number(&tx, "SELECT input_rev FROM worker")?)?;
-    tx.execute("UPDATE worker SET input_rev=?,dirty_from='0001-01-01',through_day=NULL,reconciled_day=NULL,missing_from=NULL,last_result=NULL",[input])?;
-    tx.execute("DELETE FROM account_day", [])?;
-    tx.execute("DELETE FROM worth_day", [])?;
     tx.execute(
         "INSERT INTO intent(id,epoch,request,result) VALUES(?,?,?,?)",
         params![req.key, current.epoch, digest, result.to_string()],

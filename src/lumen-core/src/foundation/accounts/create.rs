@@ -208,6 +208,7 @@ pub(super) fn create(w: &mut Write, b: &Book, n: &NewAccount) -> Result<Value> {
     } else {
         ensure!(rate == "0", "unsupported APY");
     }
+    invalidation::changed(w.db, None, Some(&n.opened))?;
     let id = w.allocate::<Account>()?;
     let position = w.ordinal()?;
     w.db.execute("INSERT INTO account(id,position,name,portfolio,account_type,bank,meta,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
@@ -237,6 +238,7 @@ pub(super) fn add(w: &mut Write, a: &Group, p: &Position) -> Result<Value> {
     );
     let start = a.meta["start"].as_str().context("unknown opening date")?;
     ensure!(start <= w.today.as_str(), "future opening");
+    invalidation::changed(w.db, None, Some(start))?;
     let h = open(w, a.id, &a.account_type, start, p)?;
     w.db.execute(
         "UPDATE account SET rev=?,updated_at=? WHERE id=?",

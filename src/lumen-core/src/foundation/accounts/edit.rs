@@ -28,6 +28,11 @@ pub(super) fn archive(w: &Write, a: &Group, closed: bool) -> Result<Value> {
     } else {
         meta["closed"] = Value::Null;
     }
+    let old = a.meta["closed"].as_str();
+    let new = meta["closed"].as_str();
+    if old != new {
+        invalidation::changed(w.db, old, new)?;
+    }
     update(w, a, &meta)
 }
 
@@ -40,6 +45,9 @@ pub(super) fn edit(w: &Write, b: &Book, a: &Group, patch: &Changes) -> Result<Va
         meta["visible"] = json!(v);
     }
     if let Some(v) = patch.include {
+        if v != a.included() {
+            invalidation::changed(w.db, Some(a.first_day()), None)?;
+        }
         meta["include"] = json!(v);
     }
     if let Some(v) = patch.remind {

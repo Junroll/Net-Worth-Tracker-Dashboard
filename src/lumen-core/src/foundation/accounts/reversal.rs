@@ -167,8 +167,12 @@ impl RemovePosting {
             other.erase(db)?;
         }
         let after = read::load(db, &w.today)?;
+        let mut first = p.day.as_str();
         for a in affected {
             let group = after.detail(a.id)?;
+            if a.first_day() != group.first_day() {
+                first = first.min(a.first_day()).min(group.first_day());
+            }
             for h in &group.members {
                 if h.instrument.is_some() && !h.postings.is_empty() {
                     h.posted_units(&w.today)?;
@@ -181,6 +185,7 @@ impl RemovePosting {
                 params![advance(a.rev)?, a.id],
             )?;
         }
+        invalidation::changed(db, Some(first), None)?;
         Ok(json!({"code":"deleted","id":p.id,"kind":"posting","rev":rev.to_string()}))
     }
 }

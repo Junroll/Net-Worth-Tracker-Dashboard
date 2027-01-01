@@ -1,5 +1,5 @@
 //! Current and completed financial days, in native major units except for explicit USD totals.
-//! No cache reads or writes. Missing amounts propagate through sums.
+//! Cache reads and writes are isolated in cache. Missing amounts propagate through sums.
 use super::*;
 use basis::money;
 use chrono::NaiveDate;
@@ -7,6 +7,7 @@ use num_bigint::{BigInt, Sign};
 use num_rational::BigRational;
 use std::collections::BTreeMap;
 use PerformanceDecimal as Number;
+pub mod cache;
 pub mod history;
 pub mod intraday;
 mod market;
@@ -421,22 +422,34 @@ impl Inputs<'_> {
 }
 
 impl Group {
+    /// Earliest dated reason for started(), including Eastern import dates.
+    pub(in super::super) fn first_day(&self) -> &str {
+        let mut first = self.start.as_str();
+        for h in &self.members {
+            if h.has_snapshot() {
+                if let Some(d) = h.snapshot_day.as_deref() {
+                    first = first.min(d);
+                }
+            }
+            if let Some(e) = h.events.first() {
+                first = first.min(&e.day);
+            }
+        }
+        first
+    }
+
+    fn undated_opening(&self) -> bool {
+        self.members.iter().any(|h| {
+            (h.has_snapshot() && h.snapshot_day.is_none())
+                || (h.opened.is_none()
+                    && self.meta["start"].is_null()
+                    && h.opening.as_ref().is_some_and(|n| n.hundredths() != 0))
+        })
+    }
+
     fn started(&self, through: &str) -> bool {
-        // A legacy snapshot can be dated on the Eastern day before
-        // its UTC creation stamp. Manual events also carry dates of
-        // their own when the parent lacks an explicit start. Let replay
-        // reject undated openings before a default "today" can hide them.
-        self.start.as_str() <= through
-            || self.members.iter().any(|h| {
-                (h.has_snapshot()
-                    && h.snapshot_day
-                        .as_ref()
-                        .is_none_or(|d| d.as_str() <= through))
-                    || (h.opened.is_none()
-                        && self.meta["start"].is_null()
-                        && h.opening.as_ref().is_some_and(|n| n.hundredths() != 0))
-                    || h.events.first().is_some_and(|e| e.day.as_str() <= through)
-            })
+        // Let replay reject undated openings before a default "today" can hide them.
+        self.start.as_str() <= through || self.first_day() <= through || self.undated_opening()
     }
 
     fn currency(&self) -> &str {

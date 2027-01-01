@@ -1,3 +1,4 @@
+mod cache_cases;
 use super::*;
 use chrono::{Datelike, Days};
 use valuation::history::{Cause, DailyHistory, DateRange, Period::*};
@@ -329,23 +330,7 @@ fn fifteen_year_history() -> Result<()> {
     use std::time::Instant;
     let dir = tempfile::tempdir()?;
     let mut app = open_file(&dir, false)?;
-    funded(&mut app)?;
-    app.db.execute_batch("
-        UPDATE account SET meta=json_set(meta,'$.start','2011-01-01');
-        UPDATE holding SET opened=replace(opened,'2026-','2011-');
-        UPDATE posting SET day=replace(day,'2026-','2011-');
-        UPDATE ledger SET next_seq=10000;
-        WITH RECURSIVE days(d,n) AS (VALUES('2011-01-01',1)
-           UNION ALL SELECT date(d,'+7 days'),n+1 FROM days WHERE d<'2025-12-25')
-        INSERT INTO posting(id,holding_id,seq,day,side,cash)
-          SELECT randomblob(16),id,100+n,d,'DEPOSIT',130 FROM days,holding WHERE currency='CAD';
-        WITH RECURSIVE days(d) AS (VALUES('2011-01-01')
-           UNION ALL SELECT date(d,'+1 day') FROM days WHERE d<'2025-12-31')
-        INSERT INTO bar(instrument_id,provider,basis,span,slot,day,start_at,end_at,source_at,feed,origin,status,close)
-          SELECT id,provider,basis,'1d',unixepoch(d)*1000000,d,unixepoch(d)*1000000,
-          (unixepoch(d)+86400)*1000000,unixepoch(d)*1000000,'unknown','legacy','legacy',
-          CAST(10+CAST(strftime('%d',d) AS INTEGER) AS TEXT) FROM instrument,days;
-        INSERT INTO fx(currency,day,rate,source) SELECT 'CAD',day,'1.3','manual' FROM bar;")?;
+    long_history(&mut app)?;
     let before = image(&app)?;
     let range = DateRange::new("2011-01-01", "2025-12-31")?;
     let at = FixedClock("2026-01-01T17:00:00Z".parse()?);
@@ -393,5 +378,26 @@ fn fifteen_year_history() -> Result<()> {
         }
     }
     assert_eq!(image(&app)?, before);
+    Ok(())
+}
+
+fn long_history(app: &mut Local) -> Result<()> {
+    funded(app)?;
+    app.db.execute_batch("
+        UPDATE account SET meta=json_set(meta,'$.start','2011-01-01');
+        UPDATE holding SET opened=replace(opened,'2026-','2011-');
+        UPDATE posting SET day=replace(day,'2026-','2011-');
+        UPDATE ledger SET next_seq=10000;
+        WITH RECURSIVE days(d,n) AS (VALUES('2011-01-01',1)
+           UNION ALL SELECT date(d,'+7 days'),n+1 FROM days WHERE d<'2025-12-25')
+        INSERT INTO posting(id,holding_id,seq,day,side,cash)
+          SELECT randomblob(16),id,100+n,d,'DEPOSIT',130 FROM days,holding WHERE currency='CAD';
+        WITH RECURSIVE days(d) AS (VALUES('2011-01-01')
+           UNION ALL SELECT date(d,'+1 day') FROM days WHERE d<'2025-12-31')
+        INSERT INTO bar(instrument_id,provider,basis,span,slot,day,start_at,end_at,source_at,feed,origin,status,close)
+          SELECT id,provider,basis,'1d',unixepoch(d)*1000000,d,unixepoch(d)*1000000,
+          (unixepoch(d)+86400)*1000000,unixepoch(d)*1000000,'unknown','legacy','legacy',
+          CAST(10+CAST(strftime('%d',d) AS INTEGER) AS TEXT) FROM instrument,days;
+        INSERT INTO fx(currency,day,rate,source) SELECT 'CAD',day,'1.3','manual' FROM bar;")?;
     Ok(())
 }

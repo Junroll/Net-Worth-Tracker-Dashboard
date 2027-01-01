@@ -5,6 +5,7 @@ mod codec;
 #[cfg(test)]
 mod constraints;
 mod document;
+mod invalidation;
 mod links;
 mod market;
 #[cfg(test)]

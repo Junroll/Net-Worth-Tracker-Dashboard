@@ -544,6 +544,9 @@ fn reclassify_and_preserve_history() -> Result<()> {
     }
     let preserved = |app: &Local| -> Result<Vec<_>> {
         [
+            "account_day",
+            "worth_day",
+            "worker",
             "occurrence",
             "task",
             "budget",
@@ -575,8 +578,8 @@ fn reclassify_and_preserve_history() -> Result<()> {
         number(&app.db, "SELECT count(income_token) FROM posting")?,
         0
     );
-    assert_eq!(number(&app.db, "SELECT count(*) FROM account_day")?, 0);
-    assert_eq!(number(&app.db, "SELECT count(*) FROM worth_day")?, 0);
+    assert_eq!(number(&app.db, "SELECT count(*) FROM account_day")?, 1);
+    assert_eq!(number(&app.db, "SELECT count(*) FROM worth_day")?, 1);
     drop(app);
     let mut app = open_file(&dir, false)?;
     assert_eq!(preserved(&app)?, before);

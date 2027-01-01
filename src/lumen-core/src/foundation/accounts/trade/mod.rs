@@ -123,6 +123,12 @@ impl Trade {
         }
 
         let after = read::load(w.db, &w.today)?;
+        // Clearing a zero-unit import may also remove the earliest
+        // Eastern opening, even when the new trade is several days later.
+        let old = a.first_day();
+        let new = after.detail(a.id)?.first_day();
+        let moved = (old != new).then_some(old.min(new));
+        invalidation::changed(w.db, moved, Some(&self.day))?;
         let security = after.member(a.id, h)?;
         ensure!(
             security

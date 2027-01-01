@@ -123,6 +123,7 @@ impl ManualCommand {
             Self::Record(r) => {
                 ensure!(a.meta["closed"].is_null(), "closed");
                 let (id, cash) = r.insert(w, book, h)?;
+                invalidation::changed(db, None, Some(&r.day))?;
                 let mut meta = a.meta.clone();
                 meta["checked"] = json!(w.today);
                 update(w, a, &meta)?;
@@ -146,6 +147,7 @@ impl ManualCommand {
             }
             Self::Reverse(s) => {
                 s.check(book)?;
+                invalidation::changed(db, Some(&s.event.day), None)?;
                 let cash = s.reverse(db, book, h, rev)?;
                 ("deleted", s.event.id, cash)
             }

@@ -626,3 +626,44 @@ fn history_linked_payment_valuation_and_repayment() -> Result<()> {
     assert_eq!(t.net_worth, PerformanceDecimal::from(600));
     Ok(())
 }
+
+#[test]
+fn manual_cache_record_link_and_reversal() -> Result<()> {
+    use valuation::cache::{Mode::Due, Refresh};
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let card = account(&mut app, Kind::CreditCard, "Card", 0)?;
+    let cash = bank(&mut app, "Bank", "USD", 50000)?;
+    let s = add(&mut app, card, Statement, 10000)?;
+    app.refresh_history(&clock(), Due)?;
+    let before = app.cached_history(&clock())?;
+    let mut r = draft(&mut app, card, Payment, 5000)?;
+    r.day = "2026-01-10".into();
+    r.funding = Some(endpoint(&mut app, cash)?);
+    let p = run(&mut app, M::Record(r))?;
+    assert_eq!(
+        app.cached_history(&clock())?.state.dirty_from,
+        Some(day("2026-01-10")?)
+    );
+    assert!(matches!(
+        app.refresh_history(&clock(), Due)?,
+        Refresh::Published { days: 21, .. }
+    ));
+    let after = app.cached_history(&clock())?;
+    assert_eq!(after.rows.worth[&day("2026-01-10")?].liabilities, 5000);
+    let selection = select(&mut app, card, p)?;
+    run(&mut app, M::Link(selection, Some(s)))?;
+    assert_eq!(app.cached_history(&clock())?, after);
+    reverse(&mut app, card, p)?;
+    assert_eq!(
+        app.cached_history(&clock())?.state.dirty_from,
+        Some(day("2026-01-10")?)
+    );
+    app.refresh_history(&clock(), Due)?;
+    drop(app);
+    assert_eq!(
+        open_file(&dir, false)?.cached_history(&clock())?.rows,
+        before.rows
+    );
+    Ok(())
+}

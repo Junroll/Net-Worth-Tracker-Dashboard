@@ -635,9 +635,9 @@ fn lost_reply_epoch_digest_and_editor_preconditions() -> Result<()> {
     assert_eq!(
         number(
             &app.db,
-            "SELECT input_rev FROM worker WHERE dirty_from='0001-01-01'"
+            "SELECT input_rev FROM worker WHERE dirty_from='2026-01-01'"
         )?,
-        3
+        2 // Confirm and its retry do not affect completed valuations.
     );
     assert_eq!(number(&app.db, "SELECT next_seq FROM ledger")?, 7);
     Ok(())

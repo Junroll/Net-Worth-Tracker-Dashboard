@@ -250,6 +250,46 @@ pub(in super::super) fn reconstruct(
     cutoff: i64,
     range: DateRange,
 ) -> Result<DailyHistory> {
+    replay(book, today, range, inputs(db, book, range, cutoff)?)
+}
+
+impl DateRange {
+    pub(super) fn bounded(start: NaiveDate, end: NaiveDate) -> Option<Self> {
+        (start <= end).then_some(Self { start, end })
+    }
+}
+
+fn active_groups(book: &Book, range: DateRange) -> Vec<&Group> {
+    let start = range.start.to_string();
+    let end = range.end.to_string();
+    book.groups
+        .iter()
+        .filter(|a| a.started(&end) && a.meta["closed"].as_str().is_none_or(|d| d > start.as_str()))
+        .collect()
+}
+
+pub(super) fn inputs(
+    db: &Connection,
+    book: &Book,
+    range: DateRange,
+    cutoff: i64,
+) -> Result<DailyMarket> {
+    DailyMarket::load(
+        db,
+        &active_groups(book, range),
+        range.start,
+        range.end,
+        cutoff,
+    )
+}
+
+// Owned sparse inputs let maintenance release the read transaction before replay.
+pub(super) fn replay(
+    book: &Book,
+    today: NaiveDate,
+    range: DateRange,
+    market: DailyMarket,
+) -> Result<DailyHistory> {
     let start = range.start.to_string();
     let end = range.end.to_string();
     let mut result = DailyHistory {
@@ -263,12 +303,7 @@ pub(in super::super) fn reconstruct(
         rows: Vec::new(),
         gap: None,
     };
-    let groups: Vec<_> = book
-        .groups
-        .iter()
-        .filter(|a| a.started(&end) && a.meta["closed"].as_str().is_none_or(|d| d > start.as_str()))
-        .collect();
-    let market = DailyMarket::load(db, &groups, range.start, range.end, cutoff)?;
+    let groups = active_groups(book, range);
     let mut states = groups
         .into_iter()
         .map(|a| AccountState::load(a, &end))

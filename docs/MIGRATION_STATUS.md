@@ -1,6 +1,8 @@
 # Migration status
 
-**1 January 2027 · Phase 4D.3B · weekly chart isolation**
+**1 January 2027 · Phase 4D.4 · persistent completed-day history**
+
+Phase 4D.4 started at the reviewed [74d0df7](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/74d0df75a4a93fcbb56e0547cd280d27e0f88f31) on lumen-dev.
 
 Phase 4D.3B started at the reviewed [aeb625f](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/aeb625f9e0d3e0e79b433e3c1695aeafddbabb9c) on lumen-dev.
 
@@ -41,11 +43,12 @@ Phase 4C started at [b953963](https://github.com/Junroll/Net-Worth-Tracker-Dashb
 | 4D.1B opening date | [Conversion regression](../src/lumen-core/src/foundation/accounts/tests/trade_cases/basis_cases.rs) keeps January 4 in `holding.opened` through reopen and reversal. Fresh January 3 buys fail without changing any of the 20 tables. | New conversions only. Python remains the sole live writer. |
 | 4D.2 portfolio valuation | [Read-only valuation and offline comparison](TESTING.md#phase-4d2-portfolio-valuation) matched the current investment report and seven historical checkpoints before and after reopening. Phase 4D.2A also matched both FX ties against Python and an exact fraction oracle. | 4D.2A review passed. Python remains the sole live writer. |
 | 4D.3 daily history | [Read-only ranges and charts](TESTING.md#phase-4d3-daily-history) matched Python on 16 completed days, a first gap and a six-day slice. A 15-year synthetic replay produced 5,479 days and 16,437 account rows with one bar and one FX range query. | Reviewed at 385f25c. No cache publication. |
-| 4D.3B investment charts | [Offline 1D and 1W reads](TESTING.md#phase-4d3a-investment-charts) matched 16 Python windows. Rust tests verify [weekly target isolation](TESTING.md#phase-4d3b-weekly-target-isolation), dated carry and missing live evidence. | Independent review pending. Python remains the sole live writer. No runtime integration. |
+| 4D.3B investment charts | [Offline 1D and 1W reads](TESTING.md#phase-4d3a-investment-charts) matched 16 Python windows. Rust tests verify [weekly target isolation](TESTING.md#phase-4d3b-weekly-target-isolation), dated carry and missing live evidence. | Reviewed at 74d0df7. No runtime integration. |
+| 4D.4 completed-day cache | [Offline checks](TESTING.md#phase-4d4-completed-day-cache) cover atomic suffix repair, evidence gaps, stale jobs, rollback and calendar reconciliation. Python and Rust matched 12 persisted days and one discrepancy. The Rust 15-year fixture stores 5,479 days and 16,437 native rows. | Independent review pending. Python is the sole live writer. No schema, scheduler or application change. |
 
 ## Next work
 
-1. Review Phase 4D.3B before 4D.4 cache publication, invalidation and reconciliation. Schedule execution remains outside the Rust writer. Preserve [historical planning](MIGRATIONS.md#read-only-planning-in-phase-3b1) and the original Python recovery environment. Require private reconciliation and separate approval for conversion, activation and retirement.
+1. Review Phase 4D.4 before integrating the cache with future ingestion or maintenance. Bind provider corrections and replacements to the same reserved transaction as invalidation. Schedule execution remains outside the Rust writer. Preserve [historical planning](MIGRATIONS.md#read-only-planning-in-phase-3b1) and the original Python recovery environment. Require private reconciliation and separate approval for conversion, activation and retirement.
 2. Carry [writer blockers](REFERENCE.md#writer-blockers) and [open identity checks](IDENTITY_EVIDENCE.md#remaining-work) into the responsible milestones. Update [retirement evidence](RETIREMENT.md) at each cutover and repeat the [full audit](ROADMAP.md#repository-hygiene-and-retirement-audit) before 4.0.
 
 Keep Python/FastAPI, the packaged sidecar and pipe, browser/Docker transport and TypeScript replay until their replacements pass parity. Preserve the versioned startup boundary and supported archive readers through the transition. Numeric representation and [provider coverage and rights](ROADMAP.md#317--market-data-and-currencies) still need validation. The [delivery sequence](ROADMAP.md#delivery-sequence) through 4.0 desktop and 4.1 mobile is a plan, never release approval.
