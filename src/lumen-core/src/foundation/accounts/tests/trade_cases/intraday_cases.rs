@@ -501,3 +501,129 @@ fn midnight_daily_price_does_not_enter_crypto_or_replace_a_gap() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn weekly_account_requires_its_own_second_point() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = fund(&mut app, "A", Equity, 0, &[("SYN", "1")])?;
+    fund(&mut app, "B", Equity, 0, &[("ALT", "1")])?;
+    let at = when("01-07T17:00");
+    let target = TargetView::Account(a);
+    bar(&app, "SYN", "01-07T14:30", 60, None, "15")?;
+    let first = app.investment_chart(&at, Week, target)?;
+    assert_eq!(values(&first), ["15"]);
+    assert_eq!(first.unavailable, Some(Unavailable::InsufficientPoints));
+    bar(&app, "ALT", "01-07T15:30", 60, None, "25")?;
+    let after = app.investment_chart(&at, Week, target)?;
+    assert_eq!(after.samples, first.samples);
+    assert_eq!(after.unavailable, first.unavailable);
+    bar(&app, "SYN", "01-07T15:30", 60, None, "16")?;
+    let complete = app.investment_chart(&at, Week, target)?;
+    assert_eq!(values(&complete), ["15", "16"]);
+    assert_eq!(complete.unavailable, None);
+    Ok(())
+}
+
+#[test]
+fn weekly_crypto_live_is_target_specific() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = fund(&mut app, "A", Crypto, 0, &[("SYN", "1")])?;
+    let b = fund(&mut app, "B", Crypto, 0, &[("ALT", "1")])?;
+    let at = when("01-07T05:12");
+    for symbol in ["SYN", "ALT"] {
+        bar(&app, symbol, "01-07T03:00", 60, None, "12")?;
+        bar(&app, symbol, "01-07T04:00", 60, None, "14")?;
+    }
+    let first = app.investment_chart(&at, Week, TargetView::Account(a))?;
+    assert_eq!(values(&first), ["12", "14"]);
+    assert_eq!(first.unavailable, None);
+    bar(&app, "ALT", "01-07T05:05", 5, None, "18")?;
+    let other = app.investment_chart(&at, Week, TargetView::Account(b))?;
+    assert_eq!(values(&other), ["12", "14", "18"]);
+    assert!(other.samples[2].live);
+    let all = app.investment_chart(&at, Week, TargetView::Aggregate(Crypto))?;
+    assert_eq!(values(&all), ["24", "28", "-"]);
+    assert!(all.samples[2].live);
+    assert_eq!(all.samples[2].missing, [instrument(&app, "SYN")?]);
+    let after = app.investment_chart(&at, Week, TargetView::Account(a))?;
+    assert_eq!(after.samples, first.samples);
+    assert_eq!(after.unavailable, first.unavailable);
+    Ok(())
+}
+
+#[test]
+fn weekly_aggregate_shares_symbols_but_ignores_closed_accounts() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    fund(&mut app, "A", Equity, 0, &[("SYN", "1")])?;
+    fund(&mut app, "B", Equity, 100, &[("SYN", "2")])?;
+    let closed = fund(&mut app, "Closed", Equity, 0, &[("ALT", "1")])?;
+    app.db.execute(
+        "UPDATE account SET meta=json_set(meta,'$.closed','2026-01-06') WHERE id=?",
+        [closed],
+    )?;
+    bar(&app, "SYN", "01-07T14:30", 60, None, "15")?;
+    bar(&app, "ALT", "01-07T15:30", 60, None, "25")?;
+    let at = when("01-07T17:00");
+    let all = app.investment_chart(&at, Week, TargetView::Aggregate(Equity))?;
+    assert_eq!(values(&all), ["46"]);
+    assert_eq!(all.unavailable, Some(Unavailable::InsufficientPoints));
+    let alt = instrument(&app, "ALT")?;
+    assert_eq!(
+        values(&app.investment_chart(&at, Week, TargetView::Price(alt))?),
+        ["25"]
+    );
+    Ok(())
+}
+
+#[test]
+fn weekly_events_follow_dated_units_and_cash() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = fund(&mut app, "A", Equity, 10000, &[("ALT", "1")])?;
+    order(&mut app, a, 6, (Side::Buy, "1", "10", 1000), true)?;
+    order(&mut app, a, 7, (Side::Sell, "1", "20", 2000), true)?;
+    let at = when("01-07T18:00");
+    let target = TargetView::Account(a);
+    bar(&app, "ALT", "01-07T14:30", 60, None, "25")?;
+    for d in [5, 7] {
+        bar(&app, "SYN", &format!("01-0{d}T15:30"), 60, None, "30")?;
+    }
+    let one = app.investment_chart(&at, Week, target)?;
+    assert_eq!(values(&one), ["135"]);
+    assert_eq!(one.unavailable, Some(Unavailable::InsufficientPoints));
+    bar(&app, "ALT", "01-05T14:30", 60, None, "20")?;
+    bar(&app, "SYN", "01-06T14:30", 60, None, "12")?;
+    bar(&app, "ALT", "01-06T15:30", 60, None, "22")?;
+    let chart = app.investment_chart(&at, Week, target)?;
+    assert_eq!(values(&chart), ["120", "-", "124", "135"]);
+    assert_eq!(chart.unavailable, None);
+    assert_eq!(chart.samples[1].missing, [instrument(&app, "ALT")?]);
+    assert_eq!(chart.samples[2].carried, [instrument(&app, "SYN")?]);
+    Ok(())
+}
+
+#[test]
+fn weekly_crypto_can_carry_evidence_from_before_purchase() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let a = fund(&mut app, "A", Crypto, 10000, &[("ALT", "1")])?;
+    let mut buy = trade(&mut app, a, Side::Buy, "1", "10", 1000)?;
+    buy.day = "2026-01-07".into();
+    buy.funding = Funding::Internal(endpoint(&mut app, a)?.holding);
+    if let Target::New(Security::Facts { kind, .. }) = &mut buy.target {
+        *kind = Crypto;
+    }
+    post(&mut app, buy)?;
+    // SYN closes before New York midnight. ALT closes at and after midnight.
+    bar(&app, "SYN", "01-07T03:00", 60, None, "12")?;
+    bar(&app, "ALT", "01-07T04:00", 60, None, "14")?;
+    bar(&app, "ALT", "01-07T05:00", 60, None, "15")?;
+    let chart = app.investment_chart(&when("01-07T06:12"), Week, TargetView::Account(a))?;
+    assert_eq!(values(&chart), ["116", "117"]);
+    assert_eq!(chart.unavailable, None);
+    assert_eq!(chart.samples[0].carried, [instrument(&app, "SYN")?]);
+    Ok(())
+}

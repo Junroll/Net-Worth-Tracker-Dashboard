@@ -186,10 +186,19 @@ pub(super) fn project(
             }
             previous = Some(day);
         }
+        let mut relevant = false;
         let mut live = false;
         for (index, tick) in changes {
-            live |= tick.label == Label::Live;
+            // Retain earlier evidence for carry, even before a crypto purchase.
+            // Only the dated basket can supply a sample time or live mark.
             last[index] = Some(tick);
+            if basket.units.contains_key(&w.streams[index].instrument) {
+                relevant = true;
+                live |= tick.label == Label::Live;
+            }
+        }
+        if !relevant {
+            continue;
         }
         chart
             .samples

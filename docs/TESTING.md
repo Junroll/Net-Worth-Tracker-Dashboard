@@ -410,3 +410,7 @@ The [comparison](../src/backend/tests/intraday_reference.py) checks bounds, orde
 One day reprices today's units and cash. Week uses the New York sample date for both markets. The Investments tab includes active accounts excluded from net worth. Group units by instrument before rounding each product to cents and adding cash. Rust retains exact quantities where JavaScript rounds units to ten decimal places. Accounting still rounds per holding. Keep currencies separate and use recorded crypto kind for Other investment.
 
 No future receipts or sources qualify. A forming five-minute close requires provisional status and a receipt. Actual opens can precede interval completion. A legacy untyped tick, close-stamped tick at the bell or nominal full hour extending past the session cannot establish a valid final interval. Recurring closures follow the dashboard calendar. Exceptional closures and other venues need separate calendar evidence.
+
+## Phase 4D.3B weekly target isolation
+
+Repeat the [investment chart checks](#phase-4d3a-investment-charts). Compare projected samples and availability separately from the shared raw window. Rust deliberately corrects the broader timeline in React’s unchanged `weekSeries`. Only a tick for a position in the target’s basket on that New York date can create a weekly sample or mark it live. Unrelated ticks cannot satisfy the two-point minimum. Earlier quotes remain available for valid carry, with equity prices reset each session. A live aggregate still needs current evidence for every required symbol.
