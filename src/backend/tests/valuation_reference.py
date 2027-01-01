@@ -7,6 +7,7 @@ import tempfile
 from contextlib import closing
 from datetime import date, datetime
 from decimal import Decimal
+from fractions import Fraction
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,8 +15,33 @@ from basis_reference import text
 from reference_env import BACKEND, Clock, command, isolated, prepare
 from reference_json import assert_json
 
+FIELDS = (
+    "total_assets",
+    "total_liabilities",
+    "net_worth",
+    "available_cash",
+    "equities",
+    "crypto",
+    "invested",
+)
 
-def python_case():
+
+def exact_fx(currency):
+    def rounded(cents):
+        q, r = divmod(abs(cents.numerator), cents.denominator)
+        q += 2 * r >= cents.denominator
+        return text(Decimal(-q if cents < 0 else q) / 100)
+
+    assets = Fraction(50005) / Fraction("1.36")
+    debt = (
+        Fraction(20000) / Fraction("1.36")
+        if currency == "CAD"
+        else Fraction(10000) / Fraction("0.68")
+    )
+    return [rounded(assets), rounded(debt), rounded(assets - debt), rounded(assets), "0", "0", "0"]
+
+
+def python_case(currency=None):
     prepare()
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session
@@ -35,41 +61,75 @@ def python_case():
         def post(**fields):
             return client.post("/api/dashboard", json=fields).raise_for_status().json()
 
-        fund = post(op="create", type="Brokerage", day="2026-01-01", amount=121, name="Fund")
-        for d, side, units, price in [(2, "Buy", 2, 10), (3, "Buy", 1, 16), (4, "Sell", 1, 15)]:
-            post(
-                op="transaction",
-                key=fund["key"],
-                type=side,
-                symbol="SYN",
-                internal=True,
-                units=units,
-                price=price,
-                amount=units * price,
-                day=f"2026-01-{d:02}",
-            )
-        post(op="create", type="Checking", name="Bank", currency="CAD", day="2026-01-01", amount=65)
-        post(op="create", type="Loan", name="Debt", day="2026-01-01", amount=20)
-    with Session(engine) as db:
-        for d in (9, 18):
-            db.add(
-                EquityHistory(
-                    ticker="SYN",
-                    date=datetime(2026, 1, d),
-                    interval="1d",
-                    trading_date=date(2026, 1, d),
-                    close_price=15,
+        if currency:
+            for name, kind, code, amount in [
+                ("A", "Checking", "CAD", 100),
+                ("B", "Checking", "CAD", 400.05),
+                ("Debt", "Loan", currency, 200 if currency == "CAD" else 100),
+            ]:
+                post(
+                    op="create",
+                    type=kind,
+                    name=name,
+                    currency=code,
+                    day="2026-01-01",
+                    amount=amount,
                 )
+        else:
+            fund = post(op="create", type="Brokerage", day="2026-01-01", amount=121, name="Fund")
+            for d, side, units, price in [(2, "Buy", 2, 10), (3, "Buy", 1, 16), (4, "Sell", 1, 15)]:
+                post(
+                    op="transaction",
+                    key=fund["key"],
+                    type=side,
+                    symbol="SYN",
+                    internal=True,
+                    units=units,
+                    price=price,
+                    amount=units * price,
+                    day=f"2026-01-{d:02}",
+                )
+            post(
+                op="create",
+                type="Checking",
+                name="Bank",
+                currency="CAD",
+                day="2026-01-01",
+                amount=65,
             )
-        db.add(Rate(currency="CAD", date=date(2026, 1, 9), rate=1.3))
-        db.add(Rate(currency="CAD", date=date(2026, 1, 26), rate=1.3))
-        db.add(Rate(currency="CAD", date=date(2026, 2, 1), rate=2))
+            post(op="create", type="Loan", name="Debt", day="2026-01-01", amount=20)
+    with Session(engine) as db:
+        if currency:
+            db.add(Rate(currency="CAD", date=date(2026, 1, 5), rate=1.36))
+            if currency == "GBP":
+                db.add(Rate(currency="GBP", date=date(2026, 1, 5), rate=0.68))
+        else:
+            for d in (9, 18):
+                db.add(
+                    EquityHistory(
+                        ticker="SYN",
+                        date=datetime(2026, 1, d),
+                        interval="1d",
+                        trading_date=date(2026, 1, d),
+                        close_price=15,
+                    )
+                )
+            db.add(Rate(currency="CAD", date=date(2026, 1, 9), rate=1.3))
+            db.add(Rate(currency="CAD", date=date(2026, 1, 26), rate=1.3))
+            db.add(Rate(currency="CAD", date=date(2026, 2, 1), rate=2))
         db.commit()
 
     def projection():
         with Session(engine) as db, patch.object(history, "datetime", Clock):
             conn = db.connection().connection.driver_connection
             before = conn.total_changes
+            if currency:
+                at = date(2026, 1, 5)
+                ledger = dashboard.snapshot(db, ledger_only=True)
+                prices, rates = snapshots.inputs(db, at, at)
+                _, [row], missing = valuation.reconstruct(ledger, prices, rates, at, at)
+                assert missing is None and conn.total_changes == before
+                return [text(Decimal(row[k]) / 100) for k in FIELDS]
             with patch.object(history, "float", lambda x: x, create=True):
                 report = history.investments(db, CURRENT_USER_ID, LedgerItemType.EQUITY, "1M")
             [h] = report["holdings"]
@@ -84,16 +144,7 @@ def python_case():
                 fx = valuation.lookup(rates["CAD"], at)
                 amounts = None
                 if missing is None:
-                    fields = (
-                        "total_assets",
-                        "total_liabilities",
-                        "net_worth",
-                        "available_cash",
-                        "equities",
-                        "crypto",
-                        "invested",
-                    )
-                    amounts = [text(Decimal(totals[0][k]) / 100) for k in fields]
+                    amounts = [text(Decimal(totals[0][k]) / 100) for k in FIELDS]
                 else:
                     assert missing == at and not totals
                 days.append([quote is not None, fx is not None, amounts])
@@ -143,13 +194,19 @@ def run(args, **opts):
     return json.loads(line.removeprefix("VALUATION "))
 
 
-def compare():
+def legacy_case(*args):
     with tempfile.TemporaryDirectory() as folder:
-        legacy = run(
-            command("valuation_reference.py", "child"),
+        return run(
+            command("valuation_reference.py", "child", *args),
             cwd=folder,
             env=isolated(Path(folder) / "home"),
         )
+
+
+def compare():
+    currencies = ("CAD", "GBP")
+    legacy = legacy_case()
+    legacy["fx"] = [legacy_case(c) for c in currencies]
     case = "foundation::accounts::tests::trade_cases::valuation_cases::reference_valuation"
     native = run(
         ["cargo", "test", "--locked", "--lib", case, "--", "--exact", "--nocapture"],
@@ -158,6 +215,7 @@ def compare():
     valid = [True, True, ["180", "20", "160", "150", "30", "0", "30"]]
     missing = [False, False, None]
     expected = {
+        "fx": [exact_fx(c) for c in currencies],
         "holding": ["2", "15", "30", "24", "12", "3", "21", "6", "25"],
         "summary": ["30", "24", "3", "21", "6"],
         "review": False,
@@ -167,11 +225,11 @@ def compare():
     assert_json(legacy, expected)
     assert_json(native, expected)
     assert_json(native, legacy)
-    print("Matched investment report and seven dated price/FX checkpoints across reopen.")
+    print("Matched investment report and seven dated checkpoints and both FX ties across reopen.")
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["child"]:
-        python_case()
+    if sys.argv[1:2] == ["child"]:
+        python_case(*sys.argv[2:])
     else:
         compare()

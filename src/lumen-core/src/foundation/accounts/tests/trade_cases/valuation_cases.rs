@@ -117,8 +117,12 @@ fn reference_valuation() -> Result<()> {
     );
     drop(app);
     let mut app = open_file(&dir, false)?;
-    let reopened = projection(&mut app)?;
+    let mut reopened = projection(&mut app)?;
     assert_eq!(first, reopened);
+    reopened["fx"] = json!([
+        fx_case("CAD", 20000, &[10000, 40005])?,
+        fx_case("GBP", 10000, &[10000, 40005])?,
+    ]);
     println!("VALUATION {reopened}");
     app.db.execute_batch(
         "INSERT INTO fx(currency,day,rate,source) VALUES('CAD','2026-01-31','2','manual')",
@@ -494,5 +498,59 @@ fn undated_standalone_cannot_disappear_from_history() -> Result<()> {
         past(&mut app, "2026-01-05").unwrap_err().to_string(),
         "undated security snapshot"
     );
+    Ok(())
+}
+
+fn fx_case(currency: &str, loan: i64, cash: &[i64]) -> Result<Value> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    for (i, &n) in cash.iter().enumerate() {
+        bank(&mut app, &format!("Bank {i}"), "CAD", n)?;
+    }
+    let mut debt = new(Kind::Loan, "Debt");
+    debt.currency = currency.into();
+    debt.amount = Minor(loan);
+    send(&mut app, Command::Create(debt))?;
+    app.db.execute_batch(
+        "INSERT INTO fx(currency,day,rate,source) VALUES ('CAD','2026-01-05','1.36','manual')",
+    )?;
+    if currency == "GBP" {
+        app.db.execute_batch(
+            "INSERT INTO fx(currency,day,rate,source) VALUES ('GBP','2026-01-05','0.68','manual')",
+        )?;
+    }
+    let before = image(&app)?;
+    let read = |app: &mut Local| -> Result<Value> {
+        let completed = totals(&past(app, "2026-01-05")?).unwrap();
+        let now = FixedClock("2026-01-05T17:00:00Z".parse()?);
+        assert_eq!(totals(&app.valuation(&now, Current)?).unwrap(), completed);
+        assert_eq!(image(app)?, before);
+        Ok(json!(completed))
+    };
+    let first = read(&mut app)?;
+    drop(app);
+    assert_eq!(read(&mut open_file(&dir, false)?)?, first);
+    Ok(first)
+}
+
+#[test]
+fn fx_half_cent_partitions() -> Result<()> {
+    let expected = json!(["367.68", "147.06", "220.63", "367.68", "0", "0", "0"]);
+    for (currency, loan) in [("CAD", 20000), ("GBP", 10000)] {
+        for cash in [&[10000, 40005][..], &[40005, 10000], &[50005]] {
+            assert_eq!(fx_case(currency, loan, cash)?, expected);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn fx_half_cent_boundaries() -> Result<()> {
+    assert_eq!(fx_case("CAD", 40005, &[10000])?[2], "-220.63");
+    assert_eq!(fx_case("CAD", 20000, &[50004])?[2], "220.62");
+    assert_eq!(fx_case("CAD", 20000, &[50006])?[2], "220.63");
+    let split = fx_case("CAD", 10000, &[10000, 20005])?;
+    assert_eq!(split[0], "220.63");
+    assert_eq!(split[3], "220.63");
     Ok(())
 }

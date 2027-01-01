@@ -3,6 +3,8 @@
 use super::*;
 use basis::money;
 use chrono::NaiveDate;
+use num_bigint::{BigInt, Sign};
+use num_rational::BigRational;
 use std::collections::BTreeMap;
 use PerformanceDecimal as Number;
 mod market;
@@ -246,20 +248,54 @@ impl Summary {
     }
 }
 
-impl UsdTotals {
+// Inputs are finite v1 decimals. Preserve their exact coefficients even when
+// division by a rate produces a repeating decimal.
+fn exact(n: Number) -> BigRational {
+    let sign = if n.is_negative() {
+        Sign::Minus
+    } else {
+        Sign::Plus
+    };
+    let coefficient = BigInt::from_radix_be(sign, &n.coefficient_digits(), 10)
+        .expect("decimal coefficient contains only base-ten digits");
+    let scale = BigInt::from(10).pow(n.exponent().unsigned_abs());
+    if n.exponent() < 0 {
+        BigRational::new(coefficient, scale)
+    } else {
+        BigRational::from_integer(coefficient * scale)
+    }
+}
+
+fn usd_amount(value: BigRational) -> Result<Number> {
+    // Ratio::round breaks exact ties away from zero.
+    let cents = (value * BigInt::from(100)).round().to_integer();
+    let minor = i64::try_from(cents).map_err(|_| anyhow::anyhow!("money range"))?;
+    Ok(major(&Minor(minor)))
+}
+
+#[derive(Default)]
+struct ExactUsd {
+    assets: BigRational,
+    liabilities: BigRational,
+    available_cash: BigRational,
+    equity: BigRational,
+    crypto: BigRational,
+}
+
+impl ExactUsd {
     fn include(&mut self, a: &AccountValue, crypto: bool) -> Option<()> {
-        let divisor = match a.fx {
+        let divisor = exact(match a.fx {
             Fx::Identity => Number::from(1),
             Fx::Rate { local_per_usd, .. } => local_per_usd,
             Fx::Missing | Fx::Invalid { .. } => return None,
-        };
-        let balance = a.balance? / divisor;
+        });
+        let balance = exact(a.balance?) / &divisor;
         if a.liability {
             self.liabilities += balance;
         } else {
             self.assets += balance;
-            self.available_cash += a.cash / divisor;
-            let invested = a.invested? / divisor;
+            self.available_cash += exact(a.cash) / &divisor;
+            let invested = exact(a.invested?) / divisor;
             if crypto {
                 self.crypto += invested;
             } else {
@@ -269,15 +305,15 @@ impl UsdTotals {
         Some(())
     }
 
-    fn report(self) -> Result<Self> {
-        Ok(Self {
-            net_worth: amount(self.assets - self.liabilities)?,
-            invested: amount(self.equity + self.crypto)?,
-            assets: amount(self.assets)?,
-            liabilities: amount(self.liabilities)?,
-            available_cash: amount(self.available_cash)?,
-            equity: amount(self.equity)?,
-            crypto: amount(self.crypto)?,
+    fn report(self) -> Result<UsdTotals> {
+        Ok(UsdTotals {
+            net_worth: usd_amount(&self.assets - &self.liabilities)?,
+            invested: usd_amount(&self.equity + &self.crypto)?,
+            assets: usd_amount(self.assets)?,
+            liabilities: usd_amount(self.liabilities)?,
+            available_cash: usd_amount(self.available_cash)?,
+            equity: usd_amount(self.equity)?,
+            crypto: usd_amount(self.crypto)?,
         })
     }
 }
@@ -318,7 +354,7 @@ impl Inputs<'_> {
         let mut positions = Vec::new();
         let mut summaries = BTreeMap::new();
         let mut accounts = Vec::new();
-        let mut usd = Some(UsdTotals::default());
+        let mut usd = Some(ExactUsd::default());
         for a in &book.groups {
             let closed = a.meta["closed"]
                 .as_str()
@@ -396,7 +432,7 @@ impl Inputs<'_> {
             positions,
             summaries,
             accounts,
-            usd: usd.map(UsdTotals::report).transpose()?,
+            usd: usd.map(ExactUsd::report).transpose()?,
         })
     }
 }
