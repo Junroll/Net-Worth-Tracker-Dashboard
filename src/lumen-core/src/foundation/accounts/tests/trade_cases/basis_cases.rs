@@ -362,14 +362,23 @@ fn imported_history_survives_conversion_retry_and_reversal() -> Result<()> {
             json!(["0.25", "1", "4", "0", "1", "1", "0", "1", false])
         );
     }
+    // Rebuild both the membership version and intent on each attempt.
+    let reject_early = |app: &mut Local| {
+        let mut early = trade(app, id, Side::Buy, "1", "10", 1000)?;
+        early.day = "2026-01-03".into();
+        reject_trade(app, early, "before holding opening")
+    };
+    reject_early(&mut app)?;
+    // Oversale is detected after the opening and snapshot cleanup.
+    let oversale = trade(&mut app, id, Side::Sell, "1", "10", 1000)?;
+    reject_trade(&mut app, oversale, "insufficient units")?;
     let mut t = trade(&mut app, id, Side::Buy, "1", "10", 1000)?;
-    t.day = "2026-01-03".into();
-    reject_trade(&mut app, t.clone(), "before holding opening")?;
     t.day = "2026-01-06".into();
     let request = intent(&app, t)?;
     let receipt = app.execute_trade(&request, &clock())?;
     let first = Id::parse(document::text(&receipt["id"])?)?;
     let book = app.snapshot(&clock())?;
+    reject_early(&mut app)?;
     let converted = syn(&book, id)?;
     assert_eq!((converted.id, converted.instrument), (h.id, h.instrument));
     assert!(
@@ -385,6 +394,9 @@ fn imported_history_survives_conversion_retry_and_reversal() -> Result<()> {
     );
     drop(app);
     let mut app = open_file(&dir, false)?;
+    reject_early(&mut app)?;
+    let reopened = app.snapshot(&clock())?;
+    assert_eq!(syn(&reopened, id)?.opened.as_deref(), Some("2026-01-04"));
     let saved = image(&app)?;
     assert_eq!(app.execute_trade(&request, &clock())?, receipt);
     assert_eq!(image(&app)?, saved);
@@ -403,6 +415,9 @@ fn imported_history_survives_conversion_retry_and_reversal() -> Result<()> {
     assert_eq!(h.postings.len(), 1);
     assert_eq!(h.postings[0].day, "2026-01-04");
     assert_eq!(history(h)?, before);
+    assert_eq!(h.opened.as_deref(), Some("2026-01-04"));
+    reject_early(&mut app)?;
+    order(&mut app, id, 4, (Side::Buy, "1", "10", 1000), false)?;
     Ok(())
 }
 
@@ -424,6 +439,7 @@ fn imported_opening_precedence_and_zero_cost() -> Result<()> {
             panic!("expected opening and sale")
         };
         assert_eq!(opening.day, format!("2026-01-{day:02}"));
+        assert_eq!(h.opened.as_ref(), Some(&opening.day));
         assert_eq!(opening.day, sale.day);
         assert!(opening.sequence < sale.sequence);
         assert_eq!(opening.price, Some(Decimal::parse("0")?));

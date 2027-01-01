@@ -212,8 +212,19 @@ impl Trade {
                 "incomplete security snapshot"
             );
         }
-        w.db.execute("UPDATE holding SET rev=?,updated_at=?,snapshot_amount=NULL,snapshot_units=NULL,snapshot_price=NULL WHERE id=? AND account_id=?",
-            params![advance(h.rev)?,w.now,h.id,a.id])?;
+        // Keep the validated boundary after the snapshot evidence is cleared.
+        w.db.execute(
+            "UPDATE holding SET rev=?,updated_at=?,opened=coalesce(opened,?),
+             snapshot_amount=NULL,snapshot_units=NULL,snapshot_price=NULL
+             WHERE id=? AND account_id=?",
+            params![
+                advance(h.rev)?,
+                w.now,
+                opening_units.and(opened),
+                h.id,
+                a.id
+            ],
+        )?;
         Ok(())
     }
 }
