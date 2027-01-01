@@ -68,8 +68,7 @@ impl Balance {
             self.instrument.is_some() && !self.postings.is_empty(),
             "expected posted security"
         );
-        let mut rows = self.postings.iter().collect::<Vec<_>>();
-        rows.sort_by_key(|p| (&p.day, p.sequence));
+        let rows = self.ordered_postings();
         let mut total = [0; WIDTH];
         let mut answer = [0; WIDTH];
         for p in rows {

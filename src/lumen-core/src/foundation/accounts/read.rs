@@ -44,6 +44,8 @@ pub struct Balance {
     pub currency: String,
     pub opened: Option<String>,
     pub opening: Option<Minor>,
+    /// Historical evidence for an unposted position, independent of today's date.
+    pub snapshot_day: Option<String>,
     pub snapshot_amount: Option<Minor>,
     pub snapshot_units: Option<Decimal>,
     pub snapshot_price: Option<Decimal>,
@@ -140,6 +142,13 @@ impl Group {
             .as_str()
             .filter(|s| !s.is_empty())
             .unwrap_or(&self.account_type)
+    }
+}
+impl Balance {
+    pub(super) fn ordered_postings(&self) -> Vec<&Leg> {
+        let mut rows = self.postings.iter().collect::<Vec<_>>();
+        rows.sort_by_key(|p| (&p.day, p.sequence));
+        rows
     }
 }
 impl Book {
@@ -266,8 +275,22 @@ pub(super) fn load(db: &Connection, today: &str) -> Result<Book> {
                 category,
                 liability: h.get(5)?,
                 currency: h.get(6)?,
-                opened,
                 opening: h.get::<_, Option<i64>>(8)?.map(Minor),
+                snapshot_day: if instrument.is_some() && postings.is_empty() {
+                    match (opened.as_ref(), h.get::<_, Option<i64>>(16)?) {
+                        (Some(d), _) => Some(d.clone()),
+                        (_, Some(us)) => Some(
+                            instant(us)?
+                                .with_timezone(&chrono_tz::America::New_York)
+                                .date_naive()
+                                .to_string(),
+                        ),
+                        _ => meta["start"].as_str().map(String::from),
+                    }
+                } else {
+                    None
+                },
+                opened,
                 snapshot_amount: h.get::<_, Option<i64>>(9)?.map(Minor),
                 snapshot_units: h.get::<_, Option<String>>(10)?.map(Decimal),
                 snapshot_price: h.get::<_, Option<String>>(11)?.map(Decimal),

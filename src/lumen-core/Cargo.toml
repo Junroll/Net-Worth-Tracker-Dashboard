@@ -8,6 +8,7 @@ publish = false
 regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = { version = "0.10", default-features = false }
+dec = "0.4.11"
 rusqlite = { version = "0.44", features = ["bundled", "extra_check"] }
 
 anyhow = "1"

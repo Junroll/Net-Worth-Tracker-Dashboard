@@ -1,3 +1,4 @@
+mod basis_cases;
 use super::*;
 use cash::{Inflow, Movement};
 use cash_cases::{bank, bucket, classify, create, deny, endpoint, post_at};
@@ -603,6 +604,14 @@ fn standalone_snapshot_and_ambiguous_venue() -> Result<()> {
         "UPDATE holding SET snapshot_units='0.5',snapshot_price='4.44' WHERE position=21",
         [],
     )?;
+    let original = app.snapshot(&clock())?;
+    let snapshot = &original.detail(solo.id)?.members[0];
+    assert_eq!(
+        snapshot.investment(Some("2025-12-31"))?,
+        Investment::default()
+    );
+    let initial = snapshot.investment(Some("2026-01-01"))?;
+    assert_eq!(initial.basis, "2.22".parse()?);
     t.funding = Funding::Other(endpoint(&mut app, cash)?);
     post(&mut app, t)?;
     drop(app);
@@ -610,6 +619,10 @@ fn standalone_snapshot_and_ambiguous_venue() -> Result<()> {
     let h = &b.detail(solo.id)?.members[0];
     assert_eq!(h.postings.len(), 2);
     assert_eq!(h.postings[0].price.as_ref().unwrap().as_str(), "4.44");
+    assert_eq!(h.investment(Some("2026-01-04"))?, initial);
+    let closed = h.investment(None)?;
+    assert!(closed.units.is_zero() && closed.basis.is_zero());
+    assert_eq!(closed.realized, "7.83".parse()?);
     assert_eq!(h.posted_units("2026-01-04")?.as_str(), "0.5");
     assert_eq!(h.posted_units(END)?.as_str(), "0");
     assert_eq!(b.detail(cash)?.cash(END)?.balance, Minor(1005));
@@ -716,6 +729,10 @@ fn other_investment_existing_crypto() -> Result<()> {
     let market = b.member(id, h.id)?;
     assert_eq!(market.instrument, h.instrument);
     assert_eq!(market.posted_units(END)?, Decimal::parse("0.4")?);
+    let metrics = market.investment(None)?;
+    assert_eq!(metrics.basis, "8.53".parse()?);
+    assert_eq!(metrics.realized, "0.98".parse()?);
+    assert_eq!(metrics.net_invested, "7.55".parse()?);
     assert_eq!(a.cash(END)?.balance, Minor(9245));
     assert_eq!((market.postings.len(), a.cash(END)?.entries.len()), (3, 3));
     Ok(())

@@ -333,3 +333,18 @@ Repeat the [4B.3 checks](#phase-4b3-transaction-corrections) with disposable dat
 The [offline comparison](../src/backend/tests/manual_reference.py) maps statement and funding IDs to row positions. With USD 80 owed and 430 cash, linking the second payment changes only the statement remainder from 75 to 50. Unlink and reverse it to recover 105 owed, 75 outstanding and 455 cash. Both writers refuse excess allocation and deleting a referenced statement.
 
 [Manual replay](../src/lumen-core/src/foundation/accounts/manual/replay.rs) checks every event in day and sequence order, including after the requested date. [Rust tests](../src/lumen-core/src/foundation/accounts/tests/manual_cases.rs) compare all 20 tables after injected faults and retries. New entries require active accounts and mark only the manual account checked. Historical links and removals preserve closure and review dates. Rust rejects unsupported funding and checks both opening dates. The [Python payment deletion blocker](REFERENCE.md#writer-blockers) stays pinned. Rust denies direct removal of hidden cash and preserves the unrelated USD 77 deposit, leaving 577.
+
+## Phase 4D.1 investment basis
+
+Use the [disposable environment](#phase-3a-reader) and locked Rust checks. From the root run both commands offline after caching dependencies.
+
+```sh
+(cd src/lumen-core && cargo test --locked --lib trade_cases)
+(cd src/backend && uv run --locked --python 3.12 python -W error tests/basis_reference.py)
+```
+
+The [comparison](../src/backend/tests/basis_reference.py) checks 11 checkpoints across three accounts holding SYN before and after reopening. It compares decimal strings against independent values and intercepts the final Python report before float conversion. [Rust tests](../src/lumen-core/src/foundation/accounts/tests/trade_cases/basis_cases.rs) also check all 20 table digests, backdating, reversal and legacy shortfalls. A sale closing the first history leaves USD 7 realized and −7 invested. Rebuying half a unit at 20 leaves 10 basis and 3 invested.
+
+[Balance::investment](../src/lumen-core/src/foundation/accounts/basis.rs) accepts all trades or an inclusive day. Units are exact. The dec library supplies division and 64-significant-digit half-even operations in Book order. Basis equals net invested plus realized within accumulated rounding at that precision. Reported average divides directly at 28 digits. Monetary fields round half up per holding. Snapshot evidence starts on the holding opening day, then falls back to Eastern creation day or explicit account start. Undated snapshots support current reads only. Missing quantity or purchase price has an explicit flag alongside Python's zero default. Only negative unit prefixes set shortfall.
+
+**Precision exceptions.** Buying and selling 1.0000000000000000000000000001 units at 1 leaves 1E-28 units and basis in Python because signed() negates at 28 digits. Rust closes exactly. For 0.125 at the [just-below-tie price](#phase-4b2-investment-trades), both books report 1.00 basis despite Python settling 1.01. Rust retains v1 snapshot decimals through multiplication, avoiding Python's float quantity conversion and 28-digit intermediate rounding. For example, 1 × 1.00499999999999999999999999999 reports 1.00 in Rust and 1.01 after that intermediate rounding. Rust also permits wide monetary outputs such as 1E126 where Python money() raises InvalidOperation.
