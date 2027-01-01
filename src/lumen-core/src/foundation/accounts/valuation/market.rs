@@ -48,7 +48,7 @@ const BARS: &str = "SELECT day,start_at,end_at,source_at,observed_at,feed,status
     FROM bar WHERE instrument_id=? AND provider=? AND basis=? AND span=?
     AND slot BETWEEN ? AND ? ORDER BY slot DESC";
 const RATES: &str = "SELECT day,rate,source FROM fx WHERE currency=? AND day BETWEEN ? AND ?
-    AND (observed_at IS NULL OR observed_at<=?) ORDER BY day DESC LIMIT 1";
+    AND (observed_at IS NULL OR observed_at<=?) ORDER BY day DESC";
 
 pub(super) struct Inputs<'a> {
     pub db: &'a Connection,
@@ -76,20 +76,12 @@ impl Inputs<'_> {
         let mut stmt = self.db.prepare_cached(RATES)?;
         let mut rows = stmt.query(params![
             currency,
-            (self.date - chrono::Days::new(7)).to_string(),
+            (self.date - chrono::Days::new(CARRY)).to_string(),
             self.date.to_string(),
             self.now.timestamp_micros()
         ])?;
         let rate = if let Some(r) = rows.next()? {
-            let day = day(r.get_ref(0)?.as_str()?)?;
-            match Decimal::stored(r.get_ref(1)?.as_str()?) {
-                Ok(rate) if rate.as_str() != "0" => Fx::Rate {
-                    day,
-                    local_per_usd: rate.as_str().parse()?,
-                    source: r.get(2)?,
-                },
-                _ => Fx::Invalid { day },
-            }
+            read_rate(r)?.1
         } else {
             Fx::Missing
         };
@@ -101,18 +93,12 @@ impl Inputs<'_> {
         if let Some(s) = self.prices.get(&id) {
             return Ok(s.clone());
         }
-        let (provider, basis, zone, crypto) = self
-            .db
-            .prepare_cached("SELECT provider,basis,zone,kind='CRYPTO' FROM instrument WHERE id=?")?
-            .query_one([id], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, bool>(3)?,
-                ))
-            })?;
-        let zone = zone.parse::<chrono_tz::Tz>().ok().context("market zone")?;
+        let Active {
+            provider,
+            basis,
+            zone,
+            crypto,
+        } = active(self.db, id)?;
         let date = if self.current {
             self.now.with_timezone(&zone).date_naive()
         } else {
@@ -128,7 +114,7 @@ impl Inputs<'_> {
                 (i64::MIN, if span == "1d" { midnight(date) } else { cutoff })
             } else if span == "1d" {
                 (
-                    midnight(date - chrono::Days::new(if crypto { 0 } else { 7 })),
+                    midnight(date - chrono::Days::new(if crypto { 0 } else { CARRY })),
                     midnight(date),
                 )
             } else {
@@ -137,24 +123,18 @@ impl Inputs<'_> {
             let mut rows = stmt.query(params![id, provider, basis, span, lo, hi])?;
             while let Some(r) = rows.next()? {
                 let at = day(r.get_ref(0)?.as_str()?)?;
-                let start_at = r.get(1)?;
-                let end_at = r.get(2)?;
-                let quoted_at = r.get::<_, Option<i64>>(3)?.unwrap_or(start_at);
-                let observed_at: Option<i64> = r.get(4)?;
-                // Historical data is effective by market day. Late receipt
-                // (e.g. repaired history) does not move a close to a new day.
-                if end_at > cutoff || quoted_at > cutoff || observed_at.is_some_and(|t| t > cutoff)
-                {
+                let timing = Timing::read(r)?;
+                if !timing.received(cutoff) || (!self.current && timing.effective(zone)? > date) {
                     continue;
                 }
-                if !self.current
-                    && (instant(end_at - 1)?.with_timezone(&zone).date_naive() > date
-                        || instant(quoted_at)?.with_timezone(&zone).date_naive() > date)
-                {
-                    continue;
-                }
+                let Timing {
+                    start_at,
+                    end_at,
+                    quoted_at,
+                    observed_at,
+                } = timing;
                 let status: String = r.get(6)?;
-                if status == "gap" || (!self.current && status == "provisional") {
+                if !usable(&status, self.current) {
                     missing = missing.max(Some(end_at));
                     continue;
                 }
@@ -202,4 +182,185 @@ impl Inputs<'_> {
         self.prices.insert(id, series.clone());
         Ok(series)
     }
+}
+
+const CARRY: u64 = 7;
+
+fn read_rate(r: &rusqlite::Row<'_>) -> Result<(NaiveDate, Fx)> {
+    let day = day(r.get_ref(0)?.as_str()?)?;
+    let rate = match Decimal::stored(r.get_ref(1)?.as_str()?) {
+        Ok(rate) if rate.as_str() != "0" => Fx::Rate {
+            day,
+            local_per_usd: rate.as_str().parse()?,
+            source: r.get(2)?,
+        },
+        _ => Fx::Invalid { day },
+    };
+    Ok((day, rate))
+}
+
+struct Active {
+    provider: String,
+    basis: String,
+    zone: chrono_tz::Tz,
+    crypto: bool,
+}
+
+fn active(db: &Connection, id: Id<Instrument>) -> Result<Active> {
+    let (provider, basis, zone, crypto) = db
+        .prepare_cached("SELECT provider,basis,zone,kind='CRYPTO' FROM instrument WHERE id=?")?
+        .query_one([id], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, bool>(3)?,
+            ))
+        })?;
+    let zone = zone.parse::<chrono_tz::Tz>().ok().context("market zone")?;
+
+    Ok(Active {
+        provider,
+        basis,
+        zone,
+        crypto,
+    })
+}
+
+struct Timing {
+    start_at: i64,
+    end_at: i64,
+    quoted_at: i64,
+    observed_at: Option<i64>,
+}
+
+impl Timing {
+    fn read(row: &rusqlite::Row<'_>) -> Result<Self> {
+        let start_at = row.get(1)?;
+        Ok(Self {
+            start_at,
+            end_at: row.get(2)?,
+            quoted_at: row.get::<_, Option<i64>>(3)?.unwrap_or(start_at),
+            observed_at: row.get(4)?,
+        })
+    }
+    fn received(&self, cutoff: i64) -> bool {
+        self.end_at <= cutoff
+            && self.quoted_at <= cutoff
+            && self.observed_at.is_none_or(|t| t <= cutoff)
+    }
+    // Late receipt can repair an earlier market day, a later quote cannot.
+    fn effective(&self, zone: chrono_tz::Tz) -> Result<NaiveDate> {
+        let close = instant(self.end_at - 1)?.with_timezone(&zone).date_naive();
+        let source = instant(self.quoted_at)?.with_timezone(&zone).date_naive();
+        Ok(close.max(source))
+    }
+}
+
+fn usable(status: &str, current: bool) -> bool {
+    status != "gap" && (current || status != "provisional")
+}
+
+// Only the range reader retains these sparse series. Every lookup examines at
+// most eight dates, including when a legacy quote became effective later.
+struct Closes {
+    carry: u64,
+    prices: BTreeMap<NaiveDate, (NaiveDate, Number)>,
+}
+
+#[derive(Default)]
+pub(super) struct DailyMarket {
+    prices: HashMap<Id<Instrument>, Closes>,
+    rates: HashMap<String, BTreeMap<NaiveDate, Fx>>,
+}
+
+impl DailyMarket {
+    pub fn load(
+        db: &Connection,
+        groups: &[&Group],
+        start: NaiveDate,
+        end: NaiveDate,
+        cutoff: i64,
+    ) -> Result<Self> {
+        let mut market = Self::default();
+        let mut bars = db.prepare_cached(BARS)?;
+        let mut rates = db.prepare_cached(RATES)?;
+        for group in groups {
+            let currency = group.currency();
+            if currency != "USD" && !market.rates.contains_key(currency) {
+                let mut series = BTreeMap::new();
+                let mut rows = rates.query(params![
+                    currency,
+                    (start - chrono::Days::new(CARRY)).to_string(),
+                    end.to_string(),
+                    cutoff
+                ])?;
+                while let Some(r) = rows.next()? {
+                    let (date, fx) = read_rate(r)?;
+                    series.insert(date, fx);
+                }
+                market.rates.insert(currency.into(), series);
+            }
+            for id in group.members.iter().filter_map(|h| h.instrument) {
+                if market.prices.contains_key(&id) {
+                    continue;
+                }
+                let Active {
+                    provider,
+                    basis,
+                    zone,
+                    crypto,
+                } = active(db, id)?;
+                let carry = if crypto { 0 } else { CARRY };
+                let mut rows = bars.query(params![
+                    id,
+                    provider,
+                    basis,
+                    "1d",
+                    midnight(start - chrono::Days::new(carry)),
+                    midnight(end)
+                ])?;
+                let mut prices = BTreeMap::new();
+                while let Some(r) = rows.next()? {
+                    let timing = Timing::read(r)?;
+                    if timing.received(cutoff) && usable(r.get_ref(6)?.as_str()?, false) {
+                        prices.insert(
+                            day(r.get_ref(0)?.as_str()?)?,
+                            (timing.effective(zone)?, r.get_ref(8)?.as_str()?.parse()?),
+                        );
+                    }
+                }
+                market.prices.insert(id, Closes { carry, prices });
+            }
+        }
+        Ok(market)
+    }
+
+    pub fn price(&self, id: Id<Instrument>, at: NaiveDate) -> Option<Number> {
+        let series = &self.prices[&id];
+        series
+            .prices
+            .range(at - chrono::Days::new(series.carry)..=at)
+            .rev()
+            .find_map(|(_, &(effective, price))| (effective <= at).then_some(price))
+    }
+
+    pub fn fx(&self, currency: &str, at: NaiveDate) -> Fx {
+        if currency == "USD" {
+            return Fx::Identity;
+        }
+        self.rates[currency]
+            .range(at - chrono::Days::new(CARRY)..=at)
+            .next_back()
+            .map_or(Fx::Missing, |(_, fx)| fx.clone())
+    }
+}
+
+#[cfg(test)]
+pub(in super::super) fn query_counts(db: &Connection) -> Result<[i32; 2]> {
+    use rusqlite::StatementStatus::Run;
+    Ok([
+        db.prepare_cached(BARS)?.reset_status(Run),
+        db.prepare_cached(RATES)?.reset_status(Run),
+    ])
 }

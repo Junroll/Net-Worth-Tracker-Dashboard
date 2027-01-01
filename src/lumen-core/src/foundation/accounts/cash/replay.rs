@@ -67,6 +67,14 @@ impl Group {
     /// Replay all recorded days, even when requesting an earlier balance.
     /// Archived buckets are checked at the end of their recorded history.
     pub fn cash(&self, through: &str) -> Result<Statement<'_>> {
+        self.cash_with(through, |_, _| {})
+    }
+
+    pub(in super::super) fn cash_with(
+        &self,
+        through: &str,
+        mut record: impl FnMut(&str, i64),
+    ) -> Result<Statement<'_>> {
         day(through)?;
         let h = self.cash_member()?;
         let start = opened(self, h)?;
@@ -133,6 +141,7 @@ impl Group {
         let mut later = days.into_iter().peekable();
         while let Some((at, delta)) = later.next_if(|(d, _)| *d <= through) {
             total.close(at, delta)?;
+            record(at, i64::try_from(total.cash)?);
         }
         let balance = Minor(i64::try_from(total.cash)?);
         let mut buckets = BTreeMap::new();

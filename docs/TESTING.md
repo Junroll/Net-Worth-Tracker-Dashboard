@@ -371,3 +371,18 @@ The [offline comparison](../src/backend/tests/valuation_reference.py) exercises 
 [Market reads](../src/lumen-core/src/foundation/accounts/valuation/market.rs) seek once per active instrument and span. Current uses the latest finished interval by end time, then confirmed, legacy, provisional, then 1d, 1m, 5m, 1h. This replaces Python’s timestamp and insertion ID tie rule. Quote time is source time or interval start. Older days and newer gaps flag stale prices without current expiry. Displaced bars stay displaced. Fallback order is last trade, saved price, purchase price for an absent or 1.0 saved price, then stored value when multiplication is impossible. A lone 1.0 remains a flagged legacy default. Missing cost and shortfall stay reviewable.
 
 Completed days use confirmed or legacy daily closes by market day, through seven calendar days for equities and same day for crypto. Later receipts can repair past days up to the read clock. Both views divide native major units by local units per USD from day zero through seven back. Invalid selected decimals are flagged during valuation. Regular validation stays strict. Holding products use a 162-digit decimal context. Both views use exact rational FX contributions and round each USD field independently to cents, with ties away from zero. Round value to cents before subtracting precise basis, then round gain before percentage division at 28 digits. Sum reported holdings and round USD totals only after conversion. Reported balances must fit signed v1 hundredths.
+
+## Phase 4D.3 daily history
+
+Repeat the [valuation checks](#phase-4d2-portfolio-valuation) and locked Rust suite. From the root run
+
+```sh
+(cd src/lumen-core && cargo test --locked --lib fifteen_year_history -- --nocapture)
+(cd src/backend && uv run --locked --python 3.12 python -W error tests/history_reference.py)
+```
+
+The [offline comparison](../src/backend/tests/history_reference.py) calls Python `valuation.reconstruct` directly. Check 16 daily native and USD results, a January 17 gap despite January 18 evidence and a January 5–10 slice. The [Rust tests](../src/lumen-core/src/foundation/accounts/tests/trade_cases/valuation_cases/history_cases.rs) compare independent completed-day reads, reopened output and all 20 table digests. The 15-year test times recognition, validation and book loading separately from replay and checks SQLite statement run counts. Structural validation still inspects all bars once.
+
+[Local::daily_history](../src/lumen-core/src/foundation/accounts/valuation/history.rs) takes a clock and inclusive DateRange ending before ledger today. Empty and pre-opening days have zero totals and no accounts. Charts omit those leading dates, matching the first-opening cutoff in [snapshots](../src/backend/app/services/snapshots.py). Use `complete()` before any future publication. The first missing quantity, close or required FX rate leaves a diagnostic prefix and a dated cause. Invalid ledger state and overflow return errors.
+
+Follow [dashboard chartFractions](../src/frontend/src/ui/app.tsx) and [YTD initialization](../src/frontend/src/ui/api.tsx). Daily spans use 30, 183 and 365 days plus YTD from January 1 (one day back on January 1). Use Sunday closes over 1,825 days and month ends over 5,475 days. Keep the first available and last completed dates once, including partial periods. A missing anchor has no baseline. A separate live valuation requires continuous coverage through yesterday. This uses the dashboard's 183-day 6M span over the 180 days in [history.py](../src/backend/app/services/history.py). Never substitute execution prices, today’s marks or [client replay](../src/frontend/src/core/model.ts) for missing completed history.

@@ -133,6 +133,14 @@ impl Group {
 
     /// Project through the requested day, checking even the later history.
     pub fn manual(&self, through: &str) -> Result<HistoryView<'_>> {
+        self.manual_with(through, |_, _| {})
+    }
+
+    pub(in super::super) fn manual_with(
+        &self,
+        through: &str,
+        mut record: impl FnMut(&str, i64),
+    ) -> Result<HistoryView<'_>> {
         day(through)?;
         let h = self.manual_member()?;
         let start = read::opening_date(self, h)?;
@@ -141,6 +149,9 @@ impl Group {
             start.is_some() || balance == 0,
             "unknown manual opening date"
         );
+        if let Some(at) = start.filter(|d| *d <= through) {
+            record(at, balance);
+        }
         let mut remaining = HashMap::<Id<Event>, Minor>::new();
         let mut view = None;
         for (i, e) in h.events.iter().enumerate() {
@@ -169,6 +180,9 @@ impl Group {
             }
             .context("manual overflow")?;
             ensure!(balance >= 0, "negative balance on {at}");
+            if at <= through {
+                record(at, balance);
+            }
         }
         let (value, remaining, entries) = view.unwrap_or((balance, remaining, &h.events));
         Ok(HistoryView {

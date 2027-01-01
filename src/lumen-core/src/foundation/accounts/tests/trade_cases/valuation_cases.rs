@@ -1,3 +1,4 @@
+mod history_cases;
 use super::*;
 use basis_cases::{imported, order, text};
 use valuation::{Fx, Source, Valuation, View::*};
@@ -300,9 +301,15 @@ fn active_series_gaps_timing_and_confirmation() -> Result<()> {
         unixepoch('2026-01-06 00:00')*1000000,'sip','direct','1d','provisional','14' FROM instrument")?;
     assert!(past(&mut app, "2026-01-05")?.usd.is_none());
     assert_eq!(text(current(&mut app)?.current_price.unwrap()), "14");
+    // Provisional, displaced and intraday evidence cannot fill the daily gap.
+    assert!(check_history(&mut app, "2026-01-05", "2026-01-06")?
+        .prefix()
+        .is_empty());
     app.db
         .execute_batch("UPDATE bar SET status='confirmed' WHERE span='1d'")?;
     assert_eq!(text(past(&mut app, "2026-01-05")?.usd.unwrap().equity), "7");
+    let repaired = check_history(&mut app, "2026-01-05", "2026-01-06")?;
+    assert_eq!(text(repaired.complete().unwrap()[0].usd.equity), "7");
     Ok(())
 }
 
@@ -407,8 +414,21 @@ fn invalid_rate_and_range_fail_closed() -> Result<()> {
     assert_eq!(text(v.accounts[0].balance.unwrap()), "65");
     assert!(v.usd.is_none());
     assert!(app.snapshot(&clock()).is_err());
+    let range = valuation::history::DateRange::new("2026-01-05", "2026-01-06")?;
+    let invalid = app.daily_history(&clock(), range)?;
+    assert!(matches!(
+        invalid.complete().unwrap_err().cause,
+        valuation::history::Cause::InvalidFx(..)
+    ));
     app.db
         .execute("UPDATE fx SET rate='0.000000000000000001'", [])?;
+    let before = image(&app)?;
+    assert!(app
+        .daily_history(&clock(), range)
+        .unwrap_err()
+        .to_string()
+        .contains("money range"));
+    assert_eq!(image(&app)?, before);
     assert!(past(&mut app, "2026-01-05")
         .unwrap_err()
         .to_string()
@@ -438,6 +458,16 @@ fn venue_currency_and_clock_boundaries() -> Result<()> {
     let v = past(&mut app, "2026-01-05")?;
     assert_eq!(v.summaries.len(), 2);
     assert_eq!(text(v.usd.unwrap().equity), "25");
+    assert_eq!(
+        text(
+            check_history(&mut app, "2026-01-05", "2026-01-06")?
+                .complete()
+                .unwrap()[1]
+                .usd
+                .equity
+        ),
+        "25"
+    );
     assert_eq!(
         text(
             v.summaries[&("EQUITY".into(), "CAD".into())]
@@ -522,6 +552,13 @@ fn fx_case(currency: &str, loan: i64, cash: &[i64]) -> Result<Value> {
     let before = image(&app)?;
     let read = |app: &mut Local| -> Result<Value> {
         let completed = totals(&past(app, "2026-01-05")?).unwrap();
+        let window = app.daily_history(
+            &clock(),
+            valuation::history::DateRange::new("2026-01-05", "2026-01-06")?,
+        )?;
+        for row in window.complete().unwrap() {
+            assert_eq!(row.usd, past(app, &row.date.to_string())?.usd.unwrap());
+        }
         let now = FixedClock("2026-01-05T17:00:00Z".parse()?);
         assert_eq!(totals(&app.valuation(&now, Current)?).unwrap(), completed);
         assert_eq!(image(app)?, before);

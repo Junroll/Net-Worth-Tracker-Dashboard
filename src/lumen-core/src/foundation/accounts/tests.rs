@@ -905,3 +905,36 @@ fn reversal_faults(app: &mut Local, req: &Request<RemovePosting>) -> Result<()> 
     }
     Ok(())
 }
+
+/// Independent single-day replay includes native identity, balances, FX
+/// evidence and all seven USD fields. Also verify the first unavailable day.
+fn check_history(
+    app: &mut Local,
+    from: &str,
+    to: &str,
+) -> Result<valuation::history::DailyHistory> {
+    use valuation::{history::DateRange, View};
+    let before = image(app)?;
+    assert_eq!(before.len(), 20);
+    let rows = app.daily_history(&clock(), DateRange::new(from, to)?)?;
+    let mut next = day(from)?;
+    for row in rows.prefix() {
+        assert_eq!(row.date, next);
+        let v = app.valuation(&clock(), View::Completed(&next.to_string()))?;
+        assert_eq!(row.accounts, v.accounts);
+        assert_eq!(row.usd, v.usd.unwrap());
+        next = next.succ_opt().unwrap();
+    }
+    match rows.complete() {
+        Ok(_) => assert_eq!(next, day(to)?.succ_opt().unwrap()),
+        Err(g) => {
+            assert_eq!(next, g.date);
+            assert!(app
+                .valuation(&clock(), View::Completed(&next.to_string()))?
+                .usd
+                .is_none());
+        }
+    }
+    assert_eq!(image(app)?, before);
+    Ok(rows)
+}

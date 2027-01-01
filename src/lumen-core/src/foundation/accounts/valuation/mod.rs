@@ -1,4 +1,4 @@
-//! One financial day, in native major units except for explicit USD totals.
+//! Current and completed financial days, in native major units except for explicit USD totals.
 //! No cache reads or writes. Missing amounts propagate through sums.
 use super::*;
 use basis::money;
@@ -7,7 +7,10 @@ use num_bigint::{BigInt, Sign};
 use num_rational::BigRational;
 use std::collections::BTreeMap;
 use PerformanceDecimal as Number;
+pub mod history;
 mod market;
+#[cfg(test)]
+pub(super) use market::query_counts;
 use market::Inputs;
 pub use market::{Fx, Quote, Series};
 
@@ -359,19 +362,7 @@ impl Inputs<'_> {
             let closed = a.meta["closed"]
                 .as_str()
                 .is_some_and(|d| d <= through.as_str());
-            // A legacy snapshot can be dated on the Eastern day before
-            // its UTC creation stamp. Manual events also carry dates of
-            // their own when the parent lacks an explicit start. Let replay
-            // reject undated openings before a default "today" can hide them.
-            let needs_replay = a.start <= through
-                || a.members.iter().any(|h| {
-                    (h.has_snapshot() && h.snapshot_day.as_ref().is_none_or(|d| d <= &through))
-                        || (h.opened.is_none()
-                            && a.meta["start"].is_null()
-                            && h.opening.as_ref().is_some_and(|n| n.hundredths() != 0))
-                        || h.events.first().is_some_and(|e| e.day <= through)
-                });
-            if !needs_replay || (closed && !self.current) {
+            if !a.started(&through) || (closed && !self.current) {
                 continue;
             }
             // Current category reports include archived and excluded items.
@@ -404,17 +395,8 @@ impl Inputs<'_> {
             if closed {
                 continue;
             }
-            let currency = a.members.first().map_or("USD", |h| &h.currency);
-            let row = AccountValue {
-                account: a.id,
-                currency: currency.into(),
-                included: a.included(),
-                liability: a.members.iter().any(|h| h.liability),
-                cash,
-                invested,
-                balance: sum(Some(cash + manual), invested)?,
-                fx: self.fx(currency)?,
-            };
+
+            let row = a.account_value(cash, manual, invested, self.fx(a.currency())?)?;
             // reconstruct requires even excluded accounts' native rows,
             // but only included accounts need an exchange rate.
             if row.included {
@@ -433,6 +415,50 @@ impl Inputs<'_> {
             summaries,
             accounts,
             usd: usd.map(ExactUsd::report).transpose()?,
+        })
+    }
+}
+
+impl Group {
+    fn started(&self, through: &str) -> bool {
+        // A legacy snapshot can be dated on the Eastern day before
+        // its UTC creation stamp. Manual events also carry dates of
+        // their own when the parent lacks an explicit start. Let replay
+        // reject undated openings before a default "today" can hide them.
+        self.start.as_str() <= through
+            || self.members.iter().any(|h| {
+                (h.has_snapshot()
+                    && h.snapshot_day
+                        .as_ref()
+                        .is_none_or(|d| d.as_str() <= through))
+                    || (h.opened.is_none()
+                        && self.meta["start"].is_null()
+                        && h.opening.as_ref().is_some_and(|n| n.hundredths() != 0))
+                    || h.events.first().is_some_and(|e| e.day.as_str() <= through)
+            })
+    }
+
+    fn currency(&self) -> &str {
+        self.members.first().map_or("USD", |h| &h.currency)
+    }
+
+    fn account_value(
+        &self,
+        cash: Number,
+        manual: Number,
+        invested: Option<Number>,
+        fx: Fx,
+    ) -> Result<AccountValue> {
+        let currency = self.currency();
+        Ok(AccountValue {
+            account: self.id,
+            currency: currency.into(),
+            included: self.included(),
+            liability: self.members.iter().any(|h| h.liability),
+            cash,
+            invested,
+            balance: sum(Some(cash + manual), invested)?,
+            fx,
         })
     }
 }

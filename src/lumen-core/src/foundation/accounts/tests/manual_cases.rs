@@ -584,3 +584,45 @@ fn funding_dates_metadata_and_identical_payments() -> Result<()> {
     assert_eq!(totals(&mut app, a, b)?, (5000, 15000));
     Ok(())
 }
+
+#[test]
+fn history_linked_payment_valuation_and_repayment() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let card = account(&mut app, Kind::CreditCard, "Card", 0)?;
+    let mut owed = new(Kind::MoneyOwed, "Owed");
+    owed.amount = Minor(40000);
+    owed.include = true;
+    let asset = Id::parse(document::text(
+        &send(&mut app, Command::Create(owed))?["id"],
+    )?)?;
+    let cash = bank(&mut app, "Bank", "USD", 50000)?;
+    let bill = add(&mut app, card, Statement, 12000)?;
+    add(&mut app, card, Charge, 3000)?;
+    add(&mut app, asset, Valuation, 25000)?;
+    let mut repayment = draft(&mut app, asset, Repayment, 7500)?;
+    repayment.funding = Some(endpoint(&mut app, cash)?);
+    run(&mut app, M::Record(repayment))?;
+    let mut payment = draft(&mut app, card, Payment, 4500)?;
+    payment.statement = Some(bill);
+    payment.funding = Some(endpoint(&mut app, cash)?);
+    let id = run(&mut app, M::Record(payment))?;
+    let history = check_history(&mut app, "2026-01-04", "2026-01-07")?;
+    let rows = history.complete().unwrap();
+    assert_eq!(rows[0].usd.assets, PerformanceDecimal::from(900));
+    let t = &rows[1].usd;
+    assert_eq!(t.available_cash, PerformanceDecimal::from(530));
+    assert_eq!(t.liabilities, PerformanceDecimal::from(105));
+    assert_eq!(t.net_worth, PerformanceDecimal::from(600));
+    assert_eq!(
+        check_history(&mut app, "2026-01-06", "2026-01-07")?.prefix(),
+        &rows[2..]
+    );
+    reverse(&mut app, card, id)?;
+    let after = check_history(&mut app, "2026-01-05", "2026-01-06")?;
+    let t = &after.complete().unwrap()[0].usd;
+    assert_eq!(t.available_cash, PerformanceDecimal::from(575));
+    assert_eq!(t.liabilities, PerformanceDecimal::from(150));
+    assert_eq!(t.net_worth, PerformanceDecimal::from(600));
+    Ok(())
+}

@@ -122,6 +122,14 @@ impl Balance {
     /// Read all recorded trades, or an inclusive calendar-day prefix. Unlike
     /// posted_units (writer validation), legacy shortfalls are reviewable.
     pub fn investment(&self, through: Option<&str>) -> Result<Investment> {
+        self.investment_with(through, |_, _| {})
+    }
+
+    pub(super) fn investment_with(
+        &self,
+        through: Option<&str>,
+        mut record: impl FnMut(&str, Number),
+    ) -> Result<Investment> {
         ensure!(self.instrument.is_some(), "expected security");
         if let Some(d) = through {
             day(d)?;
@@ -135,6 +143,7 @@ impl Balance {
                     break;
                 }
                 book.apply(p, &mut ctx, &mut exact)?;
+                record(&p.day, book.units);
             }
         } else if self.has_snapshot() {
             if let Some(d) = through {
@@ -148,6 +157,9 @@ impl Balance {
             }
             if let Some(units) = &self.snapshot_units {
                 book.units = input(units)?;
+                if let Some(date) = &self.snapshot_day {
+                    record(date, book.units);
+                }
                 if let Some(price) = &self.snapshot_price {
                     book.basis = input(price)?;
                     ctx.mul(&mut book.basis, &book.units);
