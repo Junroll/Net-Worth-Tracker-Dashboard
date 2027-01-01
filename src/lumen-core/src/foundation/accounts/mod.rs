@@ -26,6 +26,7 @@ mod read;
 mod remove;
 mod reversal;
 mod trade;
+pub mod valuation;
 pub use basis::*;
 pub use create::*;
 pub use edit::*;

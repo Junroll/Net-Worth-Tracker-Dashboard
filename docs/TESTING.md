@@ -354,3 +354,20 @@ The [comparison](../src/backend/tests/basis_reference.py) checks 11 checkpoints 
 Run `cargo test --locked --lib basis_cases::imported_` in src/lumen-core, then repeat the [basis checks](#phase-4d1-investment-basis). The [synthetic imports](../src/lumen-core/src/foundation/accounts/tests/trade_cases/basis_cases.rs) start with 0.25 units and a 999 valuation. Missing purchase price blocks a buy or sale without changing any of the 20 tables. An explicit zero cost remains zero.
 
 With a purchase price of 4, the opening follows the reader's holding date, Eastern creation day or explicit account start, in that order. Creation at 01:00 UTC on January 5 means January 4 in New York. A January 6 buy leaves January 3 empty and January 4–5 at 1 basis. Check retry, same-day order, reversal and reopen. Undated positions remain readable as current only.
+
+## Phase 4D.2 portfolio valuation
+
+Use disposable files and the [locked basis checks](#phase-4d1-investment-basis). From the root run
+
+```sh
+(cd src/lumen-core && cargo test --locked --lib valuation_cases)
+(cd src/backend && uv run --locked --python 3.12 python -W error tests/valuation_reference.py)
+```
+
+The [offline comparison](../src/backend/tests/valuation_reference.py) exercises Python positions, investments and reconstruction against [Rust](../src/lumen-core/src/foundation/accounts/tests/trade_cases/valuation_cases.rs) across reopen. Seven dates separate missing prices from missing FX. Verify all 20 Rust table digests. USD 100 portfolio cash, 30 equity, CAD 65 at 1.30 and USD 20 debt give 150 available cash and 160 net worth.
+
+[Local::valuation](../src/lumen-core/src/foundation/accounts/valuation/mod.rs) takes a clock and either `View::Current` or `View::Completed(day)`. Current summaries include closed, excluded and sold-out positions by kind and currency. Active accounts contribute to USD totals only when included. Completed days require native rows even for excluded accounts. Missing required inputs withhold USD totals. An undated standalone snapshot remains current-only and blocks historical replay. Other investment follows recorded kind, correcting Python reconstruction’s equity assumption for crypto.
+
+[Market reads](../src/lumen-core/src/foundation/accounts/valuation/market.rs) seek once per active instrument and span. Current uses the latest finished interval by end time, then confirmed, legacy, provisional, then 1d, 1m, 5m, 1h. This replaces Python’s timestamp and insertion ID tie rule. Quote time is source time or interval start. Older days and newer gaps flag stale prices without current expiry. Displaced bars stay displaced. Fallback order is last trade, saved price, purchase price for an absent or 1.0 saved price, then stored value when multiplication is impossible. A lone 1.0 remains a flagged legacy default. Missing cost and shortfall stay reviewable.
+
+Completed days use confirmed or legacy daily closes by market day, through seven calendar days for equities and same day for crypto. Later receipts can repair past days up to the read clock. Both views divide native major units by local units per USD from day zero through seven back. Invalid selected decimals are flagged during valuation. Regular validation stays strict. The 162-digit decimal context avoids intermediate float or 28-digit product and FX rounding. Round value to cents before subtracting precise basis, then round gain before percentage division at 28 digits. Sum reported holdings and round USD totals only after conversion. Reported balances must fit signed v1 hundredths.

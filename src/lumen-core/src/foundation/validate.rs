@@ -7,9 +7,17 @@ fn reserve<T>(c: &Connection, table: &str, ids: &mut HashSet<Uuid>) -> Result<()
         Ok(())
     })
 }
+
+#[derive(Clone, Copy)]
+pub(super) enum Rates {
+    Strict,
+    // Only the read-only valuation reports invalid rates alongside native rows.
+    CheckAtLookup,
+}
+
 // The reviewed dictionary also drives the scalar walk. Bar fields are
 // checked together with their series and bounded prior in market.
-fn scalars(c: &Connection) -> Result<()> {
+fn scalars(c: &Connection, rates: Rates) -> Result<()> {
     for line in include_str!("columns.txt").lines() {
         let mut words = line.split_whitespace();
         let t = words.next().context("table")?;
@@ -23,6 +31,9 @@ fn scalars(c: &Connection) -> Result<()> {
                 .trim_end_matches('?')
                 .split_once(':')
                 .context("column")?;
+            if t == "fx" && name == "rate" && matches!(rates, Rates::CheckAtLookup) {
+                continue;
+            }
             if matches!(k, "Day" | "At" | "Dec" | "PosDec" | "C" | "Name" | "Bit") {
                 names.push(name);
                 kinds.push(k);
@@ -64,6 +75,10 @@ fn scalars(c: &Connection) -> Result<()> {
     Ok(())
 }
 pub(super) fn structural(c: &Connection) -> Result<HashSet<Uuid>> {
+    inspect(c, Rates::Strict)
+}
+
+pub(super) fn inspect(c: &Connection, rates: Rates) -> Result<HashSet<Uuid>> {
     ensure!(
         timed("structural_fk", || number(
             c,
@@ -162,7 +177,7 @@ pub(super) fn structural(c: &Connection) -> Result<HashSet<Uuid>> {
             Ok(())
         },
     )?;
-    scalars(c)?;
+    scalars(c, rates)?;
     links::validate(c)?;
     timed("bars", || market::validate(c))?;
     Ok(ids)

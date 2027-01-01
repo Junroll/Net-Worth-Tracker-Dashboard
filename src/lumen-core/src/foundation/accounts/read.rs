@@ -191,18 +191,31 @@ impl Book {
 }
 impl Local {
     pub fn snapshot(&mut self, clock: &impl Clock) -> Result<Book> {
+        self.read_book(clock, validate::Rates::Strict, |_, book, _, _| Ok(book))
+    }
+
+    pub(super) fn read_book<T>(
+        &mut self,
+        clock: &impl Clock,
+        rates: validate::Rates,
+        project: impl FnOnce(
+            &Connection,
+            Book,
+            chrono::NaiveDate,
+            chrono::DateTime<chrono::Utc>,
+        ) -> Result<T>,
+    ) -> Result<T> {
         let tx = self.db.transaction()?;
         ensure!(History::shipped()?.recognize(&tx)? == 1, "version");
-        validate::structural(&tx)?;
+        validate::inspect(&tx, rates)?;
         let zone = tx
             .query_one("SELECT zone FROM ledger", [], |r| r.get::<_, String>(0))?
             .parse::<chrono_tz::Tz>()
             .ok()
             .context("zone")?;
-        load(
-            &tx,
-            &clock.now().with_timezone(&zone).date_naive().to_string(),
-        )
+        let now = clock.now();
+        let today = now.with_timezone(&zone).date_naive();
+        project(&tx, load(&tx, &today.to_string())?, today, now)
     }
 }
 pub(super) fn normalize(s: &str) -> String {

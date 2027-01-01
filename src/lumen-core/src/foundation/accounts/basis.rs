@@ -51,6 +51,13 @@ fn checked(n: Number) -> Result<Number> {
     Ok(if n.is_zero() { Number::default() } else { n })
 }
 
+pub(super) fn money(mut value: Number) -> Result<Number> {
+    let mut ctx = Math::<Number>::default();
+    ctx.set_rounding(Rounding::HalfUp);
+    ctx.quantize(&mut value, &"0.01".parse::<Number>()?);
+    checked(value)
+}
+
 impl Investment {
     fn mean(&self, ctx: &mut Math<Number>) -> Result<Number> {
         if self.units.is_zero() {
@@ -64,13 +71,6 @@ impl Investment {
     /// Divide directly at Python's outer precision to avoid double rounding.
     /// Quantize each monetary field once, independently of cash settlement.
     pub fn report(&self) -> Result<InvestmentReport> {
-        let mut ctx = Math::<Number>::default();
-        ctx.set_rounding(Rounding::HalfUp);
-        let cent = "0.01".parse::<Number>()?;
-        let mut money = |mut value| {
-            ctx.quantize(&mut value, &cent);
-            checked(value)
-        };
         Ok(InvestmentReport {
             purchase_price: self.mean(&mut context(28)?)?,
             cost_basis: money(self.basis)?,
@@ -113,6 +113,12 @@ impl Investment {
 }
 
 impl Balance {
+    pub(super) fn has_snapshot(&self) -> bool {
+        self.snapshot_units.is_some()
+            || self.snapshot_price.is_some()
+            || self.snapshot_amount.is_some()
+    }
+
     /// Read all recorded trades, or an inclusive calendar-day prefix. Unlike
     /// posted_units (writer validation), legacy shortfalls are reviewable.
     pub fn investment(&self, through: Option<&str>) -> Result<Investment> {
@@ -130,10 +136,7 @@ impl Balance {
                 }
                 book.apply(p, &mut ctx, &mut exact)?;
             }
-        } else if self.snapshot_units.is_some()
-            || self.snapshot_price.is_some()
-            || self.snapshot_amount.is_some()
-        {
+        } else if self.has_snapshot() {
             if let Some(d) = through {
                 if d < self
                     .snapshot_day

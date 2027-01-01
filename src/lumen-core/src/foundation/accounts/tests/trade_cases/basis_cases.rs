@@ -1,6 +1,6 @@
 use super::*;
 
-fn text(mut n: PerformanceDecimal) -> String {
+pub(super) fn text(mut n: PerformanceDecimal) -> String {
     n.trim();
     n.to_standard_notation_string()
 }
@@ -22,7 +22,7 @@ fn row(m: &Investment) -> Result<Value> {
 }
 
 type Order<'a> = (Side, &'a str, &'a str, i64);
-fn order(
+pub(super) fn order(
     app: &mut Local,
     id: A,
     d: usize,
@@ -292,7 +292,7 @@ fn product_precision_and_reporting_boundaries() -> Result<()> {
     Ok(())
 }
 
-fn imported(dir: &tempfile::TempDir, price: Option<&str>) -> Result<(Local, A)> {
+pub(super) fn imported(dir: &tempfile::TempDir, price: Option<&str>) -> Result<(Local, A)> {
     let mut app = open_file(dir, false)?;
     let id = portfolio(&mut app, "Imported", 0)?;
     app.db.execute_batch(
