@@ -473,3 +473,16 @@ Repeat the [income checks](#phase-5a1-fixed-income). The [offline comparison](..
 [SaveIncome](../src/lumen-core/src/foundation/accounts/cash/income/save.rs) uses a tagged action in save-income/v1. Creation starts at revision 1. Each edit or reactivation advances the task revision once, independent of installment count. Paused edits stay paused. Historical creation accepts archived cash and makes no payment. Only an unchanged active or paused due date can remain overdue. A changed date or cadence resets the anchor.
 
 [Rust safeguards](../src/lumen-core/src/foundation/accounts/tests/income_cases/save.rs) include versioned destinations, permanent receipts, duplicate contention and rejection of dates at or before a future skip even after retroactive ending. Injected failure and same-day ambiguity on installment two preserve every table across reopen. Schedule-only changes leave financial history intact. Posting invalidates from the earliest affected day.
+
+## Phase 5A.4A duplicate income review
+
+Repeat the [income checks](#phase-5a1-fixed-income). The [duplicate cases](../src/lumen-core/src/foundation/accounts/tests/income_cases/save/duplicate.rs) start with USD 100. January 31 automatic income of 25 leaves 125 through warning and cancellation. Explicit confirmation produces 150 and two independent slots. Both February installments bring cash to 200. Check all table digests on warning, stale review, injected failure and replay.
+
+[Review](../src/lumen-core/src/foundation/accounts/cash/income/save/duplicate.rs) compares normalized source, account, currency, type, exact amount or estimate, both modes, cadence, relevant anchor and installment date. Paused schedules count. Self, ended history and unchanged edits are exempt. An advanced automatic match requires the last date, a surviving posted slot with matching holding and cash, and the expected next date. These facts cannot establish original intent after edits or reconstruct reversed history. Calendar convergence alone is insufficient. Python can accept the second advanced automatic save silently or reject a matching manual or future save. Rust deliberately offers review in all three cases.
+
+### Future adapter
+
+1. Submit a fresh save-income/v1 request. Retain the request and downcast a potential_duplicate_income error to DuplicateIncome. The transaction has rolled back. Keep the typed warning in the adapter and display its safe fields, including paused status and previously posted dates.
+2. Show the destination, currency, amount, cadence, modes and dates. List payment_dates, count and total immediate credit or explicitly say no credit now. Cancel discards the warning without a write.
+3. Only on Create anyway or Save anyway, call warning.confirm with the original request. Submit that exact request to confirm_income_save under confirm-income-save/v1 using the original unspent key. Recheck the ledger day, scope, form, action, versions, matches and payment dates. On stale state refresh and restart review without carrying approval forward.
+4. After a lost reply retry the exact submitted operation, including its key and review digest for a confirmed save. Never generate a new key for a retry. Ordinary installment execution and resume never request duplicate approval.

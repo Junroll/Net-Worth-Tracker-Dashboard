@@ -1,4 +1,5 @@
 use super::*;
+mod duplicate;
 use cash::{Endpoint, IncomeAction::*, IncomeForm, IncomeState, IncomeStatus, SaveIncome};
 use installments::refused;
 
@@ -270,7 +271,6 @@ fn duplicate_race_and_paused_edit() -> Result<()> {
     r.command.form.source = " first   JOB ".into();
     let mut rival = create(&mut app, a)?;
     rival.command.form.source = "First Job".into();
-    rival.command.form.repeat = "Weekly".into();
     assert_ne!(r.key, rival.key);
     let mut other = open_file(&dir, false)?;
     struct Race<'a>(std::cell::RefCell<&'a mut Local>, &'a Request<SaveIncome>);
@@ -291,12 +291,18 @@ fn duplicate_race_and_paused_edit() -> Result<()> {
         }
     }
     let ack = app.save_income(&r, &Race(std::cell::RefCell::new(&mut other), &rival))?;
-    reject_save(&mut other, &rival, "matching")?;
+    let pending = duplicate::warning(&mut other, &rival, &clock())?;
     let id = Id::parse(document::text(&ack["id"])?)?;
     let current = state(&mut app, id)?;
     assert_eq!(current.schedule.expected.source, "First Job");
     app.pause_income(&Request::fresh(r.scope, current, &clock())?, &clock())?;
-    reject_save(&mut other, &rival, "matching")?;
+    let obsolete = pending.confirm(&rival);
+    refused(&mut other, "stale income review", |app| {
+        app.confirm_income_save(&obsolete, &clock())
+    })?;
+    let paused = duplicate::warning(&mut other, &rival, &clock())?;
+    assert_eq!(paused.matches[0].status, IncomeStatus::Paused);
+    assert_eq!(paused.matches[0].revision, "2");
     let mut update = edit(&mut app, id)?;
     update.command.form.automatic = true;
     let stale = edit(&mut app, id)?;
@@ -404,7 +410,9 @@ fn form_bounds() -> Result<()> {
     assert_eq!(state(&mut app, second)?.schedule.expected.source, "Job");
     let mut collision = edit(&mut app, id)?;
     collision.command.form.date = DUE.into();
-    reject_save(&mut app, &collision, "matching")?;
+    // A manual and automatic schedule may share a payday.
+    saved(&mut app, &collision)?;
+    assert_eq!(balance(&mut app)?, 12500);
     Ok(())
 }
 

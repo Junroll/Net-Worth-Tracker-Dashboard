@@ -1,6 +1,8 @@
 # Migration status
 
-**2 January 2027 · Phase 5A.4 · income schedule saves**
+**2 January 2027 · Phase 5A.4A · duplicate income review**
+
+Phase 5A.4A started at the reviewed [7501fe2](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/7501fe2ac406a448602108e575dd0409f37d83a2) on lumen-dev.
 
 Phase 5A.4 started at the reviewed [31c7138](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/31c713808e71843179b580e20973d394491061ff) on lumen-dev.
 
@@ -59,12 +61,14 @@ Phase 4C started at [b953963](https://github.com/Junroll/Net-Worth-Tracker-Dashb
 | 5A.1 fixed income | [One manual confirmation](TESTING.md#phase-5a1-fixed-income) posts a fixed deposit, consumes its original date and advances the same task in one reserved transaction. Reopen, contention, rollback and backdated repair are covered. | Reviewed baseline for 5A.2. |
 | 5A.2 variable confirmation and skip | [One installment](TESTING.md#phase-5a2-variable-confirmation-and-skip) uses the actual amount or consumes a date without a posting. Both paths share fixed-income slot protection and preserve prior receipts. | Reviewed baseline for 5A.3. |
 | 5A.3 income lifecycle | [Pause, resume and end](TESTING.md#phase-5a3-income-lifecycle) preserve attribution and consumed dates. Resume records missed dates as skipped and posts only automatic fixed income due today. | Reviewed baseline for 5A.4. |
-| 5A.4 income schedule saves | [Create, edit and reactivate](TESTING.md#phase-5a4-income-schedule-saves) share form validation. A save posts all eligible installments of that schedule atomically and retains historical links. | Independent review pending. Python remains the sole live writer. |
+| 5A.4 income schedule saves | [Create, edit and reactivate](TESTING.md#phase-5a4-income-schedule-saves) share form validation. A save posts all eligible installments of that schedule atomically and retains historical links. | Reviewed baseline for 5A.4A. |
+| 5A.4A duplicate income review | [Explicit confirmation](TESTING.md#phase-5a4a-duplicate-income-review) allows independent matching schedules. Warnings roll back and confirmed saves recheck the reviewed terms and payment dates. | Independent review pending. Python remains the sole live writer. |
 
 ## Next work
 
-1. Review Phase 5A.4 before extending Income. Remaining work includes deletion, history linking and unlinking, global source rename and merge across deposits and titles, automatic catch-up and repeating task completion. Bind provider corrections and replacements to the same reserved transaction as invalidation. No runtime activation. Preserve [historical planning](MIGRATIONS.md#read-only-planning-in-phase-3b1) and the original Python recovery environment. Require private reconciliation and separate approval for conversion, activation and retirement.
-2. Carry [writer blockers](REFERENCE.md#writer-blockers) and [open identity checks](IDENTITY_EVIDENCE.md#remaining-work) into the responsible milestones. Update [retirement evidence](RETIREMENT.md) at each cutover and repeat the [full audit](ROADMAP.md#repository-hygiene-and-retirement-audit) before 4.0.
+1. Review Phase 5A.4A before extending Income. Remaining work includes deletion, history linking and unlinking, global source rename and merge across deposits and titles, automatic catch-up and repeating task completion. Bind provider corrections and replacements to the same reserved transaction as invalidation. No runtime activation. Preserve [historical planning](MIGRATIONS.md#read-only-planning-in-phase-3b1) and the original Python recovery environment. Require private reconciliation and separate approval for conversion, activation and retirement.
+2. At integration, connect Tauri and the [Income form](../src/frontend/src/ui/IncomeSchedules.tsx) to the [review contract](TESTING.md#phase-5a4a-duplicate-income-review). Reuse the confirmation dialog with Cancel and Create anyway or Save anyway. Summarize immediate ledger effects and preserve the confirmed request across retries.
+3. Carry [writer blockers](REFERENCE.md#writer-blockers) and [open identity checks](IDENTITY_EVIDENCE.md#remaining-work) into the responsible milestones. Update [retirement evidence](RETIREMENT.md) at each cutover and repeat the [full audit](ROADMAP.md#repository-hygiene-and-retirement-audit) before 4.0.
 
 Keep Python/FastAPI, the packaged sidecar and pipe, browser/Docker transport and TypeScript replay until their replacements pass parity. Preserve the versioned startup boundary and supported archive readers through the transition. Numeric representation and [provider coverage and rights](ROADMAP.md#317--market-data-and-currencies) still need validation. The [delivery sequence](ROADMAP.md#delivery-sequence) through 4.0 desktop and 4.1 mobile is a plan, never release approval.
 
