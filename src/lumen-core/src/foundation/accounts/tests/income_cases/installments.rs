@@ -20,7 +20,7 @@ fn payment(app: &mut Local, id: Id<Task>, actual: &str) -> Result<Request<Confir
     Request::fresh(scope, cmd.confirm(Some(actual))?, &late())
 }
 
-fn refused(
+pub(super) fn refused(
     app: &mut Local,
     reason: &str,
     run: impl FnOnce(&mut Local) -> Result<Value>,

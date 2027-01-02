@@ -1,4 +1,4 @@
-"""Compare manual fixed and variable income and one skipped date offline."""
+"""Compare income postings, skips and schedule transitions offline."""
 
 import json
 import sys
@@ -12,7 +12,7 @@ from reference_env import BACKEND, command, isolated, prepare
 from reference_json import assert_json
 
 
-def legacy(variable):
+def legacy(variable, lifecycle=False):
     prepare()
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session
@@ -31,6 +31,9 @@ def legacy(variable):
 
         key = post("create", type="Checking", day="2026-01-01", name="Bank", amount=100)
         due = "2026-01-31"
+        if lifecycle:
+            # Create before the first due day to avoid automatic posting on save.
+            income_schedules.today = lambda: date(2026, 1, 30)
         post(
             "save_orbit",
             schedule=dict(
@@ -39,13 +42,51 @@ def legacy(variable):
                 source="Job",
                 type="Paycheck",
                 amount=25,
-                auto=False,
+                auto=lifecycle,
                 variable=variable,
                 repeat="Monthly",
             ),
         )
         [schedule] = client.get(url).raise_for_status().json()["orbits"]
         token = schedule["id"]
+        if lifecycle:
+            states = []
+
+            def snapshot():
+                engine.dispose()
+                storage.initialize(engine)
+                [row] = client.get(url).raise_for_status().json()["orbits"]
+                assert row["id"] == token and row["amount"] == 25
+                with Session(engine) as db:
+                    [holding] = dashboard.groups(db)[1][key]
+                    states.append(
+                        [
+                            row["date"],
+                            row.get("last"),
+                            row["paused"],
+                            row["auto"],
+                            row.get("endedOn"),
+                            minor(holding.value),
+                        ]
+                    )
+
+            post("pause_orbit", scheduleId=token, expected=due, paused=True)
+            snapshot()
+
+            class March(books.datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    return super().now(tz).replace(month=3, day=31)
+
+            books.datetime = March
+            income_schedules.today = books.today
+            post("pause_orbit", scheduleId=token, expected=due, paused=False)
+            snapshot()
+            post("end_orbit", scheduleId=token, expected="2026-04-30", day="2026-01-01")
+            snapshot()
+            engine.dispose()
+            print("CASH", json.dumps(states))
+            return
         income_schedules.today = lambda: date(2026, 4, 5)
         if variable:
 
@@ -137,8 +178,8 @@ def compare(case, test, expected):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] in (["child"], ["variable"]):
-        legacy(sys.argv[1] == "variable")
+    if sys.argv[1:] in (["child"], ["variable"], ["lifecycle"]):
+        legacy(sys.argv[1] == "variable", sys.argv[1] == "lifecycle")
     else:
         compare(
             "child",
@@ -154,4 +195,13 @@ if __name__ == "__main__":
                 ["15000", "2500", "2026-04-30", "2026-03-31"],
             ],
         )
-        print("Matched reopened fixed and variable deposits, skip, estimates and anchored dates.")
+        compare(
+            "lifecycle",
+            "lifecycle::resume_monthly",
+            [
+                ["2026-01-31", None, True, True, None, "10000"],
+                ["2026-04-30", "2026-03-31", False, True, None, "12500"],
+                ["2026-04-30", "2026-03-31", False, False, "2026-01-01", "12500"],
+            ],
+        )
+        print("Matched reopened income, skip, pause, automatic resume and retroactive end.")

@@ -1,6 +1,8 @@
 //! Manual confirmation of one installment or an explicit skip. No automatic catch-up.
 use super::*;
+mod lifecycle;
 use chrono::{Datelike, Days, Months, NaiveDate};
+pub use lifecycle::*;
 
 /// Frozen record-income/v1 payload. Amount is always the scheduled amount.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -19,7 +21,7 @@ pub struct RecordIncome {
 }
 
 /// Snapshot for skipping either mode. A variable estimate is never a payment.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct IncomeSchedule {
     pub expected: RecordIncome,
     pub variable: bool,
@@ -71,10 +73,19 @@ fn next(d: NaiveDate, repeat: &str, anchor: u32) -> Result<String> {
     }
     .context("income date overflow")?;
     ensure!(result.year() <= 9999, "income date overflow");
+    ensure!(result > d, "income date did not advance");
     Ok(result.to_string())
 }
 
 fn load(db: &Connection, book: &Book, task: Id<Task>) -> Result<(IncomeSchedule, String)> {
+    let state = load_state(db, book, task)?;
+    ensure!(state.status == IncomeStatus::Active, "inactive income");
+    let s = &state.schedule.expected;
+    let following = next(day(&s.due)?, &s.repeat, s.anchor)?;
+    Ok((state.schedule, following))
+}
+
+fn load_state(db: &Connection, book: &Book, task: Id<Task>) -> Result<IncomeState> {
     let mut stmt = db.prepare(
         "SELECT income_token,rev,due,title,amount,repeat,account_id,holding_id,details
         FROM task WHERE id=? AND kind='income' AND completed=0 AND other_id IS NULL",
@@ -86,19 +97,32 @@ fn load(db: &Connection, book: &Book, task: Id<Task>) -> Result<(IncomeSchedule,
         &details,
         "accountForm otherForm type paused auto variable anchor last endedOn",
     )?;
-    ensure!(
-        details["accountForm"] == "bound"
-            && details["paused"] == false
-            && details.get("endedOn").is_none(),
-        "inactive income"
-    );
+    ensure!(details["accountForm"] == "bound", "income binding");
+    let paused = details["paused"].as_bool().context("income paused")?;
+    let status = if let Some(end) = details.get("endedOn") {
+        let end = document::text(end)?;
+        day(end)?;
+        IncomeStatus::Ended(end.to_owned())
+    } else if paused {
+        IncomeStatus::Paused
+    } else {
+        IncomeStatus::Active
+    };
     let variable = details["variable"].as_bool().context("income variable")?;
     let automatic = details["auto"].as_bool().context("income auto")?;
     ensure!(!(variable && automatic), "automatic variable income");
     let due: String = row.get(2)?;
     let date = day(&due)?;
-    if let Some(last) = details.get("last") {
-        ensure!(day(document::text(last)?)? < date, "already processed");
+    let last = details
+        .get("last")
+        .map(document::text)
+        .transpose()?
+        .map(str::to_owned);
+    if let Some(last) = &last {
+        ensure!(
+            day(last)? < date || matches!(status, IncomeStatus::Ended(_)),
+            "already processed"
+        );
     }
     let source: String = row.get(3)?;
     ensure!(
@@ -111,7 +135,12 @@ fn load(db: &Connection, book: &Book, task: Id<Task>) -> Result<(IncomeSchedule,
         .find(|k| details["type"] == k.label())
         .context("income type")?;
     let account = book.detail(row.get(6)?)?;
-    let destination = Endpoint::existing(account)?;
+    // Historical schedules may still point at a now archived account.
+    let destination = if matches!(status, IncomeStatus::Ended(_)) {
+        Endpoint::from_member(account, account.cash_member()?)
+    } else {
+        Endpoint::existing(account)?
+    };
     ensure!(
         !account.portfolio && destination.holding == Some(row.get(7)?),
         "income destination"
@@ -121,9 +150,10 @@ fn load(db: &Connection, book: &Book, task: Id<Task>) -> Result<(IncomeSchedule,
     ensure!((1..=LIMIT).contains(&amount.0), "income amount");
     let anchor = u32::try_from(details["anchor"].as_u64().context("income anchor")?)?;
     let repeat: String = row.get(5)?;
-    let following = next(date, &repeat, anchor)?;
-    Ok((
-        IncomeSchedule {
+    Ok(IncomeState {
+        status,
+        last,
+        schedule: IncomeSchedule {
             variable,
             expected: RecordIncome {
                 task,
@@ -139,8 +169,7 @@ fn load(db: &Connection, book: &Book, task: Id<Task>) -> Result<(IncomeSchedule,
                 anchor,
             },
         },
-        following,
-    ))
+    })
 }
 
 impl Local {
@@ -224,6 +253,28 @@ enum Action<'a> {
     Skip { variable: bool },
 }
 
+fn unconsumed(db: &Connection, s: &RecordIncome) -> Result<()> {
+    ensure!(
+        !db.query_one(
+            "SELECT EXISTS(SELECT 1 FROM occurrence WHERE task_id=? AND due>=?)",
+            params![s.task, s.due],
+            |r| r.get::<_, bool>(0)
+        )?,
+        "consumed income"
+    );
+    Ok(())
+}
+fn skip_slot(db: &Connection, s: &RecordIncome) -> Result<()> {
+    ensure!(
+        db.execute(
+            "INSERT INTO occurrence(task_id,due,outcome) VALUES(?,?,'skipped')",
+            params![s.task, s.due],
+        )? == 1,
+        "income skip"
+    );
+    Ok(())
+}
+
 fn apply(w: &mut Write, expected: &RecordIncome, action: Action<'_>) -> Result<Value> {
     day(&w.today)?;
     let book = read::load(w.db, &w.today)?;
@@ -239,25 +290,12 @@ fn apply(w: &mut Write, expected: &RecordIncome, action: Action<'_>) -> Result<V
         variable == schedule.variable,
         "fixed/variable income mismatch"
     );
-    ensure!(
-        !w.db.query_one(
-            "SELECT EXISTS(SELECT 1 FROM occurrence WHERE task_id=? AND due>=?)",
-            params![s.task, s.due],
-            |r| r.get::<_, bool>(0)
-        )?,
-        "consumed income"
-    );
+    unconsumed(w.db, &s)?;
     let rev = advance(s.revision.parse()?)?;
     let receipt = match action {
         Action::Skip { .. } => {
             // The active schedule menu also permits skipping a future date.
-            ensure!(
-                w.db.execute(
-                    "INSERT INTO occurrence(task_id,due,outcome) VALUES(?,?,'skipped')",
-                    params![s.task, s.due],
-                )? == 1,
-                "income skip"
-            );
+            skip_slot(w.db, &s)?;
             json!({"code":"updated","kind":"task","id":s.task,"rev":rev.to_string()})
         }
         Action::Fixed => post(w, &book, &s, None)?,
