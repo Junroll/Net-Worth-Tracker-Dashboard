@@ -438,3 +438,16 @@ The [offline comparison](../src/backend/tests/cache_reference.py) checks 12 days
 Run `cargo test --locked --lib integrated_` in src/lumen-core. Repeat the [4D.4 checks](#phase-4d4-completed-day-cache) sequentially with disposable profiles. Let recovery tests finish before running comparisons that build the same executable.
 
 The [integration cases](../src/lumen-core/src/foundation/accounts/tests/trade_cases/valuation_cases/history_cases/cache_cases.rs) check a funded sale and reversal at two marks. At the USD 15 close, net worth changes from 162.50 to 162.25. At the USD 18 live mark it changes from 164 to 164.50. Replaying the sale request after reversal must leave the reversal intact. Separately, newly eligible January 3 FX takes precedence over a January 6 withdrawal. Removing FX leaves complete rows pending across restart until corrected evidence repairs them.
+
+## Phase 5A.1 fixed income
+
+Run the [locked suite](#phase-3a-reader) and these checks sequentially with disposable profiles.
+
+```sh
+(cd src/lumen-core && cargo test --locked --lib income_cases)
+(cd src/backend && uv run --locked --python 3.12 python -W error tests/income_reference.py)
+```
+
+[Local::fixed_income and record_income](../src/lumen-core/src/foundation/accounts/cash/income.rs) bind one manual request to a schedule, revision, token, due date and versioned cash destination. Either auto setting permits manual confirmation. A posted slot owns the original task and date permanently, even after attribution changes or reversal. It has no successor. The command receipt recovers the accepted posting ID. A fresh installment needs a fresh read and intent.
+
+An earlier linked deposit consumes no date by itself. Hold a same-day link to this token anywhere, or an unpaired same-day deposit without a slot matching destination, normalized source, income type and amount. Do not infer ownership or relink it. The [Rust cases](../src/lumen-core/src/foundation/accounts/tests/income_cases.rs) retain an unrelated same-amount Gift, interleave two SQLite writers, abort at receipt insertion and verify one history repair. The [offline comparison](../src/backend/tests/income_reference.py) checks a USD 25 Paycheck on January 31, a reopened USD 125 balance and February 28 then March 31. Duplicate and retry safeguards are Rust-specific.

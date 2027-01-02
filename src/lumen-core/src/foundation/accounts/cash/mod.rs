@@ -1,6 +1,8 @@
 //! Cash facts and commands. Monetary inputs and split values are hundredths
 //! of the resolved holding's currency. No exchange rate is consulted.
 use super::*;
+mod income;
+pub use income::*;
 mod replay;
 pub use replay::*;
 
@@ -14,7 +16,7 @@ pub(super) const LIMIT: i64 = 100_000_000_000_000;
 
 /// None explicitly expects a portfolio with no cash child. An existing
 /// holding must be named even if the account has just one child.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Endpoint {
     pub version: Version,
     pub holding: Option<Id<Holding>>,
@@ -127,7 +129,9 @@ impl Local {
                 let book = read::load(w.db, &w.today)?;
                 let mut affected = HashSet::new();
                 let result = match cmd {
-                    CashCommand::Post(tx) => tx.apply(w, &book, &mut affected)?,
+                    CashCommand::Post(tx) => {
+                        posting_receipt(tx.apply(w, &book, &mut affected, false)?)
+                    }
                     CashCommand::Bucket(endpoint, action) => {
                         affected.insert(endpoint.version.account);
                         buckets::change(w, &book, endpoint, action)?
@@ -222,13 +226,18 @@ pub(super) fn prepare_holding(
     }
 }
 
+fn posting_receipt(id: Id<Posting>) -> Value {
+    json!({"code":"created","kind":"posting","id":id,"rev":"1"})
+}
+
 impl Transaction {
     fn apply(
         &self,
         w: &mut Write,
         book: &Book,
         affected: &mut HashSet<Id<Account>>,
-    ) -> Result<Value> {
+        scheduled: bool,
+    ) -> Result<Id<Posting>> {
         let at = self.day.as_str();
         day(at).context("invalid transaction day")?;
         ensure!(at <= w.today.as_str(), "future date");
@@ -244,7 +253,11 @@ impl Transaction {
             matches!(self.movement, Movement::Deposit(..) | Movement::Withdraw),
         )?;
         affected.insert(a.id);
-        let mut info = json!({"note":self.note});
+        let mut info = if scheduled {
+            json!({})
+        } else {
+            json!({"note":self.note})
+        };
         let mut target = None;
         let signed = match &self.movement {
             Movement::Deposit(kind, source) => {
@@ -252,7 +265,13 @@ impl Transaction {
                     self.parts.is_empty() || kind.splittable(),
                     "invalid allocation"
                 );
-                kind.annotate(&mut info, source.as_deref(), &classification::sources(book))?;
+                // Schedules already own their source spelling.
+                let names = if scheduled {
+                    Default::default()
+                } else {
+                    classification::sources(book)
+                };
+                kind.annotate(&mut info, source.as_deref(), &names)?;
                 n
             }
             Movement::Withdraw => -n,
@@ -288,7 +307,7 @@ impl Transaction {
         };
         allocate(a, at, signed, &self.parts, &mut info)?;
         invalidation::changed(w.db, None, Some(at))?;
-        let src = prepare(w, a, h, at, true)?;
+        let src = prepare(w, a, h, at, !scheduled)?;
         let pair = if target.is_some() {
             Some(w.allocate::<Pair>()?)
         } else {
@@ -301,6 +320,6 @@ impl Transaction {
         if let Some((dest, n, info)) = dest {
             posting::cash(w, dest, at, n, pair, info.as_ref())?;
         }
-        Ok(json!({"code":"created","kind":"posting","id":id,"rev":"1"}))
+        Ok(id)
     }
 }

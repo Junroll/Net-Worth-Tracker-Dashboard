@@ -1,7 +1,7 @@
 use super::*;
 use std::collections::HashMap;
 
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Inflow {
     Deposit,
     Paycheck,
@@ -14,7 +14,7 @@ pub enum Inflow {
     Dividend,
 }
 impl Inflow {
-    fn label(self) -> &'static str {
+    pub(super) fn label(self) -> &'static str {
         match self {
             Self::Deposit => "Deposit",
             Self::Paycheck => "Paycheck",

@@ -1,6 +1,8 @@
 # Migration status
 
-**1 January 2027 · Phase 4E · financial engine integration**
+**1 January 2027 · Phase 5A.1 · one fixed income occurrence**
+
+Phase 5A.1 started at the reviewed [4ab9de9](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/4ab9de94faca476cdf6192c73ebc6532869ee438) on lumen-dev.
 
 Phase 4E started at the reviewed [79e7ff2](https://github.com/Junroll/Net-Worth-Tracker-Dashboard/commit/79e7ff2edcb17fc428c380f4209aab6b1cfb929f) on lumen-dev.
 
@@ -47,11 +49,12 @@ Phase 4C started at [b953963](https://github.com/Junroll/Net-Worth-Tracker-Dashb
 | 4D.3 daily history | [Read-only ranges and charts](TESTING.md#phase-4d3-daily-history) matched Python on 16 completed days, a first gap and a six-day slice. A 15-year synthetic replay produced 5,479 days and 16,437 account rows with one bar and one FX range query. | Reviewed at 385f25c. No cache publication. |
 | 4D.3B investment charts | [Offline 1D and 1W reads](TESTING.md#phase-4d3a-investment-charts) matched 16 Python windows. Rust tests verify [weekly target isolation](TESTING.md#phase-4d3b-weekly-target-isolation), dated carry and missing live evidence. | Reviewed at 74d0df7. No runtime integration. |
 | 4D.4 completed-day cache | [Offline checks](TESTING.md#phase-4d4-completed-day-cache) cover atomic suffix repair, evidence gaps, stale jobs, rollback and calendar reconciliation. Python and Rust matched 12 persisted days and one discrepancy. The Rust 15-year fixture stores 5,479 days and 16,437 native rows. | Reviewed at 79e7ff2. Python is the sole live writer. |
-| 4E financial integration | [Synthetic ledger checks](TESTING.md#phase-4e-financial-integration) connect funded trades, transfers, basis, live and completed values, retries and persisted repairs. Late and missing FX cases pass across reopen. | Independent review pending. Keep Python as sole live writer. Global source rename and merge belong with Income schedules. |
+| 4E financial integration | [Synthetic ledger checks](TESTING.md#phase-4e-financial-integration) connect funded trades, transfers, basis, live and completed values, retries and persisted repairs. Late and missing FX cases pass across reopen. | Reviewed baseline for 5A.1. |
+| 5A.1 fixed income | [One manual confirmation](TESTING.md#phase-5a1-fixed-income) posts a fixed deposit, consumes its original date and advances the same task in one reserved transaction. Reopen, contention, rollback and backdated repair are covered. | Independent review pending. Python remains the sole live writer. |
 
 ## Next work
 
-1. Review Phase 4E before starting Tasks and Income. First pin occurrence identity and retry behavior across restart. Bind provider corrections and replacements to the same reserved transaction as invalidation. Schedule execution remains outside the Rust writer. Preserve [historical planning](MIGRATIONS.md#read-only-planning-in-phase-3b1) and the original Python recovery environment. Require private reconciliation and separate approval for conversion, activation and retirement.
+1. Review Phase 5A.1 before extending Income. Remaining work includes schedule creation and editing, variable confirmation, skip, pause, end, reactivation, history linking and unlinking, global source rename and merge across deposits and titles, automatic catch-up and repeating task completion. Bind provider corrections and replacements to the same reserved transaction as invalidation. No runtime activation. Preserve [historical planning](MIGRATIONS.md#read-only-planning-in-phase-3b1) and the original Python recovery environment. Require private reconciliation and separate approval for conversion, activation and retirement.
 2. Carry [writer blockers](REFERENCE.md#writer-blockers) and [open identity checks](IDENTITY_EVIDENCE.md#remaining-work) into the responsible milestones. Update [retirement evidence](RETIREMENT.md) at each cutover and repeat the [full audit](ROADMAP.md#repository-hygiene-and-retirement-audit) before 4.0.
 
 Keep Python/FastAPI, the packaged sidecar and pipe, browser/Docker transport and TypeScript replay until their replacements pass parity. Preserve the versioned startup boundary and supported archive readers through the transition. Numeric representation and [provider coverage and rights](ROADMAP.md#317--market-data-and-currencies) still need validation. The [delivery sequence](ROADMAP.md#delivery-sequence) through 4.0 desktop and 4.1 mobile is a plan, never release approval.
