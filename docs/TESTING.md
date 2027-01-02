@@ -432,3 +432,9 @@ Repeat the [weekly and daily checks](#phase-4d3b-weekly-target-isolation) and [l
 [Invalidation](../src/lumen-core/src/foundation/invalidation.rs) takes the earliest old or new movement, opening, closure, FX or bar date. Inclusion starts at opening. A provider or basis change without a bound requests full replay. Removal and currency changes trim incompatible whole days. Classification, confirmation, display metadata, bucket allocation, payment links and retries preserve history. Unpublished fixture rows have no coverage guarantee.
 
 The [offline comparison](../src/backend/tests/cache_reference.py) checks 12 days, backdating and scheduled repair against Python. [Rust fixtures](../src/lumen-core/src/foundation/accounts/tests/trade_cases/valuation_cases/history_cases/cache_cases.rs) separately test ties, gaps, concurrency, rollback and drift. Expect two missing, one extra and two changed rows. A four-day repair touches 33 rows including metadata. A warm read writes none. Timings include strict validation.
+
+## Phase 4E financial integration
+
+Run `cargo test --locked --lib integrated_` in src/lumen-core. Repeat the [4D.4 checks](#phase-4d4-completed-day-cache) sequentially with disposable profiles. Let recovery tests finish before running comparisons that build the same executable.
+
+The [integration cases](../src/lumen-core/src/foundation/accounts/tests/trade_cases/valuation_cases/history_cases/cache_cases.rs) check a funded sale and reversal at two marks. At the USD 15 close, net worth changes from 162.50 to 162.25. At the USD 18 live mark it changes from 164 to 164.50. Replaying the sale request after reversal must leave the reversal intact. Separately, newly eligible January 3 FX takes precedence over a January 6 withdrawal. Removing FX leaves complete rows pending across restart until corrected evidence repairs them.

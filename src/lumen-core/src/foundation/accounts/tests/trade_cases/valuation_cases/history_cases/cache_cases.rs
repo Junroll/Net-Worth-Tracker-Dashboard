@@ -761,3 +761,166 @@ fn zero_unit_conversion_removes_obsolete_opening() -> Result<()> {
     verify(&mut open_file(&dir, false)?, &at, "2026-01-05")?;
     Ok(())
 }
+
+#[test]
+fn integrated_funded_reversal_and_restart() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let fund = portfolio(&mut app, "Fund", 10000)?;
+    let cash = bank(&mut app, "Cash", "USD", 3000)?;
+    let cad = bank(&mut app, "Bank", "CAD", 6500)?;
+    let mut loan = new(Kind::Loan, "Debt");
+    loan.amount = Minor(2000);
+    send(&mut app, Command::Create(loan))?;
+    order(&mut app, fund, 2, (Buy, "0.5", "10", 500), true)?;
+    order(&mut app, fund, 3, (Buy, "0.25", "16", 400), true)?;
+    let to = endpoint(&mut app, cash)?;
+    post_at(
+        &mut app,
+        fund,
+        1000,
+        Movement::Transfer {
+            to,
+            received: None,
+            parts: vec![],
+        },
+        "2026-01-04",
+    )?;
+    let mut sale = trade(&mut app, fund, Sell, "0.25", "16", 400)?;
+    sale.funding = Funding::Internal(endpoint(&mut app, fund)?.holding);
+    let request = intent(&app, sale)?;
+    let reply = app.execute_trade(&request, &clock())?;
+    let id = Id::parse(document::text(&reply["id"])?)?;
+    correct(
+        &mut app,
+        "INSERT INTO fx(currency,day,rate,source) VALUES
+        ('CAD','2026-01-01','1.3','manual'),('CAD','2026-01-08','1.3','manual');
+        INSERT INTO bar(instrument_id,provider,basis,span,slot,day,start_at,end_at,source_at,feed,origin,status,close)
+        SELECT id,provider,basis,'1d',ts,d,ts,ts+86400000000,ts,'unknown','legacy','legacy',price FROM instrument CROSS JOIN
+        (SELECT '2026-01-02' d,unixepoch('2026-01-02')*1000000 ts,'15' price
+         UNION ALL SELECT '2026-01-08',unixepoch('2026-01-08')*1000000,'18')",
+        None,
+        Some("2026-01-01"),
+    )?;
+    let at = noon("2026-01-08");
+    build(&mut app, &at)?;
+    let bad = trade(&mut app, fund, Sell, "1", "16", 1600)?;
+    let before = image(&app)?;
+    reject_trade(&mut app, bad, "insufficient units")?;
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    assert_eq!(app.execute_trade(&request, &clock())?, reply);
+    assert_eq!(image(&app)?, before);
+
+    // $9 for 0.75 shares. The sale releases $3 basis and returns $4.
+    let check = |app: &mut Local, sold: bool| -> Result<Rows> {
+        let (fund_cash, invested, net, live, book) = if sold {
+            (8500, 750, 16250, "164", ["0.5", "6", "1"])
+        } else {
+            (8100, 1125, 16225, "164.5", ["0.75", "9", "0"])
+        };
+        let rows = verify(app, &at, "2026-01-01")?.rows;
+        let d = day("2026-01-07")?;
+        for (date, from, dest) in [
+            ("2026-01-03", 9100, 3000),
+            ("2026-01-04", 8100, 4000),
+            ("2026-01-07", fund_cash, 4000),
+        ] {
+            assert_eq!(rows.accounts[&(day(date)?, fund.0)].cash, from);
+            assert_eq!(rows.accounts[&(day(date)?, cash.0)].balance, dest);
+        }
+        assert_eq!(rows.accounts[&(d, cad.0)].balance, 6500);
+        let w = &rows.worth[&d];
+        assert_eq!(
+            [w.cash, w.liabilities, w.invested, w.net],
+            [fund_cash + 9000, 2000, invested, net]
+        );
+        let history = check_history(app, "2026-01-01", "2026-01-07")?;
+        assert_eq!(
+            Minor::major(&text(history.complete().unwrap()[6].usd.net_worth))?.hundredths(),
+            net
+        );
+        let now = app.valuation(&noon("2026-01-09"), Current)?;
+        let p = &now.positions[0];
+        assert_eq!(text(p.current_price.unwrap()), "18");
+        assert_eq!(
+            [p.book.units, p.report.cost_basis, p.report.realized_pnl].map(text),
+            book
+        );
+        assert_eq!(text(now.usd.unwrap().net_worth), live);
+        Ok(rows)
+    };
+    check(&mut app, true)?;
+    erase(&mut app, id)?;
+    assert_eq!(
+        app.cached_history(&at)?.pending_from,
+        Some(day("2026-01-05")?)
+    );
+    build(&mut app, &at)?;
+    let repaired = check(&mut app, false)?;
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    assert_eq!(app.execute_trade(&request, &clock())?, reply);
+    assert_eq!(check(&mut app, false)?, repaired);
+    assert!(
+        matches!(app.refresh_history(&at,Force)?,Published{reconciliation:Some(d),..} if d.total()==0)
+    );
+    assert_eq!(app.cached_history(&at)?.rows, repaired);
+    Ok(())
+}
+
+#[test]
+fn integrated_fx_eligibility_and_gap() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut app = open_file(&dir, false)?;
+    let usd = bank(&mut app, "Cash", "USD", 3000)?;
+    bank(&mut app, "Bank", "CAD", 6500)?;
+    let first = "2026-01-01";
+    correct(
+        &mut app,
+        "INSERT INTO fx(currency,day,rate,source,observed_at) VALUES
+        ('CAD','2026-01-01','1.3','manual',NULL),
+        ('CAD','2026-01-03','2','manual',unixepoch('2026-01-08 18:00')*1000000)",
+        None,
+        Some(first),
+    )?;
+    let early = noon("2026-01-08");
+    build(&mut app, &early)?;
+    let third = day("2026-01-03")?;
+    assert_eq!(app.cached_history(&early)?.rows.worth[&third].net, 8000);
+    post_at(&mut app, usd, 100, Movement::Withdraw, "2026-01-06")?;
+    let at = FixedClock("2026-01-08T19:00:00Z".parse()?);
+    assert_eq!(app.cached_history(&at)?.pending_from, Some(third));
+    assert!(
+        matches!(app.refresh_history(&at,Due)?,Published{cutoff:Some(d),days:5,..} if d==third)
+    );
+    let good = verify(&mut app, &at, first)?.rows;
+    assert_eq!(good.worth[&third].net, 6250);
+    assert_eq!(good.worth[&day("2026-01-06")?].net, 6150);
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    assert_eq!(verify(&mut app, &at, first)?.rows, good);
+    assert!(
+        matches!(app.refresh_history(&at,Force)?,Published{reconciliation:Some(d),..} if d.total()==0)
+    );
+    correct(&mut app, "DELETE FROM fx", Some(first), None)?;
+    assert_eq!(app.refresh_history(&at, Force)?, Missing(day(first)?));
+    drop(app);
+    let mut app = open_file(&dir, false)?;
+    let stale = app.cached_history(&at)?;
+    assert_eq!(stale.freshness, Freshness::Pending);
+    assert_eq!(stale.rows, good);
+    correct(
+        &mut app,
+        "INSERT INTO fx(currency,day,rate,source) VALUES ('CAD','2026-01-01','1.25','manual')",
+        None,
+        Some(first),
+    )?;
+    build(&mut app, &at)?;
+    let fixed = verify(&mut app, &at, first)?;
+    assert_eq!(fixed.state.missing_from, None);
+    for (d, w) in fixed.rows.worth {
+        assert_eq!(w.net, if d.day() < 6 { 8200 } else { 8100 });
+    }
+    Ok(())
+}
