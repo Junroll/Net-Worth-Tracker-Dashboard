@@ -1,7 +1,8 @@
-//! Manual confirmation of one fixed installment. No automatic catch-up.
+//! Manual confirmation of one installment or an explicit skip. No automatic catch-up.
 use super::*;
 use chrono::{Datelike, Days, Months, NaiveDate};
 
+/// Frozen record-income/v1 payload. Amount is always the scheduled amount.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RecordIncome {
     pub task: Id<Task>,
@@ -15,6 +16,37 @@ pub struct RecordIncome {
     pub automatic: bool,
     pub repeat: String,
     pub anchor: u32,
+}
+
+/// Snapshot for skipping either mode. A variable estimate is never a payment.
+#[derive(Clone, Debug, Serialize)]
+pub struct IncomeSchedule {
+    pub expected: RecordIncome,
+    pub variable: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ConfirmVariable {
+    pub expected: RecordIncome,
+    pub actual: Minor,
+}
+
+impl IncomeSchedule {
+    /// Parse major units exactly at the manual entry boundary.
+    pub fn confirm(self, actual: Option<&str>) -> Result<ConfirmVariable> {
+        ensure!(self.variable, "expected variable income");
+        let actual = Minor::major(actual.context("missing actual")?)?;
+        check_actual(&actual)?;
+        Ok(ConfirmVariable {
+            expected: self.expected,
+            actual,
+        })
+    }
+}
+
+fn check_actual(actual: &Minor) -> Result<()> {
+    ensure!((1..=LIMIT).contains(&actual.0), "invalid actual");
+    Ok(())
 }
 
 fn next(d: NaiveDate, repeat: &str, anchor: u32) -> Result<String> {
@@ -42,7 +74,7 @@ fn next(d: NaiveDate, repeat: &str, anchor: u32) -> Result<String> {
     Ok(result.to_string())
 }
 
-fn load(db: &Connection, book: &Book, task: Id<Task>) -> Result<(RecordIncome, String)> {
+fn load(db: &Connection, book: &Book, task: Id<Task>) -> Result<(IncomeSchedule, String)> {
     let mut stmt = db.prepare(
         "SELECT income_token,rev,due,title,amount,repeat,account_id,holding_id,details
         FROM task WHERE id=? AND kind='income' AND completed=0 AND other_id IS NULL",
@@ -57,10 +89,12 @@ fn load(db: &Connection, book: &Book, task: Id<Task>) -> Result<(RecordIncome, S
     ensure!(
         details["accountForm"] == "bound"
             && details["paused"] == false
-            && details["variable"] == false
             && details.get("endedOn").is_none(),
-        "inactive or variable income"
+        "inactive income"
     );
+    let variable = details["variable"].as_bool().context("income variable")?;
+    let automatic = details["auto"].as_bool().context("income auto")?;
+    ensure!(!(variable && automatic), "automatic variable income");
     let due: String = row.get(2)?;
     let date = day(&due)?;
     if let Some(last) = details.get("last") {
@@ -89,18 +123,21 @@ fn load(db: &Connection, book: &Book, task: Id<Task>) -> Result<(RecordIncome, S
     let repeat: String = row.get(5)?;
     let following = next(date, &repeat, anchor)?;
     Ok((
-        RecordIncome {
-            task,
-            token: row.get(0)?,
-            revision: row.get::<_, i64>(1)?.to_string(),
-            due,
-            destination,
-            amount,
-            source,
-            kind,
-            automatic: details["auto"].as_bool().context("income auto")?,
-            repeat,
-            anchor,
+        IncomeSchedule {
+            variable,
+            expected: RecordIncome {
+                task,
+                token: row.get(0)?,
+                revision: row.get::<_, i64>(1)?.to_string(),
+                due,
+                destination,
+                amount,
+                source,
+                kind,
+                automatic,
+                repeat,
+                anchor,
+            },
         },
         following,
     ))
@@ -112,6 +149,16 @@ impl Local {
         task: Id<Task>,
         clock: &impl Clock,
     ) -> Result<(Scope, RecordIncome)> {
+        let (scope, schedule) = self.income_schedule(task, clock)?;
+        ensure!(!schedule.variable, "expected fixed income");
+        Ok((scope, schedule.expected))
+    }
+
+    pub fn income_schedule(
+        &mut self,
+        task: Id<Task>,
+        clock: &impl Clock,
+    ) -> Result<(Scope, IncomeSchedule)> {
         self.read_book(clock, validate::Rates::Strict, |db, book, _, _| {
             Ok((book.scope, load(db, &book, task)?.0))
         })
@@ -128,85 +175,169 @@ impl Local {
             clock,
             "record-income/v1",
             request,
-            |w, expected| {
-                day(&w.today)?;
-                let book = read::load(w.db, &w.today)?;
-                let (s, following) = load(w.db, &book, expected.task)?;
-                ensure!(&s == expected, "income schedule or destination changed");
-                ensure!(s.due <= w.today, "future income");
-                let (account, _) = s.destination.resolve(&book, &s.due, false)?;
-                ensure!(
-                    opened(account, account.funding()?)?.is_some(),
-                    "unknown income opening"
-                );
-                ensure!(
-                    !w.db.query_one(
-                        "SELECT EXISTS(SELECT 1 FROM occurrence WHERE task_id=? AND due>=?)",
-                        params![s.task, s.due],
-                        |r| r.get::<_, bool>(0)
-                    )?,
-                    "consumed income"
-                );
-                // A prior link is not a slot. Hold same-day evidence for review.
-                ensure!(
-                    !w.db.query_one(
-                        "SELECT EXISTS(SELECT 1 FROM posting WHERE income_token=? AND day=?)",
-                        params![s.token, s.due],
-                        |r| r.get::<_, bool>(0)
-                    )?,
-                    "same-day income link"
-                );
-                for p in &account.funding()?.postings {
-                    let Some(v) = &p.annotation else { continue };
-                    if p.day == s.due
-                        && p.side == "DEPOSIT"
-                        && p.cash.as_ref() == Some(&s.amount)
-                        && p.pair.is_none()
-                        && v["type"] == s.kind.label()
-                        && folded(&normalize(v["source"].as_str().unwrap_or("")))
-                            == folded(&s.source)
-                        && !w.db.query_one(
-                            "SELECT EXISTS(SELECT 1 FROM occurrence WHERE posting_id=?)",
-                            [p.id],
-                            |r| r.get::<_, bool>(0),
-                        )?
-                    {
-                        anyhow::bail!("ambiguous same-day income");
-                    }
-                }
-                let tx = Transaction {
-                    from: s.destination,
-                    day: s.due.clone(),
-                    movement: Movement::Deposit(s.kind, Some(s.source.clone())),
-                    amount: s.amount.clone(),
-                    note: String::new(),
-                    parts: vec![],
-                };
-                let id = tx.apply(w, &book, &mut HashSet::new(), true)?;
-                ensure!(
-                    w.db.execute(
-                        "UPDATE posting SET income_token=? WHERE id=? AND income_token IS NULL",
-                        params![s.token, id]
-                    )? == 1,
-                    "income attribution"
-                );
-                // Verify creation-time facts here. Later edits and tombstones may
-                // legitimately remove the annotation or even the entire leg.
-                ensure!(w.db.execute("INSERT INTO occurrence(task_id,due,outcome,posting_id)
-                SELECT t.id,t.due,'posted',p.id FROM task t JOIN posting p ON p.holding_id=t.holding_id
-                JOIN holding h ON h.id=p.holding_id AND h.account_id=t.account_id
-                WHERE t.id=? AND p.id=? AND p.day=t.due AND p.cash=t.amount AND p.side='DEPOSIT'
-                AND p.pair_id IS NULL AND p.income_token=t.income_token AND h.currency=?
-                AND json_extract(p.annotation,'$.source')=t.title
-                AND json_extract(p.annotation,'$.type')=json_extract(t.details,'$.type')",
-                params![s.task,id,tx.from.currency])?==1,"income posting mismatch");
-                ensure!(w.db.execute("UPDATE task SET rev=?,details=json_set(details,'$.last',due),due=? WHERE id=? AND due=?",
-                params![advance(s.revision.parse()?)?,following,s.task,s.due])?==1,"income advance");
-                read::load(w.db, &w.today)?
-                    .detail(account.id)?
-                    .cash(&w.today)?;
-                Ok(posting_receipt(id))
+            |w, expected| apply(w, expected, Action::Fixed),
+        )
+    }
+
+    pub fn confirm_variable(
+        &mut self,
+        request: &Request<ConfirmVariable>,
+        clock: &impl Clock,
+    ) -> Result<Value> {
+        writer::run(
+            &mut self.db,
+            &History::shipped()?,
+            clock,
+            "confirm-variable-income/v1",
+            request,
+            |w, cmd| apply(w, &cmd.expected, Action::Variable(&cmd.actual)),
+        )
+    }
+
+    pub fn skip_income(
+        &mut self,
+        request: &Request<IncomeSchedule>,
+        clock: &impl Clock,
+    ) -> Result<Value> {
+        writer::run(
+            &mut self.db,
+            &History::shipped()?,
+            clock,
+            "skip-income/v1",
+            request,
+            |w, cmd| {
+                apply(
+                    w,
+                    &cmd.expected,
+                    Action::Skip {
+                        variable: cmd.variable,
+                    },
+                )
             },
         )
     }
+}
+
+enum Action<'a> {
+    Fixed,
+    Variable(&'a Minor),
+    Skip { variable: bool },
+}
+
+fn apply(w: &mut Write, expected: &RecordIncome, action: Action<'_>) -> Result<Value> {
+    day(&w.today)?;
+    let book = read::load(w.db, &w.today)?;
+    let (schedule, following) = load(w.db, &book, expected.task)?;
+    let s = schedule.expected;
+    ensure!(&s == expected, "income schedule or destination changed");
+    let variable = match action {
+        Action::Fixed => false,
+        Action::Variable(_) => true,
+        Action::Skip { variable } => variable,
+    };
+    ensure!(
+        variable == schedule.variable,
+        "fixed/variable income mismatch"
+    );
+    ensure!(
+        !w.db.query_one(
+            "SELECT EXISTS(SELECT 1 FROM occurrence WHERE task_id=? AND due>=?)",
+            params![s.task, s.due],
+            |r| r.get::<_, bool>(0)
+        )?,
+        "consumed income"
+    );
+    let rev = advance(s.revision.parse()?)?;
+    let receipt = match action {
+        Action::Skip { .. } => {
+            // The active schedule menu also permits skipping a future date.
+            ensure!(
+                w.db.execute(
+                    "INSERT INTO occurrence(task_id,due,outcome) VALUES(?,?,'skipped')",
+                    params![s.task, s.due],
+                )? == 1,
+                "income skip"
+            );
+            json!({"code":"updated","kind":"task","id":s.task,"rev":rev.to_string()})
+        }
+        Action::Fixed => post(w, &book, &s, None)?,
+        Action::Variable(actual) => post(w, &book, &s, Some(actual))?,
+    };
+    let skipped = matches!(action, Action::Skip { .. });
+    ensure!(w.db.execute(
+        "UPDATE task SET rev=?,details=CASE WHEN ? THEN details ELSE json_set(details,'$.last',due) END,
+         due=? WHERE id=? AND due=?",
+        params![rev,skipped,following,s.task,s.due])?==1,"income advance");
+    Ok(receipt)
+}
+
+fn post(w: &mut Write, book: &Book, s: &RecordIncome, actual: Option<&Minor>) -> Result<Value> {
+    ensure!(s.due <= w.today, "future income");
+    if let Some(n) = actual {
+        check_actual(n)?;
+    }
+    let amount = actual.unwrap_or(&s.amount);
+    let (account, _) = s.destination.resolve(book, &s.due, false)?;
+    ensure!(
+        opened(account, account.funding()?)?.is_some(),
+        "unknown income opening"
+    );
+    // A prior link is not a slot. Hold same-day evidence for review.
+    ensure!(
+        !w.db.query_one(
+            "SELECT EXISTS(SELECT 1 FROM posting WHERE income_token=? AND day=?)",
+            params![s.token, s.due],
+            |r| r.get::<_, bool>(0)
+        )?,
+        "same-day income link"
+    );
+    for p in &account.funding()?.postings {
+        let Some(v) = &p.annotation else { continue };
+        if p.day == s.due
+            && p.side == "DEPOSIT"
+            && p.cash.as_ref() == Some(amount)
+            && p.pair.is_none()
+            && v["type"] == s.kind.label()
+            && folded(&normalize(v["source"].as_str().unwrap_or(""))) == folded(&s.source)
+            && !w.db.query_one(
+                "SELECT EXISTS(SELECT 1 FROM occurrence WHERE posting_id=?)",
+                [p.id],
+                |r| r.get::<_, bool>(0),
+            )?
+        {
+            anyhow::bail!("ambiguous same-day income");
+        }
+    }
+    let tx = Transaction {
+        from: s.destination.clone(),
+        day: s.due.clone(),
+        movement: Movement::Deposit(s.kind, Some(s.source.clone())),
+        amount: amount.clone(),
+        note: String::new(),
+        parts: vec![],
+    };
+    let id = tx.apply(w, book, &mut HashSet::new(), true)?;
+    ensure!(
+        w.db.execute(
+            "UPDATE posting SET income_token=? WHERE id=? AND income_token IS NULL",
+            params![s.token, id]
+        )? == 1,
+        "income attribution"
+    );
+    // Verify creation-time facts here. Later edits and tombstones may
+    // legitimately remove the annotation or even the entire leg.
+    ensure!(w.db.execute("INSERT INTO occurrence(task_id,due,outcome,posting_id)
+                SELECT t.id,t.due,'posted',p.id FROM task t JOIN posting p ON p.holding_id=t.holding_id
+                JOIN holding h ON h.id=p.holding_id AND h.account_id=t.account_id
+                WHERE t.id=? AND p.id=? AND p.day=t.due AND p.side='DEPOSIT'
+                AND p.cash=CASE json_extract(t.details,'$.variable') WHEN 0 THEN t.amount WHEN 1 THEN ? END
+                AND p.pair_id IS NULL AND p.income_token=t.income_token AND h.currency=?
+                AND json_extract(p.annotation,'$.source')=t.title
+                AND json_extract(p.annotation,'$.type')=json_extract(t.details,'$.type')",
+                params![s.task,id,actual.map(Minor::hundredths),tx.from.currency])?==1,"income posting mismatch");
+
+    read::load(w.db, &w.today)?
+        .detail(account.id)?
+        .cash(&w.today)?;
+    Ok(posting_receipt(id))
 }

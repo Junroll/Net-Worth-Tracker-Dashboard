@@ -304,3 +304,5 @@ fn income_cadences_and_overflow() -> Result<()> {
     assert_eq!(image(&app)?, before);
     Ok(())
 }
+
+mod installments;
