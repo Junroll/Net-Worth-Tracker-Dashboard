@@ -30,7 +30,7 @@ impl Inflow {
     pub(super) fn splittable(self) -> bool {
         !matches!(self, Self::Interest | Self::Dividend)
     }
-    fn earned(self) -> bool {
+    pub(super) fn earned(self) -> bool {
         self.splittable() && !matches!(self, Self::Deposit)
     }
     pub(super) fn annotate(

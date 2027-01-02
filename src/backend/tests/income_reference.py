@@ -12,7 +12,9 @@ from reference_env import BACKEND, command, isolated, prepare
 from reference_json import assert_json
 
 
-def legacy(variable, lifecycle=False):
+def legacy(case):
+    variable = case == "variable"
+    lifecycle = case == "lifecycle"
     prepare()
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session
@@ -42,13 +44,55 @@ def legacy(variable, lifecycle=False):
                 source="Job",
                 type="Paycheck",
                 amount=25,
-                auto=lifecycle,
+                auto=lifecycle or case == "save",
                 variable=variable,
                 repeat="Monthly",
             ),
         )
         [schedule] = client.get(url).raise_for_status().json()["orbits"]
         token = schedule["id"]
+        if case in ("save", "overdue"):
+
+            def saved():
+                engine.dispose()
+                storage.initialize(engine)
+                [row] = client.get(url).raise_for_status().json()["orbits"]
+                assert row["id"] == token
+                with Session(engine) as db:
+                    [holding] = dashboard.groups(db)[1][key]
+                    return [
+                        row["source"], row["date"], row["last"], row["anchor"], minor(holding.value)
+                    ]
+
+            monthly = case == "save"
+            first = saved() if monthly else None
+
+            class SaveClock(books.datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    return super().now(tz).replace(
+                        month=2 if monthly else 4, day=28 if monthly else 5
+                    )
+
+            books.datetime = SaveClock
+            expected = "2026-02-28" if monthly else due
+            post(
+                "save_orbit",
+                scheduleId=token,
+                expected=expected,
+                schedule=dict(
+                    account=key,
+                    date=expected,
+                    source="New   Job" if monthly else "Job",
+                    type="Paycheck",
+                    amount=25,
+                    auto=True,
+                    repeat="Monthly",
+                ),
+            )
+            print("CASH", json.dumps([first, saved()] if monthly else saved()))
+            engine.dispose()
+            return
         if lifecycle:
             states = []
 
@@ -178,8 +222,8 @@ def compare(case, test, expected):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] in (["child"], ["variable"], ["lifecycle"]):
-        legacy(sys.argv[1] == "variable", sys.argv[1] == "lifecycle")
+    if sys.argv[1:] in (["child"], ["variable"], ["lifecycle"], ["save"], ["overdue"]):
+        legacy(sys.argv[1])
     else:
         compare(
             "child",
@@ -204,4 +248,17 @@ if __name__ == "__main__":
                 ["2026-04-30", "2026-03-31", False, False, "2026-01-01", "12500"],
             ],
         )
-        print("Matched reopened income, skip, pause, automatic resume and retroactive end.")
+        compare(
+            "save",
+            "save::save_monthly",
+            [
+                ["Job", "2026-02-28", "2026-01-31", 31, "12500"],
+                ["New Job", "2026-03-31", "2026-02-28", 31, "15000"],
+            ],
+        )
+        compare(
+            "overdue",
+            "save::overdue",
+            ["Job", "2026-04-30", "2026-03-31", 31, "17500"],
+        )
+        print("Matched reopened income, skip, lifecycle, monthly save and overdue edit.")

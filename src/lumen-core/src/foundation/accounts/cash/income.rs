@@ -1,5 +1,7 @@
-//! Manual confirmation of one installment or an explicit skip. No automatic catch-up.
+//! Income schedules and their individual installments. No global scheduler.
+mod save;
 use super::*;
+pub use save::*;
 mod lifecycle;
 use chrono::{Datelike, Days, Months, NaiveDate};
 pub use lifecycle::*;
@@ -298,8 +300,8 @@ fn apply(w: &mut Write, expected: &RecordIncome, action: Action<'_>) -> Result<V
             skip_slot(w.db, &s)?;
             json!({"code":"updated","kind":"task","id":s.task,"rev":rev.to_string()})
         }
-        Action::Fixed => post(w, &book, &s, None)?,
-        Action::Variable(actual) => post(w, &book, &s, Some(actual))?,
+        Action::Fixed => post(w, &book, &s, None)?.0,
+        Action::Variable(actual) => post(w, &book, &s, Some(actual))?.0,
     };
     let skipped = matches!(action, Action::Skip { .. });
     ensure!(w.db.execute(
@@ -309,7 +311,12 @@ fn apply(w: &mut Write, expected: &RecordIncome, action: Action<'_>) -> Result<V
     Ok(receipt)
 }
 
-fn post(w: &mut Write, book: &Book, s: &RecordIncome, actual: Option<&Minor>) -> Result<Value> {
+fn post(
+    w: &mut Write,
+    book: &Book,
+    s: &RecordIncome,
+    actual: Option<&Minor>,
+) -> Result<(Value, Book)> {
     ensure!(s.due <= w.today, "future income");
     if let Some(n) = actual {
         check_actual(n)?;
@@ -374,8 +381,20 @@ fn post(w: &mut Write, book: &Book, s: &RecordIncome, actual: Option<&Minor>) ->
                 AND json_extract(p.annotation,'$.type')=json_extract(t.details,'$.type')",
                 params![s.task,id,actual.map(Minor::hundredths),tx.from.currency])?==1,"income posting mismatch");
 
-    read::load(w.db, &w.today)?
-        .detail(account.id)?
-        .cash(&w.today)?;
-    Ok(posting_receipt(id))
+    let after = read::load(w.db, &w.today)?;
+    after.detail(account.id)?.cash(&w.today)?;
+    Ok((posting_receipt(id), after))
+}
+
+// Resume and save already own the revision for this command.
+fn post_automatic(w: &mut Write, book: &Book, s: &RecordIncome, following: &str) -> Result<Book> {
+    let (_, after) = post(w, book, s, None)?;
+    ensure!(
+        w.db.execute(
+            "UPDATE task SET details=json_set(details,'$.last',due),due=? WHERE id=? AND due=?",
+            params![following, s.task, s.due]
+        )? == 1,
+        "income advance"
+    );
+    Ok(after)
 }

@@ -123,12 +123,7 @@ fn transition(w: &mut Write, expected: &IncomeState, change: Change<'_>) -> Resu
             )?;
             if s.automatic && s.due == w.today {
                 // post verifies the stored due and amount against the new leg.
-                post(w, &book, &s, None)?;
-                let advanced = w.db.execute(
-                    "UPDATE task SET details=json_set(details,'$.last',due),due=? WHERE id=? AND due=?",
-                    params![following, s.task, s.due],
-                )?;
-                ensure!(advanced == 1, "income advance");
+                post_automatic(w, &book, &s, &following)?;
             }
             n
         }
